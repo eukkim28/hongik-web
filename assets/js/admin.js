@@ -1,0 +1,450 @@
+// 홍익관광 관리자 — 견적 문의 관리
+(function () {
+  const sb = window.HONGIK_SB;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const STATUS = { new: '신규', contacted: '연락함', quoted: '견적 발송', won: '계약', lost: '무산' };
+  // 로컬 미리보기 전용: ?demo 로 열면 로그인 없이 예시 데이터로 화면 확인
+  const DEMO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has('demo');
+
+  let quotes = [];
+  let filter = 'all';
+  let current = null;
+  let knownIds = new Set();
+
+  // ---------- 공통 ----------
+  const fmtPhone = v => {
+    const d = String(v || '').replace(/\D/g, '');
+    if (d.startsWith('02')) return d.replace(/^(02)(\d{3,4})(\d{4})$/, '$1-$2-$3');
+    return d.replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3');
+  };
+  const DOW = ['일', '월', '화', '수', '목', '금', '토'];
+  const fmtDate = s => {
+    if (!s) return '-';
+    const d = new Date(s + 'T00:00:00');
+    const y = d.getFullYear() !== new Date().getFullYear() ? `${String(d.getFullYear()).slice(2)}.` : '';
+    return `${y}${d.getMonth() + 1}/${d.getDate()}(${DOW[d.getDay()]})`;
+  };
+  const fmtWhen = q => fmtDate(q.depart_date)
+    + (q.return_date && q.return_date !== q.depart_date ? ` ~ ${fmtDate(q.return_date)}` : '')
+    + (q.depart_time ? ` ${q.depart_time}` : '');
+  // 출발지 → 경유지 → 목적지 (주소·시간 포함, 2026-10 이후 문의)
+  const stopTxt = (s, fallback, timeLabel) => {
+    if (!s) return fallback || '';
+    const name = s.name || fallback || '';
+    return [name, s.address && s.address !== name ? s.address : '', s.time ? `${timeLabel} ${s.time}` : ''].filter(Boolean).join('\n');
+  };
+  const routeRows = q => {
+    const r = q.route || {};
+    const wps = Array.isArray(r.waypoints) ? r.waypoints : [];
+    const back = q.trip_type === '정기 운행' ? '돌아오는 편 출발' : '복귀 출발';
+    return [
+      ['운행 요일', r.regular ? `${r.regular.days || '-'} · 하루 ${r.regular.mode || ''}` : ''],
+      ['출발지', stopTxt(r.origin, q.origin, '출발')],
+      ['경유지', wps.length ? wps.map((w, i) => `${i + 1}. ` + stopTxt(w, '', '출발').replace(/\n/g, ' · ')).join('\n') : q.waypoints],
+      ['목적지', stopTxt(r.destination ? { ...r.destination, time: '' } : null, q.destination, '')],
+      [back, q.return_time],
+    ];
+  };
+  const fmtCreated = s => {
+    const d = new Date(s), now = new Date();
+    const hm = d.toTimeString().slice(0, 5);
+    if (d.toDateString() === now.toDateString()) return `오늘 ${hm}`;
+    return `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
+  };
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2600);
+  }
+  function flash(el, msg, ok) {
+    el.textContent = msg; el.className = 'a-msg ' + (ok ? 'ok' : 'err'); el.hidden = false;
+    setTimeout(() => { el.hidden = true; }, 3000);
+  }
+  // 다른 관리자 스크립트와 공유
+  window.HADMIN = { sb, DEMO, esc, toast, flash, openTab: n => openTab(n) };
+
+  // ---------- 로그인 ----------
+  async function boot() {
+    if (DEMO) { $('userEmail').textContent = '미리보기'; showApp(); return; }
+    const { data: { session } } = await sb.auth.getSession();
+    if (session) { $('userEmail').textContent = session.user.email; showApp(); }
+    else $('loginView').hidden = false;
+  }
+  $('loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('loginError').hidden = true;
+    // 하나개 관리자와 같은 방식: 아이디만 쓰면 @hongikttour.com 을 붙여 로그인 (이메일 전체를 써도 됨)
+    const id = $('loginEmail').value.trim();
+    const email = id.includes('@') ? id : `${id}@hongikttour.com`;
+    const { data, error } = await sb.auth.signInWithPassword({ email, password: $('loginPw').value });
+    if (error) { $('loginError').textContent = '아이디 또는 비밀번호를 확인해 주세요.'; $('loginError').hidden = false; return; }
+    $('userEmail').textContent = data.user.email;
+    $('loginView').hidden = true;
+    showApp();
+  });
+  $('logoutBtn').addEventListener('click', async () => { if (!DEMO) await sb.auth.signOut(); location.reload(); });
+
+  function showApp() {
+    $('appView').hidden = false;
+    // 다른 관리자 스크립트(대시보드·배차표 등)가 모두 준비된 뒤에 첫 화면을 연다
+    const first = () => openGroup(lastTab._g || 'work');
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', first, { once: true }); else setTimeout(first, 0);
+    load(true);
+    setInterval(() => load(false), 60000);
+  }
+
+  // ---------- 탭 ----------
+  // 메뉴 두 단계: 묶음(업무·홈페이지·사용법) → 그 안의 탭. 마지막으로 본 탭은 기억(이 컴퓨터에만)
+  const GROUP_FIRST = { work: 'biz', site: 'trips', help: 'help' };
+  const lastTab = {};
+  try { Object.assign(lastTab, JSON.parse(localStorage.getItem('hongik_admin_last') || '{}')); } catch (e) {}
+  function openGroup(g) { openTab(lastTab[g] || GROUP_FIRST[g]); }
+  function openTab(name) {
+    const btn = document.querySelector(`.a-tab[data-tab="${name}"]`);
+    const group = btn ? btn.dataset.group : 'work';
+    document.querySelectorAll('.a-group').forEach(b => b.classList.toggle('active', b.dataset.group === group));
+    document.querySelectorAll('.a-tab').forEach(t => { t.hidden = t.dataset.group !== group || t.dataset.group === 'help'; });
+    document.querySelector('.a-subtabs').hidden = group === 'help';
+    lastTab[group] = name; lastTab._g = group;
+    try { localStorage.setItem('hongik_admin_last', JSON.stringify(lastTab)); } catch (e) {}
+    document.querySelectorAll('.a-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+    document.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== name; });
+    if (name === 'settings') { loadMailConfig(); loadTgRoom(); }
+    document.dispatchEvent(new CustomEvent('admin:tab', { detail: name })); // 콘텐츠 편집(admin-content.js)용
+  }
+  document.querySelectorAll('.a-tab').forEach(t => t.addEventListener('click', () => openTab(t.dataset.tab)));
+  document.querySelectorAll('.a-group').forEach(b => b.addEventListener('click', () => openGroup(b.dataset.group)));
+  document.querySelectorAll('[data-goto-help]').forEach(b => b.addEventListener('click', () => {
+    openTab('help'); $('help-' + b.dataset.gotoHelp).scrollIntoView({ behavior: 'smooth' });
+  }));
+
+  // ---------- 목록 ----------
+  async function load(first) {
+    let rows;
+    if (DEMO) rows = demoRows();
+    else {
+      const { data, error } = await sb.from('quote_requests').select('*').order('created_at', { ascending: false }).limit(1000);
+      if (error) { toast('불러오기 실패: ' + error.message); return; }
+      rows = data;
+    }
+    const fresh = rows.filter(r => !knownIds.has(r.id) && r.status === 'new');
+    if (!first && fresh.length) toast(`🔔 새 견적 문의 ${fresh.length}건`);
+    knownIds = new Set(rows.map(r => r.id));
+    quotes = rows;
+    render();
+    $('lastSync').textContent = `마지막 확인 ${new Date().toTimeString().slice(0, 5)} · 1분마다 자동으로 새로 고칩니다`;
+  }
+  $('refreshBtn').addEventListener('click', () => load(false));
+
+  function render() {
+    const counts = { all: quotes.length, new: 0, contacted: 0, quoted: 0, won: 0, lost: 0 };
+    quotes.forEach(q => { counts[q.status] = (counts[q.status] || 0) + 1; });
+    document.querySelectorAll('[data-count]').forEach(b => { b.textContent = counts[b.dataset.count] || 0; });
+    $('newBadge').textContent = counts.new; $('newBadge').hidden = !counts.new;
+    $('newBadgeG').textContent = counts.new; $('newBadgeG').hidden = !counts.new;
+    document.title = (counts.new ? `(${counts.new}) ` : '') + '관리자 | 홍익관광';
+
+    const term = $('search').value.trim().toLowerCase();
+    const digits = term.replace(/\D/g, '');
+    const list = quotes.filter(q => {
+      if (filter !== 'all' && q.status !== filter) return false;
+      if (!term) return true;
+      const hay = [q.ref_code, q.org_name, q.contact_name, q.origin, q.destination, q.waypoints, q.service, q.email].join(' ').toLowerCase();
+      return hay.includes(term) || (digits.length >= 3 && String(q.phone).includes(digits));
+    });
+
+    $('quoteRows').innerHTML = list.map(q => `
+      <tr data-id="${q.id}" class="${q.status === 'new' ? 'is-new' : ''}">
+        <td><span class="pill st-${q.status}">${STATUS[q.status]}</span>${q.dispatched_at ? '<small class="dd-mini">🚌 배차됨</small>' : ''}</td>
+        <td class="nowrap"><b>${fmtCreated(q.created_at)}</b><small>${esc(q.ref_code)}</small></td>
+        <td><b>${esc(q.org_name || q.contact_name)}</b><small>${q.org_name ? esc(q.contact_name) : ''}</small></td>
+        <td class="nowrap">${fmtPhone(q.phone)}</td>
+        <td class="nowrap">${fmtWhen(q)}</td>
+        <td class="route">${esc(q.origin)} → ${esc(q.destination)}</td>
+        <td class="nowrap">${q.passengers || '-'}명${q.wheelchairs > 0 ? ` <span class="wc">♿${q.wheelchairs}</span>` : ''}</td>
+        <td class="nowrap">${esc(q.service || '-')}</td>
+      </tr>`).join('');
+    $('emptyMsg').hidden = list.length > 0;
+  }
+  $('search').addEventListener('input', render);
+  document.querySelectorAll('#statusFilter .st').forEach(b => b.addEventListener('click', () => {
+    filter = b.dataset.st;
+    document.querySelectorAll('#statusFilter .st').forEach(x => x.classList.toggle('active', x === b));
+    render();
+  }));
+  $('quoteRows').addEventListener('click', e => {
+    const tr = e.target.closest('tr[data-id]');
+    if (tr) openDrawer(tr.dataset.id);
+  });
+
+  // ---------- 상세 ----------
+  function openDrawer(id) {
+    current = quotes.find(q => q.id === id);
+    if (!current) return;
+    const q = current;
+    $('dCode').textContent = `${q.ref_code} · ${fmtCreated(q.created_at)} 접수`;
+    $('dTitle').textContent = q.org_name ? `${q.org_name} · ${q.contact_name}` : q.contact_name;
+    const tel = String(q.phone).replace(/\D/g, '');
+    $('dContact').innerHTML = `
+      <a class="c-btn" href="tel:${tel}">📞 ${fmtPhone(q.phone)}</a>
+      <a class="c-btn" href="sms:${tel}">💬 문자</a>
+      ${q.email ? `<a class="c-btn" href="mailto:${esc(q.email)}?subject=${encodeURIComponent('[홍익관광] 견적 안내 ' + q.ref_code)}">✉️ 메일</a>` : ''}
+      ${q.client_id && window.HADMIN.openClient ? '<button type="button" class="c-btn" id="dClient">🤝 거래처 보기</button>' : ''}`;
+    if ($('dClient')) $('dClient').addEventListener('click', () => { const id = q.client_id; closeDrawer(); window.HADMIN.openClient(id); });
+    const rows = [
+      ['운행 종류', [q.service, q.trip_type].filter(Boolean).join(' · ')],
+      ['일정', fmtWhen(q)],
+      ...routeRows(q),
+      ['인원', `${q.passengers || '-'}명` + (q.wheelchairs > 0 ? ` (휠체어 ${q.wheelchairs}명)` : '')],
+      ['희망 차량', [q.vehicle_type || '추천 요청', q.vehicle_count ? q.vehicle_count + '대' : ''].filter(Boolean).join(' · ')],
+      ['이메일', q.email], ['요청사항', q.message], ['유입 경로', q.source],
+    ].filter(r => r[1]);
+    $('dInfo').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v).replace(/\n/g, '<br>')}</dd></div>`).join('');
+    $('dMemo').value = q.admin_memo || '';
+    syncSteps();
+    paintDispatch();
+    $('drawer').hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+  // 배차표 연결 표시
+  function paintDispatch() {
+    const q = current;
+    const box = $('dDispatch');
+    if (q.dispatched_at) {
+      const when = new Date(q.dispatched_at);
+      box.innerHTML = `<span class="dd-done">🚌 배차표에 추가됨 · ${when.getMonth() + 1}/${when.getDate()}</span>
+        <button class="a-btn sm" id="ddOpen">배차표 열기</button>`;
+      $('ddOpen').addEventListener('click', () => { const d = q.depart_date; closeDrawer(); window.HADMIN.dispatchDate(d); openTab('dispatch'); });
+    } else if (!q.depart_date) {
+      box.innerHTML = '<span class="dd-hint">출발일이 없어 배차표에 추가할 수 없습니다.</span>';
+    } else {
+      box.innerHTML = `<button class="btn btn-primary dd-add" id="ddAdd">🚌 배차표에 추가</button>
+        <span class="dd-hint">운행일 배차표에 ${Math.max(1, q.vehicle_count || 1)}대 × 운행일수만큼 줄이 생깁니다</span>`;
+      $('ddAdd').addEventListener('click', addToDispatch);
+    }
+  }
+  async function addToDispatch() {
+    const q = current; if (!q) return;
+    if (!confirm(`${q.ref_code} 견적을 배차표에 추가할까요?\n운행일: ${fmtWhen(q)}\n차량: ${Math.max(1, q.vehicle_count || 1)}대`)) return false;
+    if (DEMO) { Object.assign(q, { dispatched_at: new Date().toISOString(), status: 'won' }); paintDispatch(); syncSteps(); render(); flash($('dMsg'), '미리보기: 배차표에 추가된 것처럼 표시만 합니다.', true); return true; }
+    const { data, error } = await sb.rpc('dispatch_add_from_quote', { p_quote_id: q.id });
+    if (error) {
+      const m = String(error.message);
+      flash($('dMsg'), m.includes('ALREADY') ? '이미 배차표에 추가된 견적입니다.' : m.includes('NO_DATE') ? '출발일이 없습니다.' : '배차표 추가 실패: ' + m, false);
+      return false;
+    }
+    Object.assign(q, { dispatched_at: new Date().toISOString(), status: q.status === 'lost' ? q.status : 'won' });
+    paintDispatch(); syncSteps(); render();
+    flash($('dMsg'), `배차표에 추가했습니다: ${(data.dates || []).join(', ')} (날마다 ${data.per_day}줄)`, true);
+    return true;
+  }
+  function syncSteps() {
+    document.querySelectorAll('#dSteps button').forEach(b => b.classList.toggle('active', b.dataset.st === current.status));
+  }
+  function closeDrawer() { $('drawer').hidden = true; document.body.style.overflow = ''; current = null; }
+  document.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', closeDrawer));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('drawer').hidden) closeDrawer(); });
+
+  async function update(patch) {
+    if (DEMO) { Object.assign(current, patch); return true; }
+    const { error } = await sb.from('quote_requests').update(patch).eq('id', current.id);
+    if (error) { flash($('dMsg'), '저장 실패: ' + error.message, false); return false; }
+    Object.assign(current, patch);
+    return true;
+  }
+  $('dSteps').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-st]');
+    if (!b || !current || b.dataset.st === current.status) return;
+    if (await update({ status: b.dataset.st })) {
+      syncSteps(); render(); flash($('dMsg'), `상태를 '${STATUS[b.dataset.st]}'(으)로 바꿨습니다.`, true);
+      // 계약으로 바꾸면 배차표 추가를 한 번 더 물어봄
+      if (b.dataset.st === 'won' && !current.dispatched_at && current.depart_date) await addToDispatch();
+    }
+  });
+  $('saveMemo').addEventListener('click', async () => {
+    if (current && await update({ admin_memo: $('dMemo').value.trim() || null })) flash($('dMsg'), '메모를 저장했습니다.', true);
+  });
+  $('makeDocBtn').addEventListener('click', () => {
+    const q = current; if (!q) return;
+    closeDrawer(); window.HADMIN.newDocFromQuote(q);
+  });
+  document.addEventListener('admin:quotes-changed', () => load(false));
+  $('copyBtn').addEventListener('click', async () => {
+    const q = current; if (!q) return;
+    const text = [
+      `[견적 문의 ${q.ref_code}]`,
+      `회사/단체: ${q.org_name || '-'}`,
+      `담당자: ${q.contact_name} ${fmtPhone(q.phone)}${q.email ? ' / ' + q.email : ''}`,
+      `운행: ${[q.service, q.trip_type].filter(Boolean).join(' · ')}`,
+      `일정: ${fmtWhen(q)}`,
+      `경로: ${q.origin} → ${q.destination}${q.waypoints ? ` (경유: ${q.waypoints})` : ''}`,
+      ...routeRows(q).filter(r => r[1] && r[0] !== '경유지').map(([k, v]) => `${k}: ${String(v).replace(/\n/g, ' / ')}`),
+      `인원: ${q.passengers || '-'}명${q.wheelchairs > 0 ? ` (휠체어 ${q.wheelchairs}명)` : ''}`,
+      `차량: ${q.vehicle_type || '추천 요청'}${q.vehicle_count ? ` ${q.vehicle_count}대` : ''}`,
+      q.message ? `요청사항: ${q.message}` : '',
+    ].filter(Boolean).join('\n');
+    try { await navigator.clipboard.writeText(text); flash($('dMsg'), '견적 내용을 복사했습니다.', true); }
+    catch { flash($('dMsg'), '복사하지 못했습니다. 직접 선택해서 복사해 주세요.', false); }
+  });
+  $('deleteBtn').addEventListener('click', async () => {
+    if (!current || !confirm(`${current.ref_code} 견적을 삭제할까요?\n삭제하면 되돌릴 수 없습니다.`)) return;
+    if (!DEMO) {
+      const { error } = await sb.from('quote_requests').delete().eq('id', current.id);
+      if (error) { flash($('dMsg'), '삭제 실패: ' + error.message, false); return; }
+    }
+    quotes = quotes.filter(q => q !== current);
+    closeDrawer(); render(); toast('삭제했습니다.');
+  });
+
+  // ---------- 메일 알림 설정 ----------
+  async function loadMailConfig() {
+    let cfg = { webapp_url: null, enabled: false };
+    if (!DEMO) {
+      const { data, error } = await sb.rpc('admin_get_quote_email_config');
+      if (error) { $('mailState').textContent = '설정을 불러오지 못했습니다.'; return; }
+      cfg = data || cfg;
+    }
+    $('mailUrl').value = cfg.webapp_url || '';
+    $('mailEnabled').checked = !!cfg.enabled;
+    paintMail(cfg);
+  }
+  function paintMail(cfg) {
+    const on = cfg.enabled && cfg.webapp_url;
+    $('mailState').textContent = on ? '새 견적이 오면 메일로도 알려드립니다.' : cfg.webapp_url ? '주소는 등록됐지만 꺼져 있습니다.' : '아직 설정 전입니다. 아래 "설정 방법 보기"를 참고하세요.';
+    $('mailPill').textContent = on ? '사용 중' : '꺼짐';
+    $('mailPill').className = 'a-pill ' + (on ? 'ok' : 'off');
+  }
+  $('mailForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const url = $('mailUrl').value.trim();
+    if (url && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) {
+      flash($('mailMsg'), '주소 형식이 맞지 않습니다. https://script.google.com/macros/s/…/exec 형태여야 합니다.', false); return;
+    }
+    if (DEMO) { paintMail({ webapp_url: url, enabled: $('mailEnabled').checked }); flash($('mailMsg'), '저장했습니다. (미리보기)', true); return; }
+    const { data, error } = await sb.rpc('admin_set_quote_email_config', { p_url: url, p_enabled: $('mailEnabled').checked });
+    if (error) { flash($('mailMsg'), '저장 실패: ' + error.message, false); return; }
+    paintMail(data); flash($('mailMsg'), '저장했습니다.', true);
+  });
+
+
+  // ---------- 견적 문의 텔레그램 방 (notify_routes key='quote') ----------
+  // 하나개 알림 방(기본 방)은 건드리지 않는다. 'quote' 줄만 만들고 지운다.
+  let tgRoom = null;
+  let tgTopics = []; // 서비스별 주제(quote:서비스)
+  const TG_ERR = {
+    401: '알림 서버의 비밀값이 맞지 않습니다. 관리자에게 알려 주세요.',
+    500: '알림 서버에 봇 설정이 없습니다. 관리자에게 알려 주세요.',
+    502: '텔레그램이 거부했습니다. 봇이 그 방에서 나갔는지 확인해 주세요.',
+  };
+  async function tgWait(since, check) {
+    for (let i = 0; i < 8; i++) {
+      await new Promise(r => setTimeout(r, 900));
+      const { data } = await sb.rpc('admin_last_notify_result');
+      if (data && data.found && new Date(data.created) >= since && (!check || check(data))) return data;
+    }
+    return null;
+  }
+  async function loadTgRoom() {
+    if (DEMO) { tgRoom = null; paintTg(); return; }
+    const { data, error } = await sb.rpc('admin_notify_routes');
+    if (error) { $('tgState').textContent = '설정을 불러오지 못했습니다.'; return; }
+    tgRoom = (data || []).find(r => r.key === 'quote') || null;
+    tgTopics = (data || []).filter(r => /^quote:/.test(r.key) && r.chat_id);
+    paintTg();
+  }
+  function paintTg() {
+    const on = tgRoom && tgRoom.chat_id;
+    $('tgState').textContent = on
+      ? (tgTopics.length ? `견적 전용 방으로 알림이 갑니다. 서비스별 주제 ${tgTopics.length}개로 나눠 받습니다.` : '견적 전용 방으로 알림이 갑니다.')
+      : '⚠️ 견적 전용 방이 아직 연결되지 않아 텔레그램 알림이 가지 않습니다. 아래 "견적 문의 텔레그램 방"에서 연결해 주세요.';
+    $('tgPill').textContent = on ? '전용 방' : '연결 필요';
+    $('tgPill').className = 'a-pill ' + (on ? 'ok' : 'off');
+    const box = $('tgNow');
+    box.hidden = !on;
+    if (!on) return;
+    box.innerHTML = `
+      <div><b>연결된 방</b><span>${esc(tgRoom.name || '')} <code>${esc(tgRoom.chat_id)}</code></span></div>
+      ${tgTopics.length ? `<div><b>서비스별 주제</b><span>${tgTopics.map(r => esc(r.key.slice(6))).join(' · ')}</span></div>` : ''}
+      <div class="a-row-btns">
+        <button class="btn btn-primary" type="button" id="tgTest">🔔 시험 알림 보내기</button>
+        <button class="a-btn" type="button" id="tgOff">연결 해제</button>
+      </div>`;
+    $('tgOff').addEventListener('click', () => {
+      if (!confirm('견적 전용 방 연결을 해제할까요?\n해제하면 견적 문의 텔레그램 알림이 가지 않습니다.')) return;
+      setTgRoom('', false, '연결을 해제했습니다. 견적 문의 텔레그램 알림이 멈췄습니다.');
+    });
+    $('tgTest').addEventListener('click', async e => {
+      const btn = e.currentTarget;
+      btn.disabled = true; btn.textContent = '보내는 중…';
+      const since = new Date(Date.now() - 3000);
+      const { error } = await sb.rpc('admin_test_quote_telegram');
+      if (error) { btn.disabled = false; btn.textContent = '🔔 시험 알림 보내기'; flash($('tgMsg'), '보내지 못했습니다: ' + error.message, false); return; }
+      const res = await tgWait(since, d => !String(d.content || '').includes('"mode":"chats"'));
+      btn.disabled = false; btn.textContent = '🔔 시험 알림 보내기';
+      if (!res) flash($('tgMsg'), '보냈습니다. 새 그룹에 시험 알림이 왔는지 확인해 주세요.', true);
+      else if (res.status_code === 200) flash($('tgMsg'), '✅ 시험 알림을 보냈습니다. 새 그룹을 확인해 주세요.', true);
+      else flash($('tgMsg'), '보내지 못했습니다. ' + (TG_ERR[res.status_code] || `(코드 ${res.status_code})`), false);
+    });
+  }
+  async function setTgRoom(chatId, mirror, okMsg, name) {
+    if (DEMO) { tgRoom = chatId ? { key: 'quote', chat_id: chatId, mirror, name } : null; paintTg(); flash($('tgMsg'), okMsg + ' (미리보기)', true); return; }
+    const { error } = await sb.rpc('admin_set_notify_route', { p_key: 'quote', p_chat_id: chatId, p_thread_id: null, p_mirror: !!mirror });
+    if (error) { flash($('tgMsg'), '저장하지 못했습니다: ' + error.message, false); return; }
+    // 연결 해제·방 변경 때는 예전 방의 서비스별 주제 연결도 함께 지운다
+    for (const r of tgTopics) if (!chatId || String(r.chat_id) !== String(chatId)) await sb.rpc('admin_set_notify_route', { p_key: r.key, p_chat_id: '', p_thread_id: null, p_mirror: false });
+    await loadTgRoom();
+    if (tgRoom && name) tgRoom.name = name;
+    paintTg();
+    flash($('tgMsg'), okMsg, true);
+  }
+  $('tgFind').addEventListener('click', async () => {
+    const btn = $('tgFind'), box = $('tgFound');
+    btn.disabled = true; btn.textContent = '찾는 중…';
+    box.innerHTML = '<p class="a-sub">텔레그램에서 방 목록을 가져오는 중입니다…</p>';
+    let chats = [];
+    if (DEMO) {
+      chats = [{ id: -1001111111111, type: 'supergroup', name: '하나개 셔틀 예약' }, { id: -1002222222222, type: 'group', name: '홍익관광 견적 문의' }];
+    } else {
+      const since = new Date(Date.now() - 3000);
+      const { error } = await sb.rpc('admin_telegram_find_chats');
+      if (error) { btn.disabled = false; btn.textContent = '🔍 봇이 들어간 방 찾기'; box.innerHTML = `<p class="a-msg err">찾지 못했습니다: ${esc(error.message)}</p>`; return; }
+      const res = await tgWait(since, d => String(d.content || '').includes('"mode":"chats"') || d.status_code !== 200);
+      if (!res) { btn.disabled = false; btn.textContent = '🔍 봇이 들어간 방 찾기'; box.innerHTML = '<p class="a-sub">결과를 받지 못했습니다. 잠시 뒤 다시 눌러 주세요.</p>'; return; }
+      if (res.status_code !== 200) { btn.disabled = false; btn.textContent = '🔍 봇이 들어간 방 찾기'; box.innerHTML = `<p class="a-msg err">찾지 못했습니다. ${esc(TG_ERR[res.status_code] || '(코드 ' + res.status_code + ')')}</p>`; return; }
+      try { chats = JSON.parse(res.content || '{}').chats || []; } catch (e) { chats = []; }
+    }
+    btn.disabled = false; btn.textContent = '🔍 봇이 들어간 방 찾기';
+    const groups = chats.filter(c => /group|channel/.test(String(c.type || '')));
+    if (!groups.length) {
+      box.innerHTML = '<p class="a-sub"><b>아직 새 그룹이 보이지 않습니다.</b> 새 그룹에 <b>/start</b> 를 보낸 뒤 1분쯤 지나 다시 눌러 주세요. (봇은 최근 24시간 안의 글만 볼 수 있습니다.)</p>';
+      return;
+    }
+    const cur = tgRoom && String(tgRoom.chat_id);
+    box.innerHTML = '<p class="a-sub">견적 알림을 받을 방을 고르세요. 하나개 예약 방은 고르지 마세요.</p>' + groups.map(c => `
+      <div class="tg-chat">
+        <div><b>${esc(c.name || '(이름 없음)')}</b><span><code>${esc(String(c.id))}</code></span></div>
+        ${String(c.id) === cur ? '<span class="a-pill ok">연결됨</span>'
+          : `<button class="a-btn" type="button" data-tg-pick="${esc(String(c.id))}" data-tg-name="${esc(c.name || '')}">이 방으로 받기</button>`}
+      </div>`).join('');
+    box.querySelectorAll('[data-tg-pick]').forEach(b => b.addEventListener('click', () => {
+      if (!confirm(`"${b.dataset.tgName}" 방으로 견적 문의 알림을 받을까요?`)) return;
+      setTgRoom(b.dataset.tgPick, false, '연결했습니다. 아래 "시험 알림 보내기"로 확인해 주세요.', b.dataset.tgName);
+      box.innerHTML = '';
+    }));
+  });
+
+  // ---------- 미리보기용 예시 ----------
+  function demoRows() {
+    const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    const ago = m => new Date(Date.now() - m * 60000).toISOString();
+    return [
+      { id: '1', ref_code: 'Q260930-1024', created_at: ago(12), status: 'new', service: '기업 전세', trip_type: '왕복', depart_date: day(21), return_date: day(22), depart_time: '08:00', origin: '서울 강남구 테헤란로 본사', destination: '강원 평창 리조트', passengers: 86, wheelchairs: 0, vehicle_type: '우등', vehicle_count: null, org_name: '(예시) 한빛테크 인사팀', contact_name: '김민지', phone: '01012345678', email: 'hr@example.com', message: '1박 2일 워크숍입니다. 짐이 많아요.', source: 'web' },
+      { id: '2', ref_code: 'Q260930-5531', created_at: ago(95), status: 'new', service: '휠체어 리프트', trip_type: '왕복', depart_date: day(9), depart_time: '09:30', origin: '마포구 장애인복지관', destination: '인천 을왕리', passengers: 24, wheelchairs: 5, vehicle_type: '휠체어 리프트', org_name: '(예시) 마포복지관', contact_name: '이정훈', phone: '0231234567', message: '전동휠체어 2대 포함', source: 'fleet:lift-standard' },
+      { id: '3', ref_code: 'Q260929-8812', created_at: ago(1500), status: 'contacted', service: '통근·통학 셔틀', trip_type: '정기 운행', depart_date: day(30), return_date: day(395), depart_time: '07:20', return_time: '18:10', origin: '일산 대화역', destination: '파주 LCD 산업단지', waypoints: '주엽역 07:35', route: { origin: { name: '일산 대화역', address: '경기 고양시 일산서구 중앙로 1569', time: '07:20' }, destination: { name: '파주 LCD 산업단지', address: '경기 파주시 월롱면 엘지로 245', time: '18:10' }, waypoints: [{ name: '주엽역', address: '경기 고양시 일산서구 중앙로 1430', time: '07:35' }], regular: { mode: '왕복', days: '월화수목금' } }, passengers: 40, wheelchairs: 0, vehicle_type: '대형', vehicle_count: 2, org_name: '(예시) 파주정밀', contact_name: '박서준', phone: '01098765432', admin_memo: '월 단가 문의, 다음주 재통화', source: 'web' },
+      { id: '4', ref_code: 'Q260926-3307', created_at: ago(6000), status: 'quoted', service: 'VIP 의전·행사', trip_type: '편도', depart_date: day(5), depart_time: '17:00', origin: '인천공항 T2', destination: '서울 신라호텔', passengers: 18, wheelchairs: 0, vehicle_type: '리무진', org_name: '(예시) 국제학회 사무국', contact_name: 'Olivia Kim', phone: '01055556666', email: 'office@example.org', source: 'web' },
+      { id: '5', ref_code: 'Q260920-9981', created_at: ago(14000), status: 'won', service: '관광·여행', trip_type: '왕복', depart_date: day(-3), origin: '고양시청', destination: '설악산', passengers: 44, wheelchairs: 0, contact_name: '최영자', phone: '01011112222', admin_memo: '계약 완료 · 대형 1대', source: 'web' },
+    ];
+  }
+
+  boot();
+})();

@@ -1,0 +1,379 @@
+// 홍익관광 관리자 — 배차표
+// 날짜별 한 장(dispatch_sheets.rows), 기사·장소·업체 자동완성 목록(dispatch_masters).
+// 저장은 버전 확인(RPC dispatch_save_sheet) — 다른 곳에서 먼저 고쳤으면 최신 내용으로 다시 불러옴.
+(function () {
+  const A = window.HADMIN;
+  if (!A) return;
+  const { sb, DEMO, esc, toast } = A;
+  const $ = id => document.getElementById(id);
+
+  const FIELDS = ['driver', 'car', 'kind', 't1', 'commute', 't2', 'origin', 'dest', 'gubun', 'vtype', 's', 'd', 'j', 'period', 'client', 'manager', 'phone', 'amount', 'payday', 'paid', 'note'];
+  const KINDS = ['전세', '통근', '하나개', '여행'];
+  // 운행 종류를 안 골랐으면 내용으로 짐작 (대시보드 집계용)
+  const guessKind = r => r.kind || (/하나개/.test((r.client || '') + (r.dest || '') + (r.commute || '')) ? '하나개' : (r.commute && !r.origin && !r.dest) ? '통근' : '전세');
+  const DOW = ['일', '월', '화', '수', '목', '금', '토'];
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const todayISO = () => iso(new Date());
+  const dayLabel = s => { const d = new Date(s + 'T00:00:00'); return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`; };
+  const fmtTime = v => (v || '').replace(/^0(\d):/, '$1:');
+  const digits = v => String(v || '').replace(/\D/g, '');
+  const fmtMoney = v => { const t = String(v ?? '').trim(); if (!t) return ''; return /^[\d,]+$/.test(t) && digits(t) ? Number(digits(t)).toLocaleString('ko-KR') + '원' : t; };
+  function fmtPhone(v) {
+    const t = String(v ?? '').trim(), d = digits(t); if (!d) return t;
+    if (/^01/.test(d) && d.length === 11) return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
+    if (/^01/.test(d) && d.length === 10) return `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;
+    if (/^02/.test(d) && d.length === 10) return `02-${d.slice(2, 6)}-${d.slice(6)}`;
+    if (/^02/.test(d) && d.length === 9) return `02-${d.slice(2, 5)}-${d.slice(5)}`;
+    if (d.length === 8 && /^1[568]/.test(d)) return `${d.slice(0, 4)}-${d.slice(4)}`;
+    if (d.length === 10) return `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;
+    if (d.length === 11) return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
+    return t;
+  }
+  // 결제일: 831 → 8/31, 20270105 → 2027. 1. 5 처럼 대충 쳐도 날짜로 정리
+  function fmtPayday(str) {
+    const s = String(str || '').trim(); if (!s) return '';
+    const nums = s.match(/\d+/g); if (!nums) return s;
+    const Y = +cur.slice(0, 4), M = +cur.slice(5, 7); let y, m, d;
+    if (nums.length >= 3) { y = +nums[0]; m = +nums[1]; d = +nums[2]; if (nums[0].length <= 2) y = 2000 + y; }
+    else if (nums.length === 2) { y = Y; m = +nums[0]; d = +nums[1]; }
+    else { const g = nums[0];
+      if (g.length >= 7) { y = +g.slice(0, 4); m = +g.slice(4, 6); d = +g.slice(6, 8); }
+      else if (g.length === 6) { y = 2000 + +g.slice(0, 2); m = +g.slice(2, 4); d = +g.slice(4, 6); }
+      else if (g.length === 4) { y = Y; m = +g.slice(0, 2); d = +g.slice(2, 4); }
+      else if (g.length === 3) { y = Y; m = +g.slice(0, 1); d = +g.slice(1, 3); }
+      else { y = Y; m = M; d = +g; } }
+    if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return s;
+    return y === Y ? `${m}/${d}` : `${y}. ${m}. ${d}`;
+  }
+
+  // ---------- 상태 ----------
+  let cur = todayISO();
+  const sheets = {};                 // { date: { rows, version } }
+  let masters = { drivers: [], places: [], clients: [], version: 0 };
+  let index = [];                    // [{ date, n }] 저장된 날짜 목록
+  let editing = null;                // 편집 중인 줄 번호 (-1 = 새 줄)
+  const rows = () => (sheets[cur] ? sheets[cur].rows : []);
+
+  // ---------- 서버 ----------
+  async function loadMasters() {
+    if (DEMO) { masters = { drivers: [{ name: '박재원', car: '2351' }, { name: '황영환', car: '2410' }], places: ['교하-세브란스', '마곡역-광화문'], clients: [{ name: '(예시) 한빛테크', manager: '김민지', phone: '010-1234-5678' }], version: 1 }; return; }
+    const { data } = await sb.from('dispatch_masters').select('drivers,places,clients,version').eq('id', 1).maybeSingle();
+    if (data) masters = { drivers: data.drivers || [], places: data.places || [], clients: data.clients || [], version: data.version };
+  }
+  async function loadIndex() {
+    if (DEMO) { index = Object.keys(sheets).filter(d => sheets[d].rows.length).map(d => ({ date: d, n: sheets[d].rows.length })); return; }
+    const { data } = await sb.from('dispatch_sheets').select('sheet_date,rows').order('sheet_date', { ascending: false }).limit(400);
+    index = (data || []).map(r => ({ date: r.sheet_date, n: (r.rows || []).length })).filter(x => x.n);
+  }
+  async function loadSheet(date, force) {
+    if (sheets[date] && !force) return;
+    if (DEMO) { sheets[date] = sheets[date] || { rows: date === todayISO() ? demoRows() : [], version: 0 }; return; }
+    const { data, error } = await sb.from('dispatch_sheets').select('rows,version').eq('sheet_date', date).maybeSingle();
+    if (error) { toast('배차표를 불러오지 못했습니다: ' + error.message); return; }
+    sheets[date] = { rows: data ? data.rows || [] : [], version: data ? data.version : 0 };
+  }
+  async function saveSheet(date) {
+    const s = sheets[date];
+    tag('저장 중…');
+    if (DEMO) { s.version++; tag('미리보기 — 실제로 저장되지 않습니다'); await loadIndex(); renderJump(); return true; }
+    const { data, error } = await sb.rpc('dispatch_save_sheet', { p_date: date, p_rows: s.rows, p_base: s.version || 0 });
+    if (error) {
+      if (String(error.message).includes('CONFLICT')) {
+        await loadSheet(date, true); render();
+        alert(`${dayLabel(date)} 배차표를 다른 곳에서 먼저 고쳤습니다.\n최신 내용으로 다시 불러왔으니, 방금 입력한 내용이 빠졌다면 한 번 더 입력해 주세요.`);
+        tag('최신 내용으로 다시 불러왔습니다');
+      } else { tag('저장 실패 — 인터넷 연결을 확인해 주세요', true); toast('저장 실패: ' + error.message); }
+      return false;
+    }
+    s.version = data; tag('저장됨 ✓');
+    loadIndex().then(renderJump);
+    return true;
+  }
+  async function saveMasters() {
+    if (DEMO) return;
+    let r = await sb.rpc('dispatch_save_masters', { p_drivers: masters.drivers, p_places: masters.places, p_clients: masters.clients, p_base: masters.version });
+    if (r.error && String(r.error.message).includes('CONFLICT')) {   // 다른 곳에서 목록이 바뀜 → 합쳐서 다시 저장
+      const mine = masters; await loadMasters();
+      mine.drivers.forEach(d => { if (!masters.drivers.find(x => x.name === d.name)) masters.drivers.push(d); });
+      mine.clients.forEach(c => { if (!masters.clients.find(x => x.name === c.name)) masters.clients.push(c); });
+      masters.places = [...new Set([...masters.places, ...mine.places])];
+      r = await sb.rpc('dispatch_save_masters', { p_drivers: masters.drivers, p_places: masters.places, p_clients: masters.clients, p_base: masters.version });
+    }
+    if (!r.error) masters.version = r.data;
+  }
+  const tag = (t, bad) => { const el = $('dpSaved'); el.textContent = t; el.classList.toggle('bad', !!bad); };
+
+  // ---------- 그리기 ----------
+  function render() {
+    $('dpDate').value = cur;
+    $('dpDay').textContent = dayLabel(cur) + (cur === todayISO() ? ' · 오늘' : '');
+    const list = rows();
+    $('dpCount').textContent = list.length ? `${list.length}건` : '';
+    const inc = r => ['s', 'd', 'j'].filter(k => r[k]).map(k => ({ s: '수', d: '도', j: '주' }[k])).join('·');
+    $('dpRows').innerHTML = list.map((r, i) => `
+      <tr data-i="${i}" class="${r.driver ? '' : 'need'}">
+        <td class="no">${i + 1}<small class="kind k-${guessKind(r)}">${guessKind(r)}</small></td>
+        <td><b>${esc(r.driver) || '<span class="todo">기사 미정</span>'}</b><small>${esc(r.car) || ''}</small></td>
+        <td class="nowrap"><b>${esc(fmtTime(r.t2 || r.t1)) || '-'}</b>${r.t1 && r.t2 ? `<small>통근 ${esc(fmtTime(r.t1))}</small>` : ''}</td>
+        <td>${r.commute ? `<small class="commute">${esc(r.commute)}</small>` : ''}<b>${esc(r.origin)}${r.dest ? ' → ' + esc(r.dest) : ''}</b></td>
+        <td class="nowrap">${r.gubun ? `<span class="pill st-quoted">${esc(r.gubun)}</span>` : ''}${r.vtype ? ` <span class="pill vt-${r.vtype === '리프트' ? 'lift' : r.vtype === '우등' ? 'prem' : 'std'}">${esc(r.vtype)}</span>` : ''}${inc(r) ? `<small>포함: ${inc(r)}</small>` : ''}</td>
+        <td><b>${esc(r.client)}</b><small>${esc([r.manager, fmtPhone(r.phone)].filter(Boolean).join(' · '))}</small></td>
+        <td class="nowrap money"><b>${guessKind(r) === '하나개' && !r.amount ? '<span class="muted">예약 매출</span>' : esc(fmtMoney(r.amount))}</b>${r.amount ? (r.paid ? '<small class="paid-ok">입금 완료</small>' : `<small class="paid-no">${r.payday ? '결제 ' + esc(r.payday) : '미입금'}</small>`) : ''}</td>
+        <td class="note">${esc(r.note || '')}${r.period ? `<small>기간 ${esc(r.period)}</small>` : ''}</td>
+        <td class="nowrap acts">
+          <button class="a-btn sm" data-act="up" ${i === 0 ? 'disabled' : ''} aria-label="위로">▲</button>
+          <button class="a-btn sm" data-act="down" ${i === list.length - 1 ? 'disabled' : ''} aria-label="아래로">▼</button>
+          <button class="a-btn sm" data-act="dup">복제</button>
+        </td>
+      </tr>`).join('');
+    $('dpEmpty').hidden = list.length > 0;
+    $('dpTableWrap').hidden = list.length === 0;
+    renderPrint(); renderLists();
+  }
+  function renderJump() {
+    $('dpJump').innerHTML = '<option value="">📁 저장된 배차표 열기…</option>' +
+      index.map(x => `<option value="${x.date}">${dayLabel(x.date)} — ${x.n}건</option>`).join('');
+  }
+  // 거래처 목록 + 배차표가 기억한 업체
+  function clientList() { const m = new Map(); [...(A.clientOptions ? A.clientOptions() : []), ...masters.clients].forEach(c => { if (c && c.name && !m.has(c.name)) m.set(c.name, c); }); return [...m.values()]; }
+  function renderLists() {
+    const g = A.garage ? A.garage() : { vehicles: [], drivers: [] };
+    const drv = [...g.drivers.filter(d => d.active).map(d => ({ name: d.name, car: (d.vehicle_short_no || '') + (d.emp_type === '예비' ? ' 예비기사' : '') })), ...masters.drivers.filter(d => !g.drivers.some(x => x.name === d.name))];
+    $('dl-dp-drivers').innerHTML = drv.map(d => `<option value="${esc(d.name)}">${esc(d.car || '')}</option>`).join('');
+    $('dl-dp-cars').innerHTML = g.vehicles.filter(v => v.active).map(v => `<option value="${esc(v.short_no)}">${esc(v.vtype)} ${v.seats ? v.seats + '석' : ''}</option>`).join('');
+    $('dl-dp-places').innerHTML = masters.places.map(p => `<option value="${esc(p)}"></option>`).join('');
+    $('dl-dp-clients').innerHTML = clientList().map(c => `<option value="${esc(c.name)}">${esc([c.manager, c.phone].filter(Boolean).join(' '))}</option>`).join('');
+  }
+  const HEAD = ['연번', '차량번호', '시간', '출근/퇴근', '시간', '출발지', '행선지', '구분', '차종', '수', '도', '주', '기간', '업체', '담당자', '연락처', '금액', '결제일', '비고'];
+  // (운행 종류·입금 여부는 화면과 대시보드용 — 인쇄 양식은 엑셀과 같게 유지)
+  const cells = (r, i) => [r.driver || i + 1, r.car, fmtTime(r.t1), r.commute, fmtTime(r.t2), r.origin, r.dest, r.gubun, r.vtype,
+    r.s ? '포함' : '', r.d ? '포함' : '', r.j ? '포함' : '', r.period, r.client, r.manager, fmtPhone(r.phone), fmtMoney(r.amount), r.payday, r.note];
+  function renderPrint() {
+    $('dpPrintTitle').textContent = `${dayLabel(cur).replace(/ \((.)\)/, ' ($1요일)')} 배차표`;
+    $('dpPrintHead').innerHTML = HEAD.map(h => `<th>${h}</th>`).join('');
+    $('dpPrintRows').innerHTML = rows().map((r, i) => `<tr>${cells(r, i).map(c => `<td>${esc(c || '')}</td>`).join('')}</tr>`).join('');
+  }
+
+  // ---------- 날짜 이동 ----------
+  async function go(date) { cur = date; await loadSheet(cur); render(); }
+  const shift = n => { const d = new Date(cur + 'T00:00:00'); d.setDate(d.getDate() + n); go(iso(d)); };
+
+  // ---------- 편집 창 ----------
+  const chipGroup = (name, opts, val) => `<div class="dp-chips" data-group="${name}">${opts.map(o => `<button type="button" class="dp-chip${val === o ? ' on' : ''}" data-val="${o}">${o}</button>`).join('')}</div>`;
+  function openEditor(i, pre) {
+    editing = i;
+    const r = i >= 0 ? { ...rows()[i] } : Object.assign(Object.fromEntries(FIELDS.map(f => [f, ['s', 'd', 'j', 'paid'].includes(f) ? false : ''])), pre || {});
+    if (i >= 0 && !r.kind) r.kind = guessKind(r);
+    $('dpeTitle').textContent = i >= 0 ? `${i + 1}번 배차 고치기` : '새 배차 추가';
+    $('dpeSub').textContent = dayLabel(cur);
+    const inp = (f, ph, extra = '') => `<input id="dpe_${f}" value="${esc(r[f] || '')}" placeholder="${ph}" ${extra} />`;
+    $('dpeBody').innerHTML = `
+      <fieldset class="dp-set"><legend>운행 종류</legend>
+        ${chipGroup('kind', KINDS, r.kind || '전세')}
+        <p class="e-hint">하나개 셔틀을 운행하는 버스는 "하나개"를 고르면 그날 하나개 예약 매출이 이 버스 실적으로 잡힙니다(금액 칸은 비워 두세요).</p>
+      </fieldset>
+      <fieldset class="dp-set"><legend>① 기사 · 차량</legend>
+        <div class="dp-two">
+          <label>기사 이름${inp('driver', '이름', 'list="dl-dp-drivers" autocomplete="off"')}</label>
+          <label>차량번호${inp('car', '예: 2351', 'inputmode="numeric" list="dl-dp-cars" autocomplete="off"')}</label>
+        </div>
+      </fieldset>
+      <fieldset class="dp-set"><legend>② 출근·퇴근 노선 <small>(통근 운행이 있을 때)</small></legend>
+        <div class="dp-two narrow">
+          <label>시간${inp('t1', '', 'type="time"')}</label>
+          <label>노선${inp('commute', '예: 교하-세브란스', 'list="dl-dp-places" autocomplete="off"')}</label>
+        </div>
+      </fieldset>
+      <fieldset class="dp-set"><legend>③ 전세 운행</legend>
+        <div class="dp-two narrow">
+          <label>출발 시간${inp('t2', '', 'type="time"')}</label>
+          <label>출발지${inp('origin', '출발지', 'list="dl-dp-places" autocomplete="off"')}</label>
+        </div>
+        <label>행선지${inp('dest', '행선지', 'list="dl-dp-places" autocomplete="off"')}</label>
+        <div class="dp-two">
+          <div class="dp-lab">구분${chipGroup('gubun', ['왕복', '편도'], r.gubun)}</div>
+          <div class="dp-lab">차종${chipGroup('vtype', ['일반', '우등', '리프트'], r.vtype)}</div>
+        </div>
+        <div class="dp-two">
+          <div class="dp-lab">포함 사항 <small>(해당되는 것만 누르기)</small>
+            <div class="dp-chips multi">
+              ${[['s', '수'], ['d', '도'], ['j', '주']].map(([k, l]) => `<button type="button" class="dp-chip${r[k] ? ' on' : ''}" data-flag="${k}">${l} 포함</button>`).join('')}
+            </div>
+          </div>
+          <label>기간${inp('period', '당일 / 1박2일', 'list="dl-dp-period"')}</label>
+        </div>
+      </fieldset>
+      <fieldset class="dp-set"><legend>④ 업체 · 금액</legend>
+        <div class="dp-two">
+          <label>업체${inp('client', '업체(거래처) 이름', 'list="dl-dp-clients" autocomplete="off"')}</label>
+          <label>업체 담당자${inp('manager', '담당자 이름')}</label>
+        </div>
+        <div class="dp-two">
+          <label>연락처${inp('phone', '010-0000-0000', 'inputmode="tel"')}</label>
+          <label>금액${inp('amount', '숫자만 (예: 500000) 또는 협의', 'inputmode="numeric"')}</label>
+        </div>
+        <div class="dp-two">
+          <label>결제일${inp('payday', '예: 831 → 8/31', 'inputmode="numeric"')}</label>
+          <label>비고${inp('note', '메모')}</label>
+        </div>
+        <div class="dp-chips multi"><button type="button" class="dp-chip paid-chip${r.paid ? ' on' : ''}" data-flag="paid">💰 입금 완료</button></div>
+      </fieldset>
+      ${r.ref ? `<p class="e-hint">견적 ${esc(r.ref)}에서 자동으로 들어온 배차입니다.</p>` : ''}
+      ${i >= 0 ? '<button type="button" class="d-delete" id="dpeDelete">이 배차 삭제</button>' : ''}`;
+    $('dpe_t1').value = r.t1 || ''; $('dpe_t2').value = r.t2 || '';
+    $('dpEditor').hidden = false; document.body.style.overflow = 'hidden';
+    if (i < 0) setTimeout(() => $('dpe_driver').focus(), 60);
+  }
+  function closeEditor() { $('dpEditor').hidden = true; document.body.style.overflow = ''; editing = null; }
+  document.querySelectorAll('[data-dpclose]').forEach(el => el.addEventListener('click', closeEditor));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('dpEditor').hidden) closeEditor(); });
+
+  // 편집 창 안 동작: 칩 선택, 자동 채움, 형식 정리
+  $('dpeBody').addEventListener('click', async e => {
+    const chip = e.target.closest('.dp-chip');
+    if (chip) {
+      if (chip.dataset.flag) chip.classList.toggle('on');
+      else { const was = chip.classList.contains('on'); chip.parentElement.querySelectorAll('.dp-chip').forEach(c => c.classList.remove('on')); if (!was) chip.classList.add('on'); }
+      return;
+    }
+    if (e.target.id === 'dpeDelete') {
+      if (!confirm(`${editing + 1}번 배차를 삭제할까요?`)) return;
+      rows().splice(editing, 1); closeEditor(); render(); await saveSheet(cur);
+    }
+  });
+  $('dpeBody').addEventListener('change', e => {
+    const id = e.target.id;
+    if (id === 'dpe_driver') {
+      const name = e.target.value.trim(), g = A.garage ? A.garage() : { drivers: [] };
+      const gd = g.drivers.find(x => x.name === name), d = masters.drivers.find(x => x.name === name);
+      const car = (gd && gd.vehicle_short_no) || (d && d.car);
+      if (car && !$('dpe_car').value) $('dpe_car').value = car;
+      if (car) autoVtype(car);
+    }
+    if (id === 'dpe_car') autoVtype(e.target.value.trim());
+    if (id === 'dpe_client') { const c = clientList().find(x => x.name === e.target.value.trim());
+      if (c) { if (c.manager && !$('dpe_manager').value) $('dpe_manager').value = c.manager; if (c.phone && !$('dpe_phone').value) $('dpe_phone').value = fmtPhone(c.phone); } }
+    if (id === 'dpe_phone') e.target.value = fmtPhone(e.target.value);
+    if (id === 'dpe_payday') e.target.value = fmtPayday(e.target.value);
+    if (id === 'dpe_amount') { const t = e.target.value.trim(); if (/^[\d,]+$/.test(t) && digits(t)) e.target.value = Number(digits(t)).toLocaleString('ko-KR'); }
+  });
+
+  // 등록된 버스면 차종 자동 선택
+  function autoVtype(car) {
+    const g = A.garage ? A.garage() : { vehicles: [] };
+    const v = g.vehicles.find(x => x.short_no === String(car).replace(/\D/g, '').slice(-4));
+    if (!v) return;
+    const want = v.vtype === '리무진' ? '우등' : v.vtype;
+    const box = $('dpeBody').querySelector('[data-group="vtype"]');
+    if (box && !box.querySelector('.dp-chip.on')) box.querySelectorAll('.dp-chip').forEach(c => c.classList.toggle('on', c.dataset.val === want));
+  }
+
+  $('dpEditorForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const v = f => $('dpe_' + f).value.trim();
+    const pick = g => { const on = $('dpeBody').querySelector(`[data-group="${g}"] .dp-chip.on`); return on ? on.dataset.val : ''; };
+    const flag = k => !!$('dpeBody').querySelector(`[data-flag="${k}"].on`);
+    const old = editing >= 0 ? rows()[editing] : {};
+    const r = { driver: v('driver'), car: v('car'), t1: $('dpe_t1').value, commute: v('commute'), t2: $('dpe_t2').value, origin: v('origin'), dest: v('dest'),
+      kind: pick('kind') || '전세', gubun: pick('gubun'), vtype: pick('vtype'), s: flag('s'), d: flag('d'), j: flag('j'), period: v('period'), paid: flag('paid'),
+      client: v('client'), manager: v('manager'), phone: fmtPhone(v('phone')), amount: v('amount'), payday: fmtPayday(v('payday')), note: v('note') };
+    if (old.ref) r.ref = old.ref;
+    // 거래처에 연결 (같은 업체면 그대로, 바뀌었으면 찾거나 새로 만듦)
+    if (r.client) { r.cid = old.cid && old.client === r.client ? old.cid : (A.ensureClient ? (await A.ensureClient(r.client, r.manager, r.phone)) || '' : ''); }
+    if (!FIELDS.some(f => f !== 'kind' && r[f])) { toast('내용을 하나 이상 입력해 주세요.'); return; }
+    if (!sheets[cur]) sheets[cur] = { rows: [], version: 0 };
+    if (editing >= 0) rows()[editing] = r; else rows().push(r);
+    learn(r);
+    closeEditor(); render();
+    if (await saveSheet(cur)) saveMasters();
+  });
+  // 자주 쓰는 기사·장소·업체 자동 기억
+  function learn(r) {
+    if (r.driver) { const d = masters.drivers.find(x => x.name === r.driver); if (!d) masters.drivers.push({ name: r.driver, car: r.car }); else if (r.car) d.car = r.car; }
+    [r.commute, r.origin, r.dest].forEach(p => { if (p && !masters.places.includes(p)) masters.places.push(p); });
+    if (r.client) { const c = masters.clients.find(x => x.name === r.client);
+      if (!c) masters.clients.push({ name: r.client, manager: r.manager, phone: r.phone });
+      else { if (r.manager) c.manager = r.manager; if (r.phone) c.phone = r.phone; } }
+  }
+
+  // ---------- 목록 동작 ----------
+  $('dpRows').addEventListener('click', async e => {
+    const tr = e.target.closest('tr[data-i]'); if (!tr) return;
+    const i = +tr.dataset.i, b = e.target.closest('[data-act]'), list = rows();
+    if (!b) return openEditor(i);
+    if (b.dataset.act === 'up' && i > 0) [list[i - 1], list[i]] = [list[i], list[i - 1]];
+    else if (b.dataset.act === 'down' && i < list.length - 1) [list[i + 1], list[i]] = [list[i], list[i + 1]];
+    else if (b.dataset.act === 'dup') { const c = JSON.parse(JSON.stringify(list[i])); delete c.ref; list.splice(i + 1, 0, c); }
+    render(); await saveSheet(cur);
+  });
+  $('dpAdd').addEventListener('click', () => openEditor(-1));
+  $('dpAdd2').addEventListener('click', () => openEditor(-1));
+  $('dpPrev').addEventListener('click', () => shift(-1));
+  $('dpNext').addEventListener('click', () => shift(1));
+  $('dpToday').addEventListener('click', () => go(todayISO()));
+  $('dpDate').addEventListener('change', e => go(e.target.value || todayISO()));
+  $('dpJump').addEventListener('change', e => { if (e.target.value) { go(e.target.value); e.target.value = ''; } });
+
+  // 최근 배차표 불러오기 (매일 비슷한 통근 노선을 다시 쓰기)
+  $('dpRecent').addEventListener('click', async () => {
+    const src = index.find(x => x.date !== cur);
+    if (!src) { alert('불러올 이전 배차표가 없습니다.'); return; }
+    if (rows().length && !confirm(`지금 ${dayLabel(cur)} 배차표에 ${dayLabel(src.date)} 내용을 아래에 이어 붙일까요?`)) return;
+    await loadSheet(src.date);
+    const copy = JSON.parse(JSON.stringify(sheets[src.date].rows)).map(r => { delete r.ref; r.amount = r.amount || ''; r.payday = ''; return r; });
+    if (!sheets[cur]) sheets[cur] = { rows: [], version: 0 };
+    sheets[cur].rows.push(...copy);
+    render(); await saveSheet(cur);
+    toast(`${dayLabel(src.date)} 배차 ${copy.length}건을 불러왔습니다.`);
+  });
+  $('dpPrint').addEventListener('click', () => { if (!rows().length) { alert('먼저 배차 내용을 입력하세요.'); return; } document.body.classList.add('print-dispatch'); window.print(); });
+  window.addEventListener('afterprint', () => document.body.classList.remove('print-dispatch'));
+  $('dpExcel').addEventListener('click', () => {
+    if (!rows().length) { alert('먼저 배차 내용을 입력하세요.'); return; }
+    const title = $('dpPrintTitle').textContent;
+    const html = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><style>td,th{border:1px solid #999;padding:4px 6px;text-align:center;mso-number-format:"\\@";}</style></head><body><table>
+      <tr><td colspan="${HEAD.length}" style="font-size:16px;font-weight:bold;border:none;">${esc(title)}</td></tr>
+      <tr>${HEAD.map(h => `<th>${h}</th>`).join('')}</tr>
+      ${rows().map((r, i) => `<tr>${cells(r, i).map(c => `<td>${esc(c || '')}</td>`).join('')}</tr>`).join('')}</table></body></html>`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' }));
+    a.download = `배차표_${cur}.xls`; document.body.appendChild(a); a.click(); a.remove();
+  });
+
+  // 견적 화면에서 '배차표 열기'를 누르면 그 날짜로
+  A.dispatchDate = d => { if (d) cur = d; };
+  // 거래처 프로필에서 '배차 추가': 오늘 배차표에 업체가 채워진 새 줄
+  let pendingClient = null;
+  A.newDispatchForClient = c => { pendingClient = c; A.openTab('dispatch'); };
+  function openPending() { if (!pendingClient) return; const c = pendingClient; pendingClient = null; openEditor(-1, { client: c.name, manager: c.manager || '', phone: c.phone || '' }); }
+
+  // ---------- 시작 · 실시간 ----------
+  let started = false;
+  document.addEventListener('admin:tab', async e => {
+    if (e.detail !== 'dispatch') return;
+    if (started) { await loadSheet(cur, true); render(); openPending(); return; }   // 탭을 다시 열면 최신 내용으로
+    started = true;
+    tag('불러오는 중…');
+    await Promise.all([loadMasters(), loadSheet(cur), A.loadGarage ? A.loadGarage() : null, A.ensureClientOptions ? A.ensureClientOptions() : null]);
+    await loadIndex();
+    render(); renderJump(); tag(DEMO ? '미리보기 — 실제로 저장되지 않습니다' : '저장됨 ✓');
+    openPending();
+    if (DEMO) return;
+    sb.channel('admin-dispatch').on('postgres_changes', { event: '*', schema: 'public', table: 'dispatch_sheets' }, p => {
+      const r = p.new; if (!r || !r.sheet_date) return;
+      const s = sheets[r.sheet_date];
+      if (s && s.version >= r.version) return;
+      sheets[r.sheet_date] = { rows: r.rows || [], version: r.version };
+      loadIndex().then(renderJump);
+      if (r.sheet_date === cur && $('dpEditor').hidden) { render(); tag('다른 곳에서 고친 내용을 불러왔습니다 ✓'); }
+    }).subscribe();
+  });
+
+  function demoRows() {
+    return [
+      { driver: '박재원', car: '2351', t1: '06:40', commute: '교하-세브란스', t2: '09:30', origin: '서울 강남구 본사', dest: '강원 평창 리조트', gubun: '왕복', vtype: '우등', s: true, d: true, j: false, period: '1박2일', client: '(예시) 한빛테크', manager: '김민지', phone: '010-1234-5678', amount: '1,200,000', payday: '10/31', note: '86명 · 2호차' },
+      { driver: '', car: '', t1: '09:30', commute: '', t2: '', origin: '마포구 장애인복지관', dest: '인천 을왕리', gubun: '왕복', vtype: '리프트', s: false, d: false, j: false, period: '', client: '(예시) 마포복지관', manager: '이정훈', phone: '02-3123-4567', amount: '', payday: '', note: '24명 · 휠체어 5명 · 견적 Q260930-5531', ref: 'Q260930-5531' },
+    ];
+  }
+})();
