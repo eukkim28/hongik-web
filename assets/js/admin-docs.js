@@ -263,15 +263,16 @@
   let pendingClient = null;
   A.newDocForClient = (c, type) => { pendingClient = { c, type: TYPES[type] ? type : 'estimate' }; A.openTab('docs'); };
   function docFromQuote(q) {
+    const cf = q.confirmed || {}, ct = cf.times || {}, rt = q.route || {};   // 확정한 운행 시간이 있으면 그것을 씀
     const d = blankDoc('estimate');
     d.client = q.org_name || q.contact_name || ''; d.client_manager = q.org_name ? [q.org_dept, q.contact_name].filter(Boolean).join(' ') : ''; d.client_phone = fmtPhone(q.phone); d.quote_id = q.id; d.client_id = q.client_id || null;
     const car = q.vehicle_type === '휠체어 리프트' ? '리프트' : (q.vehicle_type || '');
     const route = `${q.origin} → ${q.destination}${q.trip_type === '왕복' ? ' (왕복)' : q.trip_type === '편도' ? ' (편도)' : ''}`;
     const when = md(q.depart_date) + (q.return_date && q.return_date !== q.depart_date ? `~${md(q.return_date)}` : '');
-    d.items = [{ d: when, t: q.depart_time || '', dest: route, car, qty: String(q.vehicle_count || 1), price: '', note: '포함' }];
+    d.items = [{ d: when, t: ct.depart || q.depart_time || '', dest: route, car, qty: String(q.vehicle_count || 1), price: '', note: '포함' }];
     const mix = /^우등 (\d+)대 \+ 대형 (\d+)대$/.exec(q.vehicle_type || '');
     if (mix) d.items = [['우등', mix[1]], ['대형', mix[2]]].map(([c, n]) => ({ ...d.items[0], car: c, qty: n }));
-    d.memo = [q.passengers ? `탑승 인원 ${q.passengers}명` : '', q.wheelchairs > 0 ? `휠체어 ${q.wheelchairs}명` : '', q.waypoints ? `경유: ${q.waypoints}` : '', q.route && q.route.return_waypoints_text ? `돌아오는 경유: ${q.route.return_waypoints_text}` : '', q.route && q.route.return_destination_text ? `돌아오는 도착지: ${q.route.return_destination_text}` : ''].filter(Boolean).join(' · ');
+    d.memo = [q.passengers ? `탑승 인원 ${q.passengers}명` : '', q.wheelchairs > 0 ? `휠체어 ${q.wheelchairs}명` : '', cf.waypoints_text || q.waypoints ? `경유: ${cf.waypoints_text || q.waypoints}` : '', ct.arrive ? `목적지 ${ct.arrive} 도착` : '', ct.ret || q.return_time ? `돌아오는 편 ${ct.ret || q.return_time} 출발` : '', cf.return_waypoints_text || rt.return_waypoints_text ? `돌아오는 경유: ${cf.return_waypoints_text || rt.return_waypoints_text}` : '', q.route && q.route.return_destination_text ? `돌아오는 도착지: ${q.route.return_destination_text}` : '', ct.ret_arrive ? `돌아오는 편 ${ct.ret_arrive} 도착` : ''].filter(Boolean).join(' · ');
     return d;
   }
 

@@ -25,14 +25,15 @@
     const y = d.getFullYear() !== new Date().getFullYear() ? `${String(d.getFullYear()).slice(2)}.` : '';
     return `${y}${d.getMonth() + 1}/${d.getDate()}(${DOW[d.getDay()]})`;
   };
-  const fmtWhen = q => fmtDate(q.depart_date)
-    + (q.return_date && q.return_date !== q.depart_date ? ` ~ ${fmtDate(q.return_date)}` : '')
+  const fmtDay = q => fmtDate(q.depart_date)
+    + (q.return_date && q.return_date !== q.depart_date ? ` ~ ${fmtDate(q.return_date)}` : '');
+  const fmtWhen = q => fmtDay(q)
     + (q.depart_time ? ` ${q.depart_time}` : '');
   // 출발지 → 경유지 → 목적지 (주소·시간 포함, 2026-10 이후 문의)
   const stopTxt = (s, fallback, timeLabel) => {
     if (!s) return fallback || '';
     const name = s.name || fallback || '';
-    return [name, s.address && s.address !== name ? s.address : '', s.detail ? `📌 ${s.detail}` : '', s.time ? `${timeLabel} ${s.time}` : ''].filter(Boolean).join('\n');
+    return [name, s.address && s.address !== name ? s.address : '', s.detail ? `📌 ${s.detail}` : '', s.time ? `${timeLabel} ${s.time}${s.fixed ? ' ❗꼭 지켜야 함' : ''}` : '', s.by ? `늦어도 ${s.by}까지 도착` : ''].filter(Boolean).join('\n');
   };
   const routeRows = q => {
     const r = q.route || {};
@@ -43,10 +44,10 @@
       ['운행 요일', r.regular ? `${r.regular.days || '-'} · 하루 ${r.regular.mode || ''}` : ''],
       ['출발지', stopTxt(r.origin, q.origin, '출발')],
       ['경유지', wps.length ? stops(wps) : q.waypoints],
-      ['목적지', stopTxt(r.destination ? { ...r.destination, time: '' } : null, q.destination, '')],
+      ['목적지', stopTxt(r.destination ? { ...r.destination, time: '', by: r.arrive_by } : null, q.destination, '')],
       ['돌아오는 편', q.return_time ? `목적지에서 ${q.return_time} 출발` : ''],
       ['돌아오는 경유지', rwps.length ? stops(rwps) : ''],
-      ['돌아오는 편 도착지', r.return_destination ? stopTxt(r.return_destination, r.return_destination_text, '') : ''],
+      ['돌아오는 편 도착지', r.return_destination || r.return_arrive_by ? stopTxt({ ...(r.return_destination || { name: q.origin }), by: r.return_arrive_by }, r.return_destination_text, '') : ''],
     ];
   };
   const fmtCreated = s => {
@@ -202,13 +203,94 @@
       ['희망 차량', [q.vehicle_type || '추천 요청', q.vehicle_count ? q.vehicle_count + '대' : ''].filter(Boolean).join(' · ')],
       ['이메일', q.email], ['요청사항', q.message], ['유입 경로', q.source],
     ].filter(r => r[1]);
-    $('dInfo').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v).replace(/\n/g, '<br>')}</dd></div>`).join('');
+    $('dInfo').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v).replace(/\n/g, '<br>').replace(/❗꼭 지켜야 함/g, '<b class="d-must">❗꼭 지켜야 함</b>')}</dd></div>`).join('');
+    paintTimes();
     $('dMemo').value = q.admin_memo || '';
     syncSteps();
     paintDispatch();
     $('drawer').hidden = false;
     document.body.style.overflow = 'hidden';
   }
+  // ---------- 운행 시간 확정: 손님 희망 시간은 두고, 우리가 정한 시간을 따로 저장 ----------
+  // 저장 모양: quote_requests.confirmed = { times: { depart, wp0…, arrive, ret, rwp0…, ret_arrive }, waypoints_text, return_waypoints_text, at }
+  let timeRows = [];
+  function timeStops(q) {
+    const r = q.route || {}, wps = Array.isArray(r.waypoints) ? r.waypoints : [], rwps = Array.isArray(r.return_waypoints) ? r.return_waypoints : [];
+    const back = q.trip_type === '왕복' || (q.trip_type === '정기 운행' && (r.regular || {}).mode !== '편도') || !!q.return_time;
+    const wp = (key, leg) => (w, i) => ({ key: key + i, leg, name: w.name || w.address, act: '출발', wish: w.time || '', fixed: !!w.fixed });
+    return [
+      { key: 'depart', leg: '가는 편', name: q.origin, act: '출발', wish: q.depart_time || '' },
+      ...wps.map(wp('wp', '가는 편')),
+      { key: 'arrive', leg: '가는 편', name: q.destination, act: '도착', wish: r.arrive_by || '', by: true },
+      ...(back ? [
+        { key: 'ret', leg: '돌아오는 편', name: q.destination, act: '출발', wish: q.return_time || '' },
+        ...rwps.map(wp('rwp', '돌아오는 편')),
+        { key: 'ret_arrive', leg: '돌아오는 편', name: r.return_destination_text || q.origin, act: '도착', wish: r.return_arrive_by || '', by: true },
+      ] : []),
+    ];
+  }
+  function paintTimes(keepOpen) {
+    const q = current, box = $('dTimes'), T = window.HTIME, stops = timeStops(q), c = q.confirmed, saved = (c && c.times) || {};
+    const must = stops.some(s => s.fixed);
+    box.open = keepOpen || (must && !c);
+    const at = c && c.at ? new Date(c.at) : null;
+    let leg = '';
+    box.innerHTML = `<summary>⏱ 운행 시간 확정 <span class="${c ? 'dt-ok' : 'dt-no'}">${c ? `확정함${at ? ` · ${at.getMonth() + 1}/${at.getDate()}` : ''}` : '아직 안 함'}</span></summary>
+      <div class="dt-body">
+        <button type="button" class="a-btn sm" id="dtFill">손님 희망대로 채우기</button>
+        ${stops.map((s, i) => {
+          const head = s.leg !== leg ? `<h4>${leg = s.leg}</h4>` : '';
+          const wish = s.wish ? `손님 희망 ${s.by ? '늦어도 ' : ''}<b>${T.timeKo(s.wish)}</b>${s.fixed ? ' <b class="d-must">❗꼭 지켜야 함</b>' : ''}` : '손님이 시간을 적지 않음';
+          return `${head}<div class="dt-row"><div class="dt-name"><b>${esc(s.name)} ${s.act}</b><small>${wish}</small></div>
+            <div class="q-time"><input type="hidden" id="dt_${i}" /></div><p class="dt-err" hidden></p></div>`;
+        }).join('')}
+        <div class="dt-acts"><button type="button" class="btn btn-primary" id="dtSave">확정 저장</button><button type="button" class="a-btn" id="dtCopy">📋 안내 문구 복사</button></div>
+        ${q.dispatched_at ? '<p class="dt-warn">이미 배차표에 넣은 건입니다. 시간을 바꾸면 배차표에서도 고쳐 주세요.</p>' : ''}
+      </div>`;
+    timeRows = [...box.querySelectorAll('.dt-row')].map((el, i) => {
+      const err = el.querySelector('.dt-err');
+      const t = T.mount(el.querySelector('.q-time'), { onError: (h, msg) => { err.textContent = msg; err.hidden = !msg; } });
+      el.querySelector('.q-hm input').setAttribute('aria-label', `${stops[i].name} ${stops[i].act} 확정 시`);
+      if (saved[stops[i].key]) t.set(saved[stops[i].key]);
+      return { ...stops[i], t };
+    });
+    $('dtFill').addEventListener('click', () => timeRows.forEach(x => { if (!x.t.value && x.wish) x.t.set(x.wish); }));
+    $('dtSave').addEventListener('click', saveTimes);
+    $('dtCopy').addEventListener('click', copyTimes);
+  }
+  // 적다 만 시간이 있으면 그 칸으로 보내고 false
+  function timesOk() {
+    const bad = timeRows.filter(x => x.t.check());
+    if (bad.length) { bad[0].t.h.focus(); bad[0].t.box.scrollIntoView({ block: 'center' }); }
+    return !bad.length;
+  }
+  async function saveTimes() {
+    if (!current || !timesOk()) return;
+    const times = {};
+    timeRows.forEach(x => { if (x.t.value) times[x.key] = x.t.value; });
+    // 확정하지 않은 경유지는 희망 시간을 '(희망)'으로 남김
+    const text = pre => timeRows.filter(x => x.key.startsWith(pre)).map(x => x.name + (x.t.value ? ` ${x.t.value}` : x.wish ? ` ${x.wish}(희망)` : '')).join(' → ');
+    const confirmed = Object.keys(times).length ? { times, waypoints_text: text('wp'), return_waypoints_text: text('rwp'), at: new Date().toISOString() } : null;
+    if (!await update({ confirmed })) return;
+    paintTimes(true);
+    flash($('dMsg'), confirmed ? '운행 시간을 확정했습니다. 견적서와 배차표를 새로 만들면 이 시간이 들어갑니다.' : '확정한 시간을 모두 지웠습니다.', true);
+    toast(confirmed ? '운행 시간을 확정했습니다.' : '확정한 시간을 모두 지웠습니다.');
+  }
+  async function copyTimes() {
+    const q = current; if (!q || !timesOk()) return;
+    if (!timeRows.some(x => x.t.value)) { toast('확정 시간을 하나 이상 넣어 주세요.'); return; }
+    const ko = window.HTIME.timeKo; let leg = '';
+    const lines = timeRows.flatMap(x => {
+      const head = x.leg !== leg ? ['', `■ ${leg = x.leg}`] : [];
+      if (!x.t.value) return head;
+      const moved = x.wish && (x.by ? x.t.value > x.wish : x.t.value !== x.wish);
+      return [...head, `- ${x.name}: ${ko(x.t.value)} ${x.act}${x.act === '도착' ? ' 예정' : ''}${moved ? ` (요청하신 시간 ${ko(x.wish)}에서 조정)` : ''}`];
+    });
+    const text = [`[홍익관광] 운행 시간 안내 (${q.ref_code})`, `일정: ${fmtDay(q)}`, ...lines, '', '당일 도로 상황에 따라 시간이 달라질 수 있습니다.', '문의: 02-3141-8500'].join('\n');
+    try { await navigator.clipboard.writeText(text); toast('손님께 보낼 안내 문구를 복사했습니다.'); }
+    catch { toast('복사하지 못했습니다. 다시 눌러 주세요.'); }
+  }
+
   // 배차표 연결 표시
   function paintDispatch() {
     const q = current;
@@ -443,7 +525,7 @@
     return [
       { id: '1', ref_code: 'Q260930-1024', created_at: ago(12), status: 'new', service: '기업 전세', trip_type: '왕복', depart_date: day(21), return_date: day(22), depart_time: '08:00', origin: '서울 강남구 테헤란로 본사', destination: '강원 평창 리조트', passengers: 86, wheelchairs: 0, vehicle_type: '우등', vehicle_count: null, org_name: '(예시) 한빛테크', org_dept: '인사팀', contact_name: '김민지', phone: '01012345678', email: 'hr@example.com', message: '1박 2일 워크숍입니다. 짐이 많아요.', source: 'web' },
       { id: '2', ref_code: 'Q260930-5531', created_at: ago(95), status: 'new', service: '휠체어 리프트', trip_type: '왕복', depart_date: day(9), depart_time: '09:30', origin: '마포구 장애인복지관', destination: '인천 을왕리', passengers: 24, wheelchairs: 5, vehicle_type: '휠체어 리프트', org_name: '(예시) 마포복지관', contact_name: '이정훈', phone: '0231234567', message: '전동휠체어 2대 포함', source: 'fleet:lift-standard' },
-      { id: '3', ref_code: 'Q260929-8812', created_at: ago(1500), status: 'contacted', service: '통근·통학 셔틀', trip_type: '정기 운행', depart_date: day(30), return_date: day(395), depart_time: '07:20', return_time: '18:10', origin: '일산 대화역', destination: '파주 LCD 산업단지', waypoints: '주엽역 07:35', route: { origin: { name: '일산 대화역', address: '경기 고양시 일산서구 중앙로 1569', detail: '5번 출구 앞 버스정류장 뒤쪽', time: '07:20' }, destination: { name: '파주 LCD 산업단지', address: '경기 파주시 월롱면 엘지로 245', time: '18:10' }, waypoints: [{ name: '주엽역', address: '경기 고양시 일산서구 중앙로 1430', time: '07:35' }], return_waypoints: [{ name: '주엽역', address: '경기 고양시 일산서구 중앙로 1430', time: '18:40' }], return_waypoints_text: '주엽역 18:40', return_destination: { name: '일산 마두역', address: '경기 고양시 일산동구 중앙로 1180' }, return_destination_text: '일산 마두역', regular: { mode: '왕복', days: '월화수목금' } }, passengers: 40, wheelchairs: 0, vehicle_type: '대형', vehicle_count: 2, org_name: '(예시) 파주정밀', contact_name: '박서준', phone: '01098765432', admin_memo: '월 단가 문의, 다음주 재통화', source: 'web' },
+      { id: '3', ref_code: 'Q260929-8812', created_at: ago(1500), status: 'contacted', service: '통근·통학 셔틀', trip_type: '정기 운행', depart_date: day(30), return_date: day(395), depart_time: '07:20', return_time: '18:10', origin: '일산 대화역', destination: '파주 LCD 산업단지', waypoints: '주엽역 07:35', route: { origin: { name: '일산 대화역', address: '경기 고양시 일산서구 중앙로 1569', detail: '5번 출구 앞 버스정류장 뒤쪽', time: '07:20' }, destination: { name: '파주 LCD 산업단지', address: '경기 파주시 월롱면 엘지로 245', time: '18:10' }, waypoints: [{ name: '주엽역', address: '경기 고양시 일산서구 중앙로 1430', time: '07:35', fixed: true }], arrive_by: '08:20', return_arrive_by: '19:20', return_waypoints: [{ name: '주엽역', address: '경기 고양시 일산서구 중앙로 1430', time: '18:40' }], return_waypoints_text: '주엽역 18:40', return_destination: { name: '일산 마두역', address: '경기 고양시 일산동구 중앙로 1180' }, return_destination_text: '일산 마두역', regular: { mode: '왕복', days: '월화수목금' } }, passengers: 40, wheelchairs: 0, vehicle_type: '대형', vehicle_count: 2, org_name: '(예시) 파주정밀', contact_name: '박서준', phone: '01098765432', admin_memo: '월 단가 문의, 다음주 재통화', source: 'web' },
       { id: '4', ref_code: 'Q260926-3307', created_at: ago(6000), status: 'quoted', service: 'VIP 의전·행사', trip_type: '편도', depart_date: day(5), depart_time: '17:00', origin: '인천공항 T2', destination: '서울 신라호텔', passengers: 18, wheelchairs: 0, vehicle_type: '리무진', org_name: '(예시) 국제학회 사무국', contact_name: 'Olivia Kim', phone: '01055556666', email: 'office@example.org', source: 'web' },
       { id: '5', ref_code: 'Q260920-9981', created_at: ago(14000), status: 'won', service: '관광·여행', trip_type: '왕복', depart_date: day(-3), origin: '고양시청', destination: '설악산', passengers: 44, wheelchairs: 0, contact_name: '최영자', phone: '01011112222', admin_memo: '계약 완료 · 대형 1대', source: 'web' },
     ];

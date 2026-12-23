@@ -17,85 +17,15 @@
     if ($('return_date').value && $('return_date').value < $('depart_date').value) $('return_date').value = '';
   });
 
-  // 시간 넣기: 오전·오후·새벽을 누르고, 시·분은 직접 치거나 아래 목록에서 고름.
-  // 숫자부터 쳐도 막지 않고, 빠진 것을 바로 알려 줌. 14시·1430·9:30처럼 쳐도 알아들음
-  const hourKo = h => h === 0 ? '밤 12시' : h < 5 ? `새벽 ${h}시` : h < 12 ? `오전 ${h}시` : h === 12 ? '낮 12시' : `오후 ${h - 12}시`;
-  const timeKo = t => { const [h, m] = String(t).split(':'); return t ? hourKo(+h) + (+m ? ` ${+m}분` : '') : ''; };
-  const p2 = n => String(n).padStart(2, '0');
-  const AP_HOURS = { 오전: [5, 6, 7, 8, 9, 10, 11], 오후: [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 새벽: [12, 1, 2, 3, 4, 5] };
-  const MINUTES = Array.from({ length: 12 }, (_, i) => i * 5);
+  // 시간 입력칸은 time-input.js (관리자와 같이 씀)
+  const { timeKo } = window.HTIME;
   const timeBoxes = [];
-  function mountTime(box) {
-    const out = box.querySelector('input[type="hidden"]'), id = out.id;
-    out.insertAdjacentHTML('afterend', `
-      <div class="q-seg q-ap" role="radiogroup" aria-label="오전·오후·새벽">${Object.keys(AP_HOURS).map(k => `<label><input type="radio" name="${id}_ap" value="${k}" /><span>${k}</span></label>`).join('')}</div>
-      <div class="q-hm">
-        <div class="q-num"><input type="text" id="${id}_h" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="-" /><span>시</span></div>
-        <div class="q-num"><input type="text" id="${id}_m" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="00" aria-label="분" /><span>분</span></div>
-        <button type="button" class="q-time-clear" hidden>지우기</button>
-      </div>
-      <div class="q-pop" hidden></div>`);
-    const [h, m] = box.querySelectorAll('.q-hm input');
-    const pop = box.querySelector('.q-pop'), clear = box.querySelector('.q-time-clear'), aps = [...box.querySelectorAll('.q-ap input')];
-    const ap = () => { const r = aps.find(x => x.checked); return r ? r.value : ''; };
-    const setAp = v => aps.forEach(x => { x.checked = x.value === v; });
-    let open = '';
-
-    // 화면에 적힌 값을 정리해 HH:MM으로. 문제가 있으면 안내 문장을 돌려줌 (비어 있으면 미정 = 정상)
-    function commit() {
-      out.value = '';
-      const joined = h.value.trim().match(/^(\d{1,2})\D+(\d{1,2})\D*$/) || h.value.trim().match(/^(\d{1,2})(\d{2})$/);
-      if (joined) { h.value = joined[1]; m.value = joined[2]; }
-      h.value = h.value.replace(/\D/g, ''); m.value = m.value.replace(/\D/g, '');
-      clear.hidden = !(ap() || h.value || m.value);
-      if (clear.hidden) return '';
-      if (h.value === '') return '몇 시인지 넣어 주세요. 아직 모르시면 지우기를 눌러 주세요';
-      let n = +h.value;
-      if (n > 23) return '시는 1부터 12까지 넣어 주세요';
-      if (n > 12) { setAp('오후'); n -= 12; } else if (n === 0) { setAp('새벽'); n = 12; }
-      h.value = n;
-      if (!ap()) return '오전·오후·새벽 중에 골라 주세요';
-      if (ap() === '오전' && n === 12) return '낮 12시는 오후를, 밤 12시는 새벽을 골라 주세요';
-      if (ap() === '새벽' && n > 6 && n < 12) return '새벽은 밤 12시부터 6시까지입니다. 오전이나 오후를 골라 주세요';
-      if (m.value !== '' && +m.value > 59) return '분은 0부터 59까지 넣어 주세요';
-      m.value = p2(+m.value || 0);
-      const h24 = ap() === '오후' ? (n === 12 ? 12 : n + 12) : ap() === '새벽' ? n % 12 : n;
-      out.value = `${p2(h24)}:${m.value}`;
-      return '';
-    }
-    const check = () => { const e = commit(); fieldError(h, e); box.classList.toggle('need-ap', !ap() && !!h.value); return e; };
-
-    function show(kind) {
-      open = kind; pop.hidden = !kind;
-      if (!kind) return;
-      if (kind === 'h' && !ap()) { pop.innerHTML = '<p>먼저 오전·오후·새벽을 골라 주세요</p>'; return; }
-      const list = kind === 'h' ? AP_HOURS[ap()] : MINUTES, cur = kind === 'h' ? h.value : m.value;
-      const label = n => kind === 'm' ? `${p2(n)}분` : n === 12 ? (ap() === '새벽' ? '밤 12시' : '낮 12시') : `${n}시`;
-      pop.innerHTML = `<div class="q-chips">${list.map(n => `<button type="button" tabindex="-1" data-v="${n}"${cur !== '' && +cur === n ? ' class="on"' : ''}>${label(n)}</button>`).join('')}</div>`;
-      pop.scrollIntoView({ block: 'nearest' });
-    }
-    // PC에서 마우스로 누르면 바로 숫자를 칠 수 있게 커서를 '시' 칸으로 (휴대폰은 자판이 목록을 가리므로 목록만)
-    let mouse = false;
-    box.querySelector('.q-ap').addEventListener('pointerdown', e => { mouse = e.pointerType === 'mouse'; });
-    aps.forEach(r => r.addEventListener('keydown', () => { mouse = false; }));
-    aps.forEach(r => r.addEventListener('change', () => { if (h.value) { check(); show(''); } else { fieldError(h, ''); commit(); if (mouse) h.focus(); show('h'); } }));
-    h.addEventListener('focus', () => { h.select(); show('h'); });
-    m.addEventListener('focus', () => { m.select(); show('m'); });
-    h.addEventListener('input', () => { clear.hidden = false; box.classList.toggle('need-ap', !ap() && !!h.value); });
-    m.addEventListener('input', () => { clear.hidden = false; });
-    h.addEventListener('change', check); m.addEventListener('change', check);
-    pop.addEventListener('mousedown', e => e.preventDefault());   // 고르는 동안 입력칸 포커스 유지
-    pop.addEventListener('click', e => {
-      const b = e.target.closest('[data-v]'); if (!b) return;
-      if (open === 'h') { h.value = b.dataset.v; check(); show('m'); } else { m.value = p2(+b.dataset.v); check(); show(''); }
-    });
-    clear.addEventListener('click', () => { setAp(''); h.value = m.value = ''; check(); show(''); });
-    box.addEventListener('keydown', e => { if (e.key === 'Escape') show(''); });
-    box.addEventListener('focusout', e => { if (e.relatedTarget && !pop.contains(e.relatedTarget)) show(''); });
-    timeBoxes.push({ box, h, check, close: () => show('') });
+  function mountTime(box, onChange) {
+    const t = window.HTIME.mount(box, { onError: (h, msg) => fieldError(h, msg), onChange });
+    timeBoxes.push(t);
+    return t;
   }
-  document.addEventListener('pointerdown', e => timeBoxes.forEach(t => { if (!t.box.contains(e.target)) t.close(); }));
-  form.querySelectorAll('.q-time').forEach(mountTime);
+  form.querySelectorAll('.q-time').forEach(b => mountTime(b));
 
   // 차량 안내 페이지에서 넘어온 경우 미리 선택 (?vehicle=lift-mid 등)
   const params = new URLSearchParams(location.search);
@@ -199,11 +129,21 @@
           <input type="text" id="wp_detail_${n}" class="wp-detail" placeholder="예: 2번 출구 앞 편의점 옆" maxlength="100" autocomplete="off" />
         </div>
         <div class="q-field q-time-field">
-          <label for="wp_time_${n}_h">경유지에서 출발하는 시간</label>
+          <label for="wp_time_${n}_h">희망 출발 시간 <small>(선택)</small></label>
           <div class="q-time"><input type="hidden" id="wp_time_${n}" class="wp-time" /></div>
+          <div class="q-fix" hidden>
+            <div class="q-seg q-seg-sm q-seg-end" role="radiogroup" aria-label="시간 조정 가능 여부">
+              <label><input type="radio" name="wp_fix_${n}" value="" checked /><span>조정 가능</span></label>
+              <label><input type="radio" name="wp_fix_${n}" value="1" class="wp-fix" /><span>꼭 지켜야 함</span></label>
+            </div>
+            <p class="q-fix-note" hidden>도로 상황상 어려운 시간이면 담당자가 먼저 연락드리겠습니다.</p>
+          </div>
         </div>
       </div>`;
-    mountTime(el.querySelector('.q-time'));
+    mountAddr(el.querySelector('.q-addr'));
+    const fix = el.querySelector('.q-fix');
+    mountTime(el.querySelector('.q-time'), v => { fix.hidden = !v; });
+    fix.addEventListener('change', () => { fix.querySelector('.q-fix-note').hidden = !fix.querySelector('.wp-fix').checked; });
     el.querySelector('.q-wp-del').addEventListener('click', () => { el.remove(); renumberWp(listId); });
     if (preset) { el.querySelector('.wp-name').value = preset.name; el.querySelector('.wp-addr').value = preset.address; el.querySelector('.wp-detail').value = preset.detail || ''; }
     $(listId).appendChild(el);
@@ -219,27 +159,43 @@
     address: el.querySelector('.wp-addr').value.trim(),
     detail: el.querySelector('.wp-detail').value.trim(),
     time: el.querySelector('.wp-time').value,
+    ...(el.querySelector('.wp-time').value && el.querySelector('.wp-fix').checked ? { fixed: true } : {}),
   // 상세 위치만 적은 경유지는 그것을 장소명으로 씀 (버려지지 않게)
   })).map(w => (w.name || w.address || !w.detail ? w : { ...w, name: w.detail, detail: '' })).filter(w => w.name || w.address);
 
   // 주소 검색 (카카오 우편번호 서비스, 키 불필요)
   let postcodeReady;
   function loadPostcode() {
-    if (window.daum && window.daum.Postcode) return Promise.resolve();
+    if (window.kakao && window.kakao.Postcode) return Promise.resolve();
     if (!postcodeReady) postcodeReady = new Promise((ok, fail) => {
       const s = document.createElement('script');
-      s.src = 'https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
+      s.src = 'https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
       s.onload = ok; s.onerror = () => { postcodeReady = null; fail(); };
       document.head.appendChild(s);
     });
     return postcodeReady;
   }
+  // 주소칸은 직접 치지 않고 검색으로만 채움 (틀린 주소 방지). 검색 창을 못 불러올 때만 직접 입력을 엶
+  let addrManual = false;
+  function mountAddr(wrap) {
+    const input = wrap.querySelector('input'), box = document.createElement('div');
+    box.className = 'q-addr-in';
+    wrap.prepend(box); box.append(input);
+    box.insertAdjacentHTML('beforeend', '<button type="button" class="q-addr-clear" aria-label="주소 지우기">×</button>');
+    if (!addrManual) { input.readOnly = true; input.placeholder = '눌러서 주소 검색'; }
+  }
+  form.querySelectorAll('.q-addr').forEach(mountAddr);
+  function allowManualAddr(id) {
+    addrManual = true;
+    form.querySelectorAll('.q-addr input').forEach(i => { i.readOnly = false; i.placeholder = '도로명 또는 지번 주소'; });
+    $(id).focus();
+  }
   function closeAddr() { $('addrModal').hidden = true; $('addrEmbed').innerHTML = ''; document.body.style.overflow = ''; }
   async function openAddr(addrId, nameId) {
-    try { await loadPostcode(); } catch (e) { $(addrId).focus(); return; }
+    try { await loadPostcode(); } catch (e) { allowManualAddr(addrId); return; }
     $('addrModal').hidden = false;
     document.body.style.overflow = 'hidden';
-    new window.daum.Postcode({
+    new window.kakao.Postcode({
       width: '100%', height: '100%',
       oncomplete(d) {
         const addr = d.roadAddress || d.jibunAddress || d.address;
@@ -254,8 +210,13 @@
     }).embed($('addrEmbed'), { autoClose: false });
   }
   form.addEventListener('click', e => {
-    const b = e.target.closest('.q-addr-btn');
-    if (b) openAddr(b.dataset.addr, b.dataset.name);
+    const wrap = e.target.closest('.q-addr'); if (!wrap) return;
+    const b = wrap.querySelector('.q-addr-btn'), input = wrap.querySelector('input');
+    if (e.target.closest('.q-addr-clear')) { input.value = ''; syncBack(); input.focus(); return; }
+    if (e.target.closest('.q-addr-btn') || (e.target === input && input.readOnly)) openAddr(b.dataset.addr, b.dataset.name);
+  });
+  form.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.readOnly && e.target.closest('.q-addr')) { e.preventDefault(); e.target.click(); }
   });
   $('addrClose').addEventListener('click', closeAddr);
   $('addrModal').addEventListener('click', e => { if (e.target === $('addrModal')) closeAddr(); });
@@ -269,6 +230,17 @@
       for (let p = total - 1; p >= 1; p--) if (p * SEAT.premium + (total - p) * SEAT.standard >= n) return { p, s: total - p };
     }
   }
+  // 고를 수 있는 조합들: 대형 1대부터 늘려 가며 필요한 우등 대수를 맞춤 (대수가 적은 순으로 최대 6개)
+  function comboList(n) {
+    const list = [];
+    for (let s = 1; s <= Math.ceil(n / SEAT.standard); s++) {
+      const p = Math.max(1, Math.ceil((n - s * SEAT.standard) / SEAT.premium));
+      if (!list.length || list[list.length - 1].p !== p) list.push({ p, s });
+    }
+    return list.sort((a, b) => (a.p + a.s) - (b.p + b.s)).slice(0, 6).sort((a, b) => a.s - b.s);
+  }
+  let combo = null;   // 손님이 고르거나 고친 조합 (없으면 추천 조합)
+  const curCombo = n => combo || comboFor(n);
   const comboText = c => `우등 ${c.p}대 + 대형 ${c.s}대`;
   let autoCount = false;   // 필요 대수를 안내에서 골라 채웠는지 (직접 고치면 해제)
   const isLift = () => checked('service') === '휠체어 리프트' || $('vehicle_type').value === '휠체어 리프트';
@@ -277,34 +249,56 @@
       { type: '우등·리무진', title: '우등·리무진', seat: '28인승', count: Math.ceil(n / SEAT.premium) },
       { type: '대형', title: '대형', seat: '44인승', count: Math.ceil(n / SEAT.standard) },
     ].map(x => ({ ...x, text: `${x.count}대` }));
-    if (n > SEAT.standard) { const c = comboFor(n); list.push({ type: COMBO, title: '우등 + 대형', seat: '조합', count: c.p + c.s, text: comboText(c) }); }
+    if (n > SEAT.standard || $('vehicle_type').value === COMBO) { const c = curCombo(n); list.push({ type: COMBO, title: '우등 + 대형', seat: '조합', count: c.p + c.s, text: comboText(c) }); }
     return list;
   }
   function syncHint() {
     const n = parseInt($('passengers').value, 10), ok = n >= 1 && n <= 5000, lift = isLift();
     $('busPlan').hidden = !ok || lift;
     $('busHint').hidden = !ok || !lift;
+    const mixing = ok && !lift && $('vehicle_type').value === COMBO;
+    $('vehicle_count').readOnly = mixing;   // 조합은 아래 − ＋ 로 바꿈 (합계가 저절로 들어감)
+    if (mixing) autoCount = true;
     if (!ok) return;
     if (lift) { $('busHint').textContent = '리프트 버스는 휠체어 이용 인원에 따라 좌석 수가 달라집니다. 인원을 확인한 뒤 차량과 대수를 안내해 드립니다.'; return; }
     const list = plans(n), cur = $('vehicle_type').value, hit = list.find(x => x.type === cur);
     if (autoCount && hit) $('vehicle_count').value = hit.count;
     $('busPlan').innerHTML = `<p class="q-plan-title"><b>${n.toLocaleString()}명</b> 기준 필요 대수</p>
       <div class="q-plan-list">${list.map(x => `<button type="button" class="q-plan-item${x.type === cur ? ' on' : ''}" data-plan="${x.type}" aria-pressed="${x.type === cur}"><span>${x.title} <small>${x.seat}</small></span><b>${x.text}</b></button>`).join('')}</div>
-      <p class="q-plan-note">누르시면 희망 차량과 필요 대수에 바로 들어갑니다.</p>`;
+      ${mixing ? comboPanel(n) : '<p class="q-plan-note">누르시면 희망 차량과 필요 대수에 바로 들어갑니다. 조합은 누른 뒤 대수를 바꿀 수 있습니다.</p>'}`;
+  }
+  function comboPanel(n) {
+    const c = curCombo(n), seats = c.p * SEAT.premium + c.s * SEAT.standard, left = seats - n, opts = comboList(n);
+    const step = (k, name, seat) => `<div class="q-step-row"><span>${name} <small>${seat}인승</small></span>
+      <div class="q-stepper"><button type="button" data-step="${k}-" aria-label="${name} 한 대 빼기"${c[k] <= 1 ? ' disabled' : ''}>−</button><b>${c[k]}대</b><button type="button" data-step="${k}+" aria-label="${name} 한 대 더하기"${c[k] >= 100 ? ' disabled' : ''}>+</button></div></div>`;
+    return `<div class="q-mix">
+      ${opts.length > 1 ? `<p class="q-mix-title">조합을 고르거나 대수를 직접 바꾸세요</p>
+      <div class="q-mix-opts">${opts.map(o => `<button type="button" data-mix="${o.p},${o.s}" class="${o.p === c.p && o.s === c.s ? 'on' : ''}" aria-pressed="${o.p === c.p && o.s === c.s}">${comboText(o)}</button>`).join('')}</div>` : '<p class="q-mix-title">대수를 직접 바꾸실 수 있습니다</p>'}
+      <div class="q-mix-steps">${step('p', '우등·리무진', SEAT.premium)}${step('s', '대형', SEAT.standard)}</div>
+      <p class="q-mix-sum${left < 0 ? ' short' : ''}" role="status">모두 ${c.p + c.s}대 · ${seats.toLocaleString()}석 · ${left < 0 ? `${-left}석이 모자랍니다` : left ? `${left}석 여유` : '좌석이 딱 맞습니다'}</p>
+    </div>`;
   }
   $('busPlan').addEventListener('click', e => {
+    const mix = e.target.closest('[data-mix]'), st = e.target.closest('[data-step]');
+    if (mix || st) {
+      const c = curCombo(parseInt($('passengers').value, 10));
+      if (mix) { const [p, s] = mix.dataset.mix.split(',').map(Number); combo = { p, s }; }
+      else { const k = st.dataset.step[0]; combo = { ...c, [k]: Math.min(100, Math.max(1, c[k] + (st.dataset.step[1] === '+' ? 1 : -1))) }; }
+      const sel = mix ? `[data-mix="${mix.dataset.mix}"]` : `[data-step="${st.dataset.step}"]`;
+      syncHint();
+      const again = $('busPlan').querySelector(sel); if (again && !again.disabled) again.focus();
+      return;
+    }
     const b = e.target.closest('[data-plan]'); if (!b) return;
     $('vehicle_type').value = b.dataset.plan; autoCount = true;
     syncHint();
     $('busPlan').querySelector('.on').focus();
   });
   $('vehicle_count').addEventListener('input', () => { autoCount = false; });
-  // 조합을 고르고 대수가 안내와 같으면 '우등 2대 + 대형 1대'처럼 구체적으로 보냄
+  // 조합은 '우등 2대 + 대형 1대'처럼 구체적으로 보냄
   function vehicleTypeOut() {
     const t = val('vehicle_type'), n = parseInt(val('passengers'), 10);
-    if (t !== COMBO || !(n > SEAT.standard)) return t;
-    const c = comboFor(n), cnt = val('vehicle_count');
-    return !cnt || +cnt === c.p + c.s ? comboText(c) : t;
+    return t === COMBO && n >= 1 ? comboText(curCombo(n)) : t;
   }
   form.addEventListener('change', e => {
     // 리프트를 골랐다가 다른 운행으로 바꾸면, 저절로 채워진 희망 차량은 비움
@@ -317,7 +311,7 @@
     }
     if (e.target.name === 'trip_type' || e.target.name === 'reg_mode') syncTrip();
   });
-  $('passengers').addEventListener('input', syncHint);
+  $('passengers').addEventListener('input', () => { combo = null; syncHint(); });   // 인원이 바뀌면 조합도 다시 추천
   syncWheelchair(); syncTrip();
 
   // 연락처 자동 하이픈
@@ -419,7 +413,7 @@
     const wps = waypointList('wpList');
     const back = hasBack();
     const rwps = back ? waypointList('rwpList') : [];
-    const stopsText = list => list.map(w => (w.name || w.address) + (w.time ? ` ${w.time}` : '')).join(' → ');
+    const stopsText = list => list.map(w => (w.name || w.address) + (w.time ? ` ${w.time}${w.fixed ? '(꼭)' : ''}` : '')).join(' → ');
     const returnTime = back ? vid('return_time') : '';
     const place = (n, a) => vid(n) || vid(a);
     const route = {
@@ -427,6 +421,8 @@
       destination: { name: vid('destination'), address: vid('dest_addr'), detail: vid('dest_detail'), time: returnTime },
       waypoints: wps,
       return_waypoints: rwps,
+      ...(vid('arrive_by') ? { arrive_by: vid('arrive_by') } : {}),
+      ...(back && vid('return_arrive_by') ? { return_arrive_by: vid('return_arrive_by') } : {}),
       return_waypoints_text: stopsText(rwps),
       ...(backEndOther() ? { return_destination: { name: vid('back_end_name'), address: vid('back_end_addr'), detail: vid('back_end_detail') }, return_destination_text: vid('back_end_name') || vid('back_end_addr') } : {}),
     };
@@ -485,8 +481,9 @@
     const rows = [
       ['운행', `${p.service} · ${p.trip_type}` + (r.regular ? ` (${r.regular.days} · ${r.regular.mode})` : '')],
       ['일정', date],
-      [hasBack() ? '가는 편' : '경로', [p.origin, ...r.waypoints.map(w => w.name || w.address), p.destination].join(' → ') + (p.depart_time ? ` · ${timeKo(p.depart_time)} 출발` : '')],
-      ...(hasBack() ? [['돌아오는 편', [p.destination, ...r.return_waypoints.map(w => w.name || w.address), r.return_destination_text || p.origin].join(' → ') + (p.return_time ? ` · ${timeKo(p.return_time)} 출발` : '')]] : []),
+      [hasBack() ? '가는 편' : '경로', [p.origin, ...r.waypoints.map(w => w.name || w.address), p.destination].join(' → ') + (p.depart_time ? ` · ${timeKo(p.depart_time)} 출발` : '') + (r.arrive_by ? ` · 늦어도 ${timeKo(r.arrive_by)} 도착` : '')],
+      ...(hasBack() ? [['돌아오는 편', [p.destination, ...r.return_waypoints.map(w => w.name || w.address), r.return_destination_text || p.origin].join(' → ') + (p.return_time ? ` · ${timeKo(p.return_time)} 출발` : '') + (r.return_arrive_by ? ` · 늦어도 ${timeKo(r.return_arrive_by)} 도착` : '')]] : []),
+      ...([...r.waypoints, ...r.return_waypoints].some(w => w.fixed) ? [['꼭 지킬 시간', [...r.waypoints, ...r.return_waypoints].filter(w => w.fixed).map(w => `${w.name || w.address} ${timeKo(w.time)}`).join('\n')]] : []),
       ...(r.details_text ? [['상세 위치', r.details_text.split(' / ').join('\n')]] : []),
       ['인원', `${p.passengers}명` + (p.wheelchairs && +p.wheelchairs > 0 ? ` (휠체어 ${p.wheelchairs}명)` : '')],
       ...(p.vehicle_type ? [['희망 차량', p.vehicle_type + (p.vehicle_count && !p.vehicle_type.includes('대 +') ? ` ${p.vehicle_count}대` : '')]] : []),
