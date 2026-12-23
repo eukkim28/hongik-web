@@ -194,6 +194,10 @@
           <label for="wp_addr_${n}">주소</label>
           <div class="q-addr"><input type="text" id="wp_addr_${n}" class="wp-addr" placeholder="도로명 또는 지번 주소" maxlength="150" autocomplete="off" /><button type="button" class="q-addr-btn" data-addr="wp_addr_${n}" data-name="wp_name_${n}">주소 검색</button></div>
         </div>
+        <div class="q-field q-detail">
+          <label for="wp_detail_${n}">상세 위치 <small>(선택)</small></label>
+          <input type="text" id="wp_detail_${n}" class="wp-detail" placeholder="예: 2번 출구 앞 편의점 옆" maxlength="100" autocomplete="off" />
+        </div>
         <div class="q-field q-time-field">
           <label for="wp_time_${n}_h">경유지에서 출발하는 시간</label>
           <div class="q-time"><input type="hidden" id="wp_time_${n}" class="wp-time" /></div>
@@ -201,7 +205,7 @@
       </div>`;
     mountTime(el.querySelector('.q-time'));
     el.querySelector('.q-wp-del').addEventListener('click', () => { el.remove(); renumberWp(listId); });
-    if (preset) { el.querySelector('.wp-name').value = preset.name; el.querySelector('.wp-addr').value = preset.address; }
+    if (preset) { el.querySelector('.wp-name').value = preset.name; el.querySelector('.wp-addr').value = preset.address; el.querySelector('.wp-detail').value = preset.detail || ''; }
     $(listId).appendChild(el);
     renumberWp(listId);
     if (!preset) el.querySelector('.wp-name').focus();
@@ -213,8 +217,10 @@
   const waypointList = listId => [...$(listId).children].map(el => ({
     name: el.querySelector('.wp-name').value.trim(),
     address: el.querySelector('.wp-addr').value.trim(),
+    detail: el.querySelector('.wp-detail').value.trim(),
     time: el.querySelector('.wp-time').value,
-  })).filter(w => w.name || w.address);
+  // 상세 위치만 적은 경유지는 그것을 장소명으로 씀 (버려지지 않게)
+  })).map(w => (w.name || w.address || !w.detail ? w : { ...w, name: w.detail, detail: '' })).filter(w => w.name || w.address);
 
   // 주소 검색 (카카오 우편번호 서비스, 키 불필요)
   let postcodeReady;
@@ -417,13 +423,17 @@
     const returnTime = back ? vid('return_time') : '';
     const place = (n, a) => vid(n) || vid(a);
     const route = {
-      origin: { name: vid('origin'), address: vid('origin_addr'), time: vid('depart_time') },
-      destination: { name: vid('destination'), address: vid('dest_addr'), time: returnTime },
+      origin: { name: vid('origin'), address: vid('origin_addr'), detail: vid('origin_detail'), time: vid('depart_time') },
+      destination: { name: vid('destination'), address: vid('dest_addr'), detail: vid('dest_detail'), time: returnTime },
       waypoints: wps,
       return_waypoints: rwps,
       return_waypoints_text: stopsText(rwps),
-      ...(backEndOther() ? { return_destination: { name: vid('back_end_name'), address: vid('back_end_addr') }, return_destination_text: vid('back_end_name') || vid('back_end_addr') } : {}),
+      ...(backEndOther() ? { return_destination: { name: vid('back_end_name'), address: vid('back_end_addr'), detail: vid('back_end_detail') }, return_destination_text: vid('back_end_name') || vid('back_end_addr') } : {}),
     };
+    // 상세 위치만 모은 글 (텔레그램·배차표 메모용)
+    route.details_text = [['출발지', route.origin], ...wps.map((w, i) => [`경유지${i + 1}`, w]), ['목적지', route.destination],
+      ...rwps.map((w, i) => [`돌아오는 경유지${i + 1}`, w]), ['돌아오는 도착지', route.return_destination]]
+      .filter(([, s]) => s && s.detail).map(([k, s]) => `${k}: ${s.detail}`).join(' / ');
     if (regular) {
       route.regular = {
         mode: checked('reg_mode'),
@@ -477,6 +487,7 @@
       ['일정', date],
       [hasBack() ? '가는 편' : '경로', [p.origin, ...r.waypoints.map(w => w.name || w.address), p.destination].join(' → ') + (p.depart_time ? ` · ${timeKo(p.depart_time)} 출발` : '')],
       ...(hasBack() ? [['돌아오는 편', [p.destination, ...r.return_waypoints.map(w => w.name || w.address), r.return_destination_text || p.origin].join(' → ') + (p.return_time ? ` · ${timeKo(p.return_time)} 출발` : '')]] : []),
+      ...(r.details_text ? [['상세 위치', r.details_text.split(' / ').join('\n')]] : []),
       ['인원', `${p.passengers}명` + (p.wheelchairs && +p.wheelchairs > 0 ? ` (휠체어 ${p.wheelchairs}명)` : '')],
       ...(p.vehicle_type ? [['희망 차량', p.vehicle_type + (p.vehicle_count && !p.vehicle_type.includes('대 +') ? ` ${p.vehicle_count}대` : '')]] : []),
       ...(p.org_name ? [['회사·단체', [p.org_name, p.org_dept].filter(Boolean).join(' · ')]] : []),
