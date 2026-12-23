@@ -74,7 +74,7 @@
       if (open === 'h') { h.value = b.dataset.v; check(); show('m'); } else { m.value = p2(+b.dataset.v); check(); show(''); }
     });
     clear.addEventListener('click', () => { setAp(''); h.value = m.value = ''; check(); show(''); });
-    box.addEventListener('keydown', e => { if (e.key === 'Escape') show(''); });
+    box.addEventListener('keydown', e => { if (e.key === 'Escape' && open) { show(''); e.stopPropagation(); } });
     box.addEventListener('focusout', e => { if (e.relatedTarget && !pop.contains(e.relatedTarget)) show(''); });
     // 값 넣기 ('' = 비우기)
     const set = v => {

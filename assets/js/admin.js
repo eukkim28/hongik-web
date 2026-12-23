@@ -65,7 +65,7 @@
     setTimeout(() => { el.hidden = true; }, 3000);
   }
   // 다른 관리자 스크립트와 공유
-  window.HADMIN = { sb, DEMO, esc, toast, flash, openTab: n => openTab(n) };
+  window.HADMIN = { sb, DEMO, esc, toast, flash, openTab: n => openTab(n), timeStops: q => timeStops(q), quoteList: () => quotes };
 
   // ---------- 로그인 ----------
   async function boot() {

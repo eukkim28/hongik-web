@@ -155,8 +155,9 @@
     obj(2, `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] >>`);
     pages.forEach((cv, i) => {
       const n = 3 + i * 3, bin = atob(cv.toDataURL('image/jpeg', .92).split(',')[1]), img = Uint8Array.from(bin, ch => ch.charCodeAt(0));
-      const draw = 'q 595.28 0 0 841.89 0 0 cm /I Do Q';
-      obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /I ${n + 1} 0 R >> >> /Contents ${n + 2} 0 R >>`);
+      const [pw, ph] = cv.width > cv.height ? [841.89, 595.28] : [595.28, 841.89];
+      const draw = `q ${pw} 0 0 ${ph} 0 0 cm /I Do Q`;
+      obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /I ${n + 1} 0 R >> >> /Contents ${n + 2} 0 R >>`);
       obj(n + 1, `<< /Type /XObject /Subtype /Image /Width ${cv.width} /Height ${cv.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.length} >>\nstream\n`, img, '\nendstream');
       obj(n + 2, `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
     });
@@ -166,9 +167,9 @@
     return new Blob(parts, { type: 'application/pdf' });
   }
 
-  // 문서 모양(HTML, 안쪽 style만 씀)을 A4 한 장 PDF로. 화면의 다른 꾸밈이 섞이지 않게 따로 떼어 그림
-  async function fromHtml(inner) {
-    const W = 760, S = 2.6, css = '<style>*{box-sizing:border-box}table{border-spacing:0}</style>';
+  // 문서 모양(HTML, 안쪽 style만 씀)을 그림으로. 화면의 다른 꾸밈이 섞이지 않게 따로 떼어 그림
+  async function shot(inner, W, S) {
+    const css = '<style>*{box-sizing:border-box}table{border-spacing:0}</style>';
     const host = document.createElement('div'); host.style.cssText = `all:initial;position:fixed;left:-9999px;top:0;width:${W}px`;
     const root = host.attachShadow({ mode: 'open' });
     root.innerHTML = `<div style="width:${W}px;background:#fff;line-height:1.5;word-break:keep-all;overflow-wrap:break-word">${css}${inner}</div>`;
@@ -179,13 +180,22 @@
       const img = new Image();
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${W * S}" height="${h * S}" viewBox="0 0 ${W} ${h}"><foreignObject width="${W}" height="${h}">${xml}</foreignObject></svg>`);
       await img.decode();
-      const cv = document.createElement('canvas'), c = cv.getContext('2d'); cv.width = Math.round(794 * S); cv.height = Math.round(1123 * S);
+      const cv = document.createElement('canvas'), c = cv.getContext('2d'); cv.width = Math.round(W * S); cv.height = Math.round(h * S);
       c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
-      const k = Math.min(706 / W, 1035 / h);
-      c.drawImage(img, (794 - W * k) / 2 * S, 44 * S, W * k * S, h * k * S);
-      return toPdf([cv]);
+      c.drawImage(img, 0, 0, cv.width, cv.height);
+      return cv;
     } finally { host.remove(); }
   }
+  // 그림을 A4 종이 위쪽 가운데에 올림. fill = 종이에서 쓸 수 있는 폭의 비율, pad = 여백(px)
+  function onPaper(src, land, fill = 1, pad = 0) {
+    const S = 2.6, cv = document.createElement('canvas'), c = cv.getContext('2d'), [w, h] = land ? [1123, 794] : [794, 1123];
+    cv.width = Math.round(w * S); cv.height = Math.round(h * S);
+    c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+    const top = pad || (fill < 1 ? 30 : 0), k = Math.min((w - pad * 2) * fill / src.width, (h - top * 2) / src.height);
+    c.drawImage(src, (w - src.width * k) / 2 * S, top * S, src.width * k * S, src.height * k * S);
+    return cv;
+  }
+  const fromHtml = async inner => toPdf([onPaper(await shot(inner, 760, 2.6), false, 1, 44)]);
 
   const IN_APP = /KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|Line\//i;
   const IOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -259,5 +269,5 @@
       }),
     };
   }
-  window.HRECEIPT = { html, rowsFrom, dayFull, actions, prepare, toPdf, fromHtml };
+  window.HRECEIPT = { html, rowsFrom, dayFull, actions, prepare, toPdf, fromHtml, shot, onPaper };
 })();

@@ -7,7 +7,7 @@
   const { sb, DEMO, esc, toast } = A;
   const $ = id => document.getElementById(id);
 
-  const FIELDS = ['driver', 'car', 'kind', 't1', 'commute', 't2', 'origin', 'dest', 'gubun', 'vtype', 's', 'd', 'j', 'period', 'client', 'manager', 'phone', 'amount', 'payday', 'paid', 'note'];
+  const FIELDS = ['driver', 'car', 'kind', 't1', 'commute', 't2', 'origin', 'dest', 'gubun', 'vtype', 's', 'd', 'j', 'period', 'client', 'manager', 'phone', 'amount', 'payday', 'paid', 'note', 'tip'];
   const KINDS = ['전세', '통근', '하나개', '여행'];
   // 운행 종류를 안 골랐으면 내용으로 짐작 (대시보드 집계용)
   const guessKind = r => r.kind || (/하나개/.test((r.client || '') + (r.dest || '') + (r.commute || '')) ? '하나개' : (r.commute && !r.origin && !r.dest) ? '통근' : '전세');
@@ -53,7 +53,9 @@
   let masters = { drivers: [], places: [], clients: [], version: 0 };
   let index = [];                    // [{ date, n }] 저장된 날짜 목록
   let editing = null;                // 편집 중인 줄 번호 (-1 = 새 줄)
+  let insertAt = -1;                 // 새 줄을 넣을 자리 (-1 = 맨 아래)
   const rows = () => (sheets[cur] ? sheets[cur].rows : []);
+  A.dispatch = { rows, date: () => cur, fmtPhone: v => fmtPhone(v), guessKind };   // 기사용 배차표(admin-drivers.js)가 씀
 
   // ---------- 서버 ----------
   async function loadMasters() {
@@ -110,20 +112,23 @@
     $('dpDay').textContent = dayLabel(cur) + (cur === todayISO() ? ' · 오늘' : '');
     const list = rows();
     $('dpCount').textContent = list.length ? `${list.length}건` : '';
+    // 같은 기사가 하루에 여러 번 운행하면 몇 번째인지 표시
+    const nth = (r, i) => { const all = list.filter(x => r.driver && x.driver === r.driver); return all.length > 1 ? `<small class="nth">${list.slice(0, i + 1).filter(x => x.driver === r.driver).length}번째 운행 (총 ${all.length}건)</small>` : ''; };
     const inc = r => ['s', 'd', 'j'].filter(k => r[k]).map(k => ({ s: '수', d: '도', j: '주' }[k])).join('·');
     $('dpRows').innerHTML = list.map((r, i) => `
       <tr data-i="${i}" class="${r.driver ? '' : 'need'}">
         <td class="no">${i + 1}<small class="kind k-${guessKind(r)}">${guessKind(r)}</small></td>
-        <td><b>${esc(r.driver) || '<span class="todo">기사 미정</span>'}</b><small>${esc(r.car) || ''}</small></td>
+        <td><b>${esc(r.driver) || '<span class="todo">기사 미정</span>'}</b><small>${esc(r.car) || ''}</small>${nth(r, i)}</td>
         <td class="nowrap"><b>${esc(fmtTime(r.t2 || r.t1)) || '-'}</b>${r.t1 && r.t2 ? `<small>통근 ${esc(fmtTime(r.t1))}</small>` : ''}</td>
         <td>${r.commute ? `<small class="commute">${esc(r.commute)}</small>` : ''}<b>${esc(r.origin)}${r.dest ? ' → ' + esc(r.dest) : ''}</b></td>
         <td class="nowrap">${r.gubun ? `<span class="pill st-quoted">${esc(r.gubun)}</span>` : ''}${r.vtype ? ` <span class="pill vt-${r.vtype === '리프트' ? 'lift' : r.vtype === '우등' ? 'prem' : 'std'}">${esc(r.vtype)}</span>` : ''}${inc(r) ? `<small>포함: ${inc(r)}</small>` : ''}</td>
         <td><b>${esc(r.client)}</b><small>${esc([r.manager, fmtPhone(r.phone)].filter(Boolean).join(' · '))}</small></td>
         <td class="nowrap money"><b>${guessKind(r) === '하나개' && !r.amount ? '<span class="muted">예약 매출</span>' : esc(fmtMoney(r.amount))}</b>${r.amount ? (r.paid ? '<small class="paid-ok">입금 완료</small>' : `<small class="paid-no">${r.payday ? '결제 ' + esc(r.payday) : '미입금'}</small>`) : ''}</td>
-        <td class="note">${esc(r.note || '')}${r.period ? `<small>기간 ${esc(r.period)}</small>` : ''}</td>
+        <td class="note">${r.tip ? `<b class="tip">🚍 ${esc(r.tip)}</b>` : ''}<div class="clamp">${esc(r.note || '')}</div>${r.period ? `<small>기간 ${esc(r.period)}</small>` : ''}</td>
         <td class="nowrap acts">
           <button class="a-btn sm" data-act="up" ${i === 0 ? 'disabled' : ''} aria-label="위로">▲</button>
           <button class="a-btn sm" data-act="down" ${i === list.length - 1 ? 'disabled' : ''} aria-label="아래로">▼</button>
+          <button class="a-btn sm" data-act="next">운행 추가</button>
           <button class="a-btn sm" data-act="dup">복제</button>
           <button class="a-btn sm danger" data-act="del">삭제</button>
         </td>
@@ -162,13 +167,15 @@
 
   // ---------- 편집 창 ----------
   const chipGroup = (name, opts, val) => `<div class="dp-chips" data-group="${name}">${opts.map(o => `<button type="button" class="dp-chip${val === o ? ' on' : ''}" data-val="${o}">${o}</button>`).join('')}</div>`;
-  function openEditor(i, pre) {
-    editing = i;
+  let times = {};                    // 시간 입력칸 { t1, t2 }
+  function openEditor(i, pre, at = -1) {
+    editing = i; insertAt = at;
     const r = i >= 0 ? { ...rows()[i] } : Object.assign(Object.fromEntries(FIELDS.map(f => [f, ['s', 'd', 'j', 'paid'].includes(f) ? false : ''])), pre || {});
     if (i >= 0 && !r.kind) r.kind = guessKind(r);
-    $('dpeTitle').textContent = i >= 0 ? `${i + 1}번 배차 고치기` : '새 배차 추가';
+    $('dpeTitle').textContent = i >= 0 ? `${i + 1}번 배차 고치기` : at >= 0 ? `${r.driver || r.car || ''} 다음 운행 추가` : '새 배차 추가';
     $('dpeSub').textContent = dayLabel(cur);
     const inp = (f, ph, extra = '') => `<input id="dpe_${f}" value="${esc(r[f] || '')}" placeholder="${ph}" ${extra} />`;
+    const timeBox = (f, label) => `<div class="dp-lab dp-time">${label}<div class="q-time"><input type="hidden" id="dpe_${f}" /></div><p class="dt-err" hidden></p></div>`;
     $('dpeBody').innerHTML = `
       <fieldset class="dp-set"><legend>운행 종류</legend>
         ${chipGroup('kind', KINDS, r.kind || '전세')}
@@ -181,17 +188,15 @@
         </div>
       </fieldset>
       <fieldset class="dp-set"><legend>② 출근·퇴근 노선 <small>(통근 운행이 있을 때)</small></legend>
-        <div class="dp-two narrow">
-          <label>시간${inp('t1', '', 'type="time"')}</label>
-          <label>노선${inp('commute', '예: 교하-세브란스', 'list="dl-dp-places" autocomplete="off"')}</label>
-        </div>
+        ${timeBox('t1', '시간')}
+        <label>노선${inp('commute', '예: 교하-세브란스', 'list="dl-dp-places" autocomplete="off"')}</label>
       </fieldset>
       <fieldset class="dp-set"><legend>③ 전세 운행</legend>
-        <div class="dp-two narrow">
-          <label>출발 시간${inp('t2', '', 'type="time"')}</label>
+        ${timeBox('t2', '출발 시간')}
+        <div class="dp-two">
           <label>출발지${inp('origin', '출발지', 'list="dl-dp-places" autocomplete="off"')}</label>
+          <label>행선지${inp('dest', '행선지', 'list="dl-dp-places" autocomplete="off"')}</label>
         </div>
-        <label>행선지${inp('dest', '행선지', 'list="dl-dp-places" autocomplete="off"')}</label>
         <div class="dp-two">
           <div class="dp-lab">구분${chipGroup('gubun', ['왕복', '편도'], r.gubun)}</div>
           <div class="dp-lab">차종${chipGroup('vtype', ['일반', '우등', '리프트'], r.vtype)}</div>
@@ -216,15 +221,26 @@
         </div>
         <div class="dp-two">
           <label>결제일${inp('payday', '예: 831 → 8/31', 'inputmode="numeric"')}</label>
-          <label>비고${inp('note', '메모')}</label>
+          <label>사무실 비고 <small>기사님께 안 보입니다</small>${inp('note', '메모')}</label>
         </div>
         <div class="dp-chips multi"><button type="button" class="dp-chip paid-chip${r.paid ? ' on' : ''}" data-flag="paid">💰 입금 완료</button></div>
       </fieldset>
+      <fieldset class="dp-set"><legend>⑤ 기사님께 보일 말 <small>(짧게)</small></legend>
+        ${inp('tip', '예: 정문 앞에서 대기', 'maxlength="60" aria-label="기사님께 보일 말"')}
+        <p class="e-hint" id="dpeTipHint">기사님 배차표의 '꼭 볼 것' 칸에 나옵니다.</p>
+      </fieldset>
       ${r.ref ? `<p class="e-hint">견적 ${esc(r.ref)}에서 자동으로 들어온 배차입니다.</p>` : ''}
       ${i >= 0 ? '<button type="button" class="d-delete" id="dpeDelete">이 배차 삭제</button>' : ''}`;
-    $('dpe_t1').value = r.t1 || ''; $('dpe_t2').value = r.t2 || '';
+    times = {};
+    ['t1', 't2'].forEach(f => {
+      const lab = $('dpe_' + f).closest('.dp-time'), err = lab.querySelector('.dt-err');
+      times[f] = window.HTIME.mount(lab.querySelector('.q-time'), { onError: (h, msg) => { err.textContent = msg; err.hidden = !msg; } });
+      times[f].h.setAttribute('aria-label', f === 't1' ? '출근·퇴근 시' : '출발 시');
+      if (r[f]) times[f].set(r[f]);
+    });
+    if (A.driverTip) A.driverTip(r, cur).then(t => { if (t && editing === i && $('dpeTipHint')) $('dpeTipHint').innerHTML = `비워 두면 견적 내용으로 자동으로 들어갑니다: <b>${esc(t)}</b>`; });
     $('dpEditor').hidden = false; document.body.style.overflow = 'hidden';
-    if (i < 0) setTimeout(() => $('dpe_driver').focus(), 60);
+    if (i < 0) setTimeout(() => (at >= 0 ? times.t2.h : $('dpe_driver')).focus(), 60);
   }
   function closeEditor() { $('dpEditor').hidden = true; document.body.style.overflow = ''; editing = null; }
   document.querySelectorAll('[data-dpclose]').forEach(el => el.addEventListener('click', closeEditor));
@@ -271,19 +287,22 @@
 
   $('dpEditorForm').addEventListener('submit', async e => {
     e.preventDefault();
+    const bad = Object.values(times).find(t => t.check());
+    if (bad) { bad.h.focus(); bad.box.scrollIntoView({ block: 'center' }); return; }
     const v = f => $('dpe_' + f).value.trim();
     const pick = g => { const on = $('dpeBody').querySelector(`[data-group="${g}"] .dp-chip.on`); return on ? on.dataset.val : ''; };
     const flag = k => !!$('dpeBody').querySelector(`[data-flag="${k}"].on`);
     const old = editing >= 0 ? rows()[editing] : {};
-    const r = { driver: v('driver'), car: v('car'), t1: $('dpe_t1').value, commute: v('commute'), t2: $('dpe_t2').value, origin: v('origin'), dest: v('dest'),
+    const r = { driver: v('driver'), car: v('car'), t1: times.t1.value, commute: v('commute'), t2: times.t2.value, origin: v('origin'), dest: v('dest'),
       kind: pick('kind') || '전세', gubun: pick('gubun'), vtype: pick('vtype'), s: flag('s'), d: flag('d'), j: flag('j'), period: v('period'), paid: flag('paid'),
-      client: v('client'), manager: v('manager'), phone: fmtPhone(v('phone')), amount: v('amount'), payday: fmtPayday(v('payday')), note: v('note') };
+      client: v('client'), manager: v('manager'), phone: fmtPhone(v('phone')), amount: v('amount'), payday: fmtPayday(v('payday')), note: v('note'), tip: v('tip') };
     if (old.ref) r.ref = old.ref;
+    if (old.src) r.src = old.src;
     // 거래처에 연결 (같은 업체면 그대로, 바뀌었으면 찾거나 새로 만듦)
     if (r.client) { r.cid = old.cid && old.client === r.client ? old.cid : (A.ensureClient ? (await A.ensureClient(r.client, r.manager, r.phone)) || '' : ''); }
     if (!FIELDS.some(f => f !== 'kind' && r[f])) { toast('내용을 하나 이상 입력해 주세요.'); return; }
     if (!sheets[cur]) sheets[cur] = { rows: [], version: 0 };
-    if (editing >= 0) rows()[editing] = r; else rows().push(r);
+    if (editing >= 0) rows()[editing] = r; else rows().splice(insertAt >= 0 ? insertAt : rows().length, 0, r);
     learn(r);
     closeEditor(); render();
     if (await saveSheet(cur)) saveMasters();
@@ -342,7 +361,10 @@
     if (b.dataset.act === 'del') return removeRow(i);
     if (b.dataset.act === 'up' && i > 0) [list[i - 1], list[i]] = [list[i], list[i - 1]];
     else if (b.dataset.act === 'down' && i < list.length - 1) [list[i + 1], list[i]] = [list[i], list[i + 1]];
-    else if (b.dataset.act === 'dup') { const c = JSON.parse(JSON.stringify(list[i])); delete c.ref; list.splice(i + 1, 0, c); }
+    // 같은 버스의 다음 운행: 기사·차량만 채운 새 줄을, 그 기사의 마지막 운행 바로 아래에
+    else if (b.dataset.act === 'next') { let at = i; list.forEach((x, n) => { if (x.driver && x.driver === list[i].driver && n > at) at = n; }); return openEditor(-1, { driver: list[i].driver, car: list[i].car, vtype: list[i].vtype }, at + 1); }
+    // 복제·불러온 줄은 견적과 끊되(ref), 경유지를 찾을 수 있게 출처(src)만 남김
+    else if (b.dataset.act === 'dup') { const c = JSON.parse(JSON.stringify(list[i])); if (c.ref) c.src = c.ref; delete c.ref; list.splice(i + 1, 0, c); }
     render(); await saveSheet(cur);
   });
   $('dpAdd').addEventListener('click', () => openEditor(-1));
@@ -359,7 +381,7 @@
     if (!src) { alert('불러올 이전 배차표가 없습니다.'); return; }
     if (rows().length && !confirm(`지금 ${dayLabel(cur)} 배차표에 ${dayLabel(src.date)} 내용을 아래에 이어 붙일까요?`)) return;
     await loadSheet(src.date);
-    const copy = JSON.parse(JSON.stringify(sheets[src.date].rows)).map(r => { delete r.ref; r.amount = r.amount || ''; r.payday = ''; return r; });
+    const copy = JSON.parse(JSON.stringify(sheets[src.date].rows)).map(r => { if (r.ref) r.src = r.ref; delete r.ref; r.amount = r.amount || ''; r.payday = ''; return r; });
     if (!sheets[cur]) sheets[cur] = { rows: [], version: 0 };
     sheets[cur].rows.push(...copy);
     render(); await saveSheet(cur);
