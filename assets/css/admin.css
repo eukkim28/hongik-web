@@ -262,21 +262,9 @@ a.a-btn { display: inline-flex; align-items: center; }
 .dp-editor .e-foot { padding: 16px 26px; }
 .dp-save { height: 60px !important; padding: 0 56px !important; font-size: 20px !important; border-radius: 16px; }
 
-/* 인쇄: A4 가로, 배차표만 */
-.dp-print { display: none; }
 @media print {
-  @page dispatch { size: A4 landscape; margin: 9mm; }
   @page bizdoc { size: A4 portrait; margin: 12mm; }
-  .dp-print { page: dispatch; }
   .dc-print { page: bizdoc; }
-  body.print-dispatch > *:not(.dp-print) { display: none !important; }
-  body.print-dispatch { background: #fff; }
-  body.print-dispatch .dp-print { display: block; color: #000; font-family: 'Malgun Gothic', sans-serif; }
-  .dp-print h1 { text-align: center; font-size: 17pt; margin: 0 0 8pt; }
-  .dp-print table { width: 100%; border-collapse: collapse; table-layout: auto; }
-  .dp-print th, .dp-print td { border: 1px solid #000; padding: 4pt 3pt; font-size: 9.5pt; text-align: center; word-break: keep-all; }
-  .dp-print th { background: #E8ECF5 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .dp-print-foot { text-align: right; font-size: 8pt; margin: 6pt 0 0; color: #444; }
 }
 
 @media (max-width: 900px) {
@@ -910,7 +898,7 @@ body:has(.q-follow:not([hidden])) .toast { bottom: 96px; }
 .dp-set label small { font-size: 13px; font-weight: 500; color: var(--muted); }
 
 /* 배차표 목록: 긴 비고는 세 줄까지만, 여러 번 운행 표시 */
-.dp-table .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.dp-table .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .dp-table td.note .tip { display: block; margin-bottom: 4px; font-size: 15px; color: var(--ink); }
 .dp-table td small.nth { color: var(--blue); font-weight: 700; }
 .dp-table .acts { min-width: 238px; }
@@ -966,3 +954,6 @@ body:has(.q-follow:not([hidden])) .toast { bottom: 96px; }
   .dr-print img { display: block; width: 209mm; height: auto; }
   .dr-print.land img { width: 296mm; }
 }
+.dr-money { display: flex; align-items: center; gap: 10px; width: fit-content; margin-bottom: 14px; font-size: 17px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.dr-money[hidden] { display: none; }
+.dr-money input { width: 22px; height: 22px; accent-color: var(--navy-900); }

@@ -55,7 +55,7 @@
   let editing = null;                // 편집 중인 줄 번호 (-1 = 새 줄)
   let insertAt = -1;                 // 새 줄을 넣을 자리 (-1 = 맨 아래)
   const rows = () => (sheets[cur] ? sheets[cur].rows : []);
-  A.dispatch = { rows, date: () => cur, fmtPhone: v => fmtPhone(v), guessKind };   // 기사용 배차표(admin-drivers.js)가 씀
+  A.dispatch = { rows, date: () => cur, fmtPhone: v => fmtPhone(v), fmtMoney, guessKind, splitNote };   // 기사용 배차표(admin-drivers.js)가 씀
 
   // ---------- 서버 ----------
   async function loadMasters() {
@@ -124,7 +124,7 @@
         <td class="nowrap">${r.gubun ? `<span class="pill st-quoted">${esc(r.gubun)}</span>` : ''}${r.vtype ? ` <span class="pill vt-${r.vtype === '리프트' ? 'lift' : r.vtype === '우등' ? 'prem' : 'std'}">${esc(r.vtype)}</span>` : ''}${inc(r) ? `<small>포함: ${inc(r)}</small>` : ''}</td>
         <td><b>${esc(r.client)}</b><small>${esc([r.manager, fmtPhone(r.phone)].filter(Boolean).join(' · '))}</small></td>
         <td class="nowrap money"><b>${guessKind(r) === '하나개' && !r.amount ? '<span class="muted">예약 매출</span>' : esc(fmtMoney(r.amount))}</b>${r.amount ? (r.paid ? '<small class="paid-ok">입금 완료</small>' : `<small class="paid-no">${r.payday ? '결제 ' + esc(r.payday) : '미입금'}</small>`) : ''}</td>
-        <td class="note">${r.tip ? `<b class="tip">🚍 ${esc(r.tip)}</b>` : ''}<div class="clamp">${esc(r.note || '')}</div>${r.period ? `<small>기간 ${esc(r.period)}</small>` : ''}</td>
+        <td class="note">${r.tip ? `<b class="tip">🚍 ${esc(r.tip)}</b>` : ''}<div class="clamp" title="${esc(r.note || '')}">${esc(shortNote(r.note))}</div>${r.period ? `<small>기간 ${esc(r.period)}</small>` : ''}</td>
         <td class="nowrap acts">
           <button class="a-btn sm" data-act="up" ${i === 0 ? 'disabled' : ''} aria-label="위로">▲</button>
           <button class="a-btn sm" data-act="down" ${i === list.length - 1 ? 'disabled' : ''} aria-label="아래로">▼</button>
@@ -135,7 +135,7 @@
       </tr>`).join('');
     $('dpEmpty').hidden = list.length > 0;
     $('dpTableWrap').hidden = list.length === 0;
-    renderPrint(); renderLists();
+    renderLists();
   }
   function renderJump() {
     $('dpJump').innerHTML = '<option value="">📁 저장된 배차표 열기…</option>' +
@@ -151,15 +151,20 @@
     $('dl-dp-places').innerHTML = masters.places.map(p => `<option value="${esc(p)}"></option>`).join('');
     $('dl-dp-clients').innerHTML = clientList().map(c => `<option value="${esc(c.name)}">${esc([c.manager, c.phone].filter(Boolean).join(' '))}</option>`).join('');
   }
+  // 견적에서 배차할 때 자동으로 적힌 말(… · 견적 Q번호)과 사무실이 직접 쓴 말을 나눔
+  const AUTO = /^(\d+명|휠체어 \d+명|경유 .+|복귀 경유 .+|(목적지|복귀) (늦어도 )?\d\d:\d\d( 도착(\(희망\))?)?|복귀 도착 .+|📌 .+)$/;
+  function splitNote(note) {
+    const all = String(note || '').trim(), m = /(^|\s·\s)견적 Q\d{6}-\d+/.exec(all);
+    if (!m) return { auto: [], own: all };
+    const head = all.slice(0, m.index).split(' · ').map(t => t.trim()).filter(Boolean), tail = all.slice(m.index + m[0].length).replace(/^[\s·]+/, '');
+    return { auto: head.filter(t => AUTO.test(t)), own: [...head.filter(t => !AUTO.test(t)), tail].filter(Boolean).join(' · ') };
+  }
+  // 화면의 비고 칸: 직접 쓴 말 먼저, 그다음 인원·경유·시간. 상세 위치(📌)는 줄을 눌러야 보임
+  const shortNote = note => { const n = splitNote(note); return [n.own, ...n.auto.filter(t => !t.startsWith('📌'))].filter(Boolean).join(' · '); };
   const HEAD = ['연번', '차량번호', '시간', '출근/퇴근', '시간', '출발지', '행선지', '구분', '차종', '수', '도', '주', '기간', '업체', '담당자', '연락처', '금액', '결제일', '비고'];
   // (운행 종류·입금 여부는 화면과 대시보드용 — 인쇄 양식은 엑셀과 같게 유지)
   const cells = (r, i) => [r.driver || i + 1, r.car, fmtTime(r.t1), r.commute, fmtTime(r.t2), r.origin, r.dest, r.gubun, r.vtype,
     r.s ? '포함' : '', r.d ? '포함' : '', r.j ? '포함' : '', r.period, r.client, r.manager, fmtPhone(r.phone), fmtMoney(r.amount), r.payday, r.note];
-  function renderPrint() {
-    $('dpPrintTitle').textContent = `${dayLabel(cur).replace(/ \((.)\)/, ' ($1요일)')} 배차표`;
-    $('dpPrintHead').innerHTML = HEAD.map(h => `<th>${h}</th>`).join('');
-    $('dpPrintRows').innerHTML = rows().map((r, i) => `<tr>${cells(r, i).map(c => `<td>${esc(c || '')}</td>`).join('')}</tr>`).join('');
-  }
 
   // ---------- 날짜 이동 ----------
   async function go(date) { cur = date; await loadSheet(cur); render(); }
@@ -387,11 +392,9 @@
     render(); await saveSheet(cur);
     toast(`${dayLabel(src.date)} 배차 ${copy.length}건을 불러왔습니다.`);
   });
-  $('dpPrint').addEventListener('click', () => { if (!rows().length) { alert('먼저 배차 내용을 입력하세요.'); return; } document.body.classList.add('print-dispatch'); window.print(); });
-  window.addEventListener('afterprint', () => document.body.classList.remove('print-dispatch'));
   $('dpExcel').addEventListener('click', () => {
     if (!rows().length) { alert('먼저 배차 내용을 입력하세요.'); return; }
-    const title = $('dpPrintTitle').textContent;
+    const title = `${dayLabel(cur).replace(/ \((.)\)/, ' ($1요일)')} 배차표`;
     const html = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><style>td,th{border:1px solid #999;padding:4px 6px;text-align:center;mso-number-format:"\\@";}</style></head><body><table>
       <tr><td colspan="${HEAD.length}" style="font-size:16px;font-weight:bold;border:none;">${esc(title)}</td></tr>
       <tr>${HEAD.map(h => `<th>${h}</th>`).join('')}</tr>

@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>관리자 | 홍익관광</title>
   <link rel="stylesheet" href="../assets/css/site.css?v=55" />
-  <link rel="stylesheet" href="../assets/css/admin.css?v=56" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=58" />
 </head>
 <body class="admin">
 
@@ -162,14 +162,13 @@
           <span class="dp-saved" id="dpSaved"></span>
           <select id="dpJump" class="dp-jump"></select>
           <button class="a-btn dp-big" id="dpRecent">📥 최근 배차표 불러오기</button>
-          <button class="a-btn dp-big" id="dpPrint">🖨️ 사무실용 인쇄</button>
           <button class="a-btn dp-big" id="dpExcel">엑셀</button>
         </div>
       </div>
 
       <div class="dp-bar">
         <button class="btn btn-primary dp-add" id="dpAdd">＋ 배차 추가</button>
-        <button class="btn dp-add dp-send" id="dpSend">🚍 기사님께 보내기</button>
+        <button class="btn dp-add dp-send" id="dpSend">🚍 배차표 보내기 · 인쇄</button>
         <span class="dp-count" id="dpCount"></span>
       </div>
 
@@ -517,9 +516,9 @@
           <li>목록에서 <b>줄을 누르면 고치기</b>, <b>▲▼</b>는 순서 바꾸기, <b>복제</b>는 같은 내용으로 한 줄 더 만들기입니다. <b>삭제</b>는 그 줄을 지웁니다(한 번 더 묻습니다). 견적 한 건으로 여러 대가 들어온 줄이면 <b>같은 견적 모두 삭제</b>도 고를 수 있습니다. 한 견적의 배차를 모두 지우면 견적 문의에서 다시 배차표에 추가할 수 있습니다.</li>
           <li><b>📥 최근 배차표 불러오기</b>는 가장 최근 배차표의 줄을 오늘 날짜로 가져옵니다(매일 같은 통근 노선에 편리).</li>
           <li><b>한 버스가 하루에 여러 번 운행하면 운행마다 한 줄</b>입니다. 첫 줄의 <b>운행 추가</b>를 누르면 기사·차량이 채워진 새 줄이 열리니 시간과 장소만 넣으세요. 기사님께는 한 분 이름 아래 시간 순서로 묶여서 나갑니다. 같은 일에 버스가 한 대 더 필요할 때는 <b>복제</b>를 쓰세요.</li>
-          <li><b>🚍 기사님께 보내기</b>: 왼쪽에서 <b>전체 배차표</b>(모든 버스가 한 장)나 <b>기사님 한 분</b>(들르는 곳을 시간 순서로)을 고르고, PC에서는 <b>이미지 복사</b> 후 카톡 대화창에 <b>Ctrl+V</b>, 휴대폰에서는 <b>카톡으로 보내기</b>를 누르세요. 저절로 보내지지는 않습니다. <b>금액·결제일·사무실 비고는 나가지 않습니다.</b></li>
+          <li><b>🚍 배차표 보내기 · 인쇄</b>: 왼쪽에서 받을 사람에 맞게 고르세요. <b>기사님용 한 장</b>(짧고 크게), <b>차고 운영팀용 한 장</b>(경유·도착·복귀 시간, 담당자, 직접 쓴 비고, 금액까지. 건물 앞 같은 상세 위치는 기사님 한 분씩 안내에 나옵니다), <b>기사님 한 분씩</b>(들르는 곳을 시간 순서로). 그다음 PC에서는 <b>이미지 복사</b> 후 카톡 대화창에 <b>Ctrl+V</b>, 휴대폰에서는 <b>카톡으로 보내기</b>를 누르세요. 저절로 보내지지는 않습니다. 기사님용과 기사님 한 분씩에는 <b>금액·결제일·사무실 비고가 나가지 않습니다.</b> 차고 운영팀용은 <b>금액·결제일 넣기</b>를 끄면 금액을 뺄 수 있습니다.</li>
           <li>기사님께 따로 알릴 말은 배차를 눌러 <b>⑤ 기사님께 보일 말</b>에 짧게 적으세요. 비워 두면 견적의 경유지와 복귀 시간이 자동으로 들어갑니다. 기사·차량이 비었거나 시간이 겹치면 보내기 화면 위에 알려 줍니다.</li>
-          <li><b>🖨️ 사무실용 인쇄</b>는 금액과 비고까지 모두 나옵니다(기사님께 주지 마세요). A4 가로로 나옵니다. 인쇄 창에서 "PDF로 저장"을 고르면 파일로 저장됩니다. <b>엑셀</b> 버튼은 엑셀 파일로 받습니다.</li>
+          <li><b>인쇄</b>는 배차표 보내기 화면의 <b>인쇄</b> 버튼입니다(A4 한 장). <b>엑셀</b> 버튼은 엑셀 파일로 받습니다.</li>
           <li>견적 문의에서 <b>🚌 배차표에 추가</b>한 건은 그 날짜 배차표에 자동으로 들어옵니다. <b>"기사 미정"</b>으로 표시되니 줄을 눌러 기사·차량·금액을 채우세요.</li>
           <li>모든 내용은 서버에 바로 저장되어, 다른 컴퓨터·휴대폰에서도 같은 배차표가 보입니다.</li>
         </ul>
@@ -793,21 +792,16 @@
   <section class="gp-print" id="gpPrintSheet" aria-hidden="true"></section>
 
   <!-- 배차표 인쇄용 (화면에는 안 보임) -->
-  <section class="dp-print" id="dpPrintSheet" aria-hidden="true">
-    <h1 id="dpPrintTitle"></h1>
-    <table><thead><tr id="dpPrintHead"></tr></thead><tbody id="dpPrintRows"></tbody></table>
-    <p class="dp-print-foot">(주)홍익관광복지재단 · 02-3141-8500</p>
-  </section>
-
   <section class="dr-print" id="drPrintSheet" aria-hidden="true"></section>
 
-  <!-- 기사님께 보내기 -->
+  <!-- 배차표 보내기 -->
   <dialog class="dr-send" id="drSend" aria-labelledby="drTitle">
     <header><h2 id="drTitle"></h2><button type="button" class="d-close" id="drClose" aria-label="닫기">✕</button></header>
     <div class="dr-body">
       <nav class="dr-list" id="drList" aria-label="보낼 것 고르기"></nav>
       <div class="dr-main">
         <ul class="dr-warn" id="drWarn" hidden></ul>
+        <label class="dr-money" id="drMoney" hidden><input type="checkbox" checked /> 금액 · 결제일 넣기</label>
         <div class="dr-acts" id="drActs"></div>
         <p class="dr-how" id="drHow" role="status"></p>
         <div class="dr-preview" id="drPreview"></div>
@@ -821,12 +815,12 @@
   <script src="../assets/js/config.js?v=41"></script>
   <script src="../assets/js/time-input.js?v=56"></script>
   <script src="../assets/js/receipt.js?v=56"></script>
-  <script src="../assets/js/admin.js?v=56"></script>
+  <script src="../assets/js/admin.js?v=58"></script>
   <script src="../assets/js/admin-garage.js?v=41"></script>
   <script src="../assets/js/admin-logs.js?v=41"></script>
   <script src="../assets/js/admin-biz.js?v=41"></script>
-  <script src="../assets/js/admin-dispatch.js?v=56"></script>
-  <script src="../assets/js/admin-drivers.js?v=57"></script>
+  <script src="../assets/js/admin-dispatch.js?v=58"></script>
+  <script src="../assets/js/admin-drivers.js?v=58"></script>
   <script src="../assets/js/admin-clients.js?v=41"></script>
   <script src="../assets/js/admin-docs.js?v=49"></script>
   <script src="../assets/js/admin-content.js?v=41"></script>

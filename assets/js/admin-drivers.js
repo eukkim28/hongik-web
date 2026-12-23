@@ -1,6 +1,6 @@
-// 홍익관광 관리자 — 기사님께 보내는 배차표
-// 사무실 배차표(admin-dispatch.js)의 같은 줄로 ① 모든 버스 한 장 ② 기사 한 분씩의 운행 안내를 그림.
-// 금액·결제일·사무실 비고는 넣지 않음. 카톡으로 보내는 일은 사람이 직접 함(이미지 복사·저장·공유 창까지만).
+// 홍익관광 관리자 — 배차표 보내기
+// 사무실 배차표(admin-dispatch.js)의 같은 줄로 ① 기사님용 한 장(짧게) ② 차고 운영팀용 한 장(모든 내용) ③ 기사 한 분씩의 운행 안내를 그림.
+// ①③에는 금액·결제일·사무실 비고를 넣지 않음. ②의 금액·결제일은 화면에서 켜고 끔. 카톡으로 보내는 일은 사람이 직접 함(이미지 복사·저장·공유 창까지만).
 (function () {
   const A = window.HADMIN;
   if (!A || !A.dispatch) return;
@@ -37,14 +37,17 @@
   }
 
   // ---------- 배차표 한 줄 → 운행 (한 줄에 통근과 전세가 같이 있으면 운행 2건) ----------
+  // 견적에서 자동으로 들어온 비고(…· 견적 Q번호)는 운행 내용과 같은 말이라 빼고, 사무실이 적은 말만 남김
+  const ownNote = (note, p) => { const n = D.splitNote(note); return p ? n.own : [...n.auto, n.own].filter(Boolean).join(' · '); };
+  const moneyOf = r => ({ amount: D.fmtMoney(r.amount), pay: r.amount ? (r.paid ? '입금 완료' : r.payday ? `결제 ${r.payday}` : '') : '' });
   function runsOf(r, i, date) {
     const out = [], charter = r.origin || r.dest || !(r.commute || (r.t1 && r.t2));
     if (r.commute || (r.t1 && r.t2)) {
       const p = String(r.commute || '').split(/\s*(?:-|→|~)\s*/).filter(Boolean);
-      out.push({ i, time: r.t1 || '', from: p.length === 2 ? p[0] : r.commute || '통근', to: p.length === 2 ? p[1] : '', gubun: '통근', client: charter ? '' : r.client || '', manager: charter ? '' : r.manager, phone: charter ? '' : D.fmtPhone(r.phone), tip: charter ? '' : r.tip || '', own: charter ? '' : r.tip || '', legs: [] });
+      out.push({ i, time: r.t1 || '', from: p.length === 2 ? p[0] : r.commute || '통근', to: p.length === 2 ? p[1] : '', gubun: '통근', client: charter ? '' : r.client || '', manager: charter ? '' : r.manager, phone: charter ? '' : D.fmtPhone(r.phone), tip: charter ? '' : r.tip || '', own: charter ? '' : r.tip || '', legs: [], ...(charter ? {} : { ...moneyOf(r), note: ownNote(r.note), period: r.period || '', inc: '' }) });
     }
     if (!charter) return out;
-    const p = fromQuote(r, date), x = { i, time: r.t2 || (r.commute ? '' : r.t1) || '', from: r.origin || '', to: r.dest || '', gubun: r.gubun || (D.guessKind(r) === '하나개' ? '셔틀' : ''), client: r.client || '', manager: r.manager || '', phone: D.fmtPhone(r.phone), own: r.tip || '', inc: [r.s && '수', r.d && '도', r.j && '주'].filter(Boolean).join('·'), legs: [], end: '' };
+    const p = fromQuote(r, date), x = { i, time: r.t2 || (r.commute ? '' : r.t1) || '', from: r.origin || '', to: r.dest || '', gubun: r.gubun || (D.guessKind(r) === '하나개' ? '셔틀' : ''), client: r.client || '', manager: r.manager || '', phone: D.fmtPhone(r.phone), own: r.tip || '', inc: [r.s && '수', r.d && '도', r.j && '주'].filter(Boolean).join('·'), legs: [], end: '', ...moneyOf(r), note: ownNote(r.note, p), period: r.period || '' };
     if (!x.from && !x.to) x.from = r.client || D.guessKind(r);
     if (!p) {
       x.stale = !!r.ref && !!quotes[r.ref];
@@ -79,7 +82,7 @@
     list.forEach((r, i) => {
       const key = r.driver ? 'd' + r.driver.trim() : r.car ? 'c' + r.car.trim() : 'r' + i;
       if (!map.has(key)) map.set(key, { key, driver: (r.driver || '').trim(), runs: [] });
-      runsOf(r, i, date).forEach(x => map.get(key).runs.push({ ...x, car: (r.car || '').trim() }));
+      runsOf(r, i, date).forEach(x => map.get(key).runs.push({ ...x, car: (r.car || '').trim(), vtype: r.vtype || '' }));
     });
     const units = [...map.values()];
     units.forEach(u => {
@@ -93,7 +96,8 @@
   const FONT = "font-family:'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR','Noto Sans CJK KR',sans-serif;";
   const sig = x => JSON.stringify([x.time, x.from, x.to, x.gubun, x.client, x.phone, x.own, x.full]);
   // z = 이름·차량·시간 크기, y = 장소·업체·꼭 볼 것 크기 (버스가 많으면 긴 글자부터 줄임)
-  function sheetHtml(units, date, land, z, y = z) {
+  function sheetHtml(units, date, land, z, y = z, opt = {}) {
+    if (opt.ops) return opsHtml(units, date, land, z, y, opt.money);
     const px = n => `${(n * z).toFixed(2)}px`, py = n => `${(n * y).toFixed(2)}px`, W = land ? 1122 : 793, line = '#9AA2B5', ink = '#1C2540';
     const cols = land ? [4, 9.5, 7.5, 8, 24.5, 6, 20, 20.5] : [5.5, 13, 10, 11, 25, 0, 17.5, 18];
     const css = `.w{width:${W}px;padding:24px ${land ? 34 : 26}px 18px;background:#fff;color:#111;${FONT}}
@@ -104,12 +108,22 @@
       .t{font-size:${px(22)};font-weight:800}.r{font-size:${py(19)};font-weight:700}.r i{font-style:normal;font-weight:400;color:#667}.r em{font-style:normal;font-weight:400;font-size:${py(15)}}
       .k small{display:inline-block;margin-left:${py(6)};font-size:${py(15)};white-space:nowrap}.m{text-align:left;font-weight:700;font-size:${py(16)}}.no{color:#C5221F}
       p{margin:9px 0 0;font-size:13px;color:#555}`;
-    const td = (cls, body, span) => `<td class="${cls}"${span > 1 ? ` rowspan="${span}"` : ''}>${body}</td>`;
     const run = (x, span) => {
       const tip = x.own ? esc(x.own) : (span > 2 ? x.full : x.short || []).map(esc).join(span > 2 ? '<br/>' : ' · ');
       return td('t', esc(tm(x.time)) || '-', span) + td('r', `${esc(x.from)}${x.to ? ` <i>→</i> ${esc(x.to)}` : ''}${!land && x.gubun ? ` <em>(${esc(x.gubun)})</em>` : ''}`, span)
         + (land ? td('', esc(x.gubun), span) : '') + td('k', `${esc(x.client)}${x.phone ? `<small>${esc(x.phone)}</small>` : ''}`, span) + td('m', tip, span);
     };
+    const body = bodyHtml(units, sig, {
+      unit: (x, no, k) => td('n', no, k) + td('d', x.driver ? esc(x.driver) : '<span class="no">미정</span>', k),
+      car: (car, k) => td('c', esc(car) || '<span class="no">미정</span>', k), run,
+    });
+    const head = ['번호', '기사', '차량', '출발', '출발지 → 행선지', '구분', '업체 · 연락처', '꼭 볼 것'];
+    return `<style>${css}</style><div class="w"><h1>${md(date)} (${dow(date)}) 배차표<span>버스 ${units.length}대</span></h1><table><colgroup>${cols.filter(Boolean).map(c => `<col style="width:${c}%"/>`).join('')}</colgroup>
+      <tr>${head.filter((_, i) => cols[i]).map(h => `<th>${h}</th>`).join('')}</tr>${body}</table><p>홍익관광 02-3141-8500</p></div>`;
+  }
+  const td = (cls, body, span) => `<td class="${cls}"${span > 1 ? ` rowspan="${span}"` : ''}>${body}</td>`;
+  // 기사별로 묶고, 같은 일을 가는 버스가 이어지면 시간·장소를 한 칸으로 합친 표 몸통. line = 버스마다 따로 보여 줄 칸
+  function bodyHtml(units, sig, { unit, car, run, line = () => '' }) {
     let body = '', band = 0;
     for (let u = 0; u < units.length; u++) {
       // 같은 일을 가는 버스가 이어지면 시간·장소를 한 칸으로 합침
@@ -120,35 +134,75 @@
         const x = units[u + g], k = x.runs.length;
         x.runs.forEach((r, i) => {
           body += `<tr class="${!g && !i ? 'f' : ''}${alt}">`
-            + (i ? '' : td('n', u + g + 1, k) + td('d', x.driver ? esc(x.driver) : '<span class="no">미정</span>', k))
-            + (x.cars.length > 1 ? td('c', esc(r.car) || '-', 1) : i ? '' : td('c', esc(x.cars[0] || '') || '<span class="no">미정</span>', k))
-            + (g ? '' : run(r, k === 1 ? n : 1)) + '</tr>';
+            + (i ? '' : unit(x, u + g + 1, k))
+            + (x.cars.length > 1 ? car(r.car || '-', 1, r) : i ? '' : car(x.cars[0] || '', k, x.runs.find(o => o.vtype) || r))
+            + (g ? '' : run(r, k === 1 ? n : 1)) + line(r) + '</tr>';
         });
       }
       u += n - 1;
     }
-    const head = ['번호', '기사', '차량', '출발', '출발지 → 행선지', '구분', '업체 · 연락처', '꼭 볼 것'];
-    return `<style>${css}</style><div class="w"><h1>${md(date)} (${dow(date)}) 배차표<span>버스 ${units.length}대</span></h1><table><colgroup>${cols.filter(Boolean).map(c => `<col style="width:${c}%"/>`).join('')}</colgroup>
-      <tr>${head.filter((_, i) => cols[i]).map(h => `<th>${h}</th>`).join('')}</tr>${body}</table><p>홍익관광 02-3141-8500</p></div>`;
+    return body;
+  }
+
+  // ---------- ② 차고 운영팀용 한 장 (모든 내용) ----------
+  function opsHtml(units, date, land, z, y, money) {
+    const px = n => `${(n * z).toFixed(2)}px`, py = n => `${(n * y).toFixed(2)}px`, W = land ? 1122 : 793, ink = '#1C2540';
+    const cols = land ? [3, 6.8, 8.4, 5.4, 15, 5.5, 15, money ? 9.5 : 0] : [3.6, 8.4, 7.2, 7, 15.5, 6.2, 16, money ? 10.4 : 0];
+    const css = `.w{width:${W}px;padding:20px 24px 14px;background:#fff;color:#111;${FONT}}
+      h1{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 9px;font-size:24px;line-height:1.3}h1 span{font-size:16px}
+      table{width:100%;border-collapse:collapse;table-layout:fixed}th{background:${ink};color:#fff;font-size:${(14 * Math.min(z, 1)).toFixed(2)}px;padding:${px(4)} 0;font-weight:700;white-space:nowrap}
+      td{border:1px solid #9AA2B5;padding:${px(3)} ${px(5)};text-align:center;font-size:${py(14)};line-height:1.3}
+      .f td{border-top:2.2px solid ${ink}}.a td{background:#F3F5FA}.n{font-size:${px(12.5)};color:#555}.d{font-size:${px(17)};font-weight:800}.c{font-size:${px(17)};font-weight:700}
+      .t{font-size:${px(18)};font-weight:800}.r{font-size:${py(16)};font-weight:700}.r i{font-style:normal;font-weight:400;color:#667}
+      small{display:inline-block;margin:0 0 0 ${py(4)};font-size:${py(13)};font-weight:400;color:#222;white-space:nowrap}.m{text-align:left}.nb{white-space:nowrap}.m b{font-weight:800}.no{color:#C5221F}
+      p{margin:7px 0 0;font-size:12px;color:#555}`;
+    // 출발지·출발 시간은 앞 칸에 있으니 나머지만 두 줄로: 130명 · 경유 합정역 8:00 · 도착 12:00 / 복귀 15:00 · 경유 18:00 · 도착 19:00
+    // 올 때 경유지가 갈 때와 같으면 시간만. 상세 위치(건물 앞 등)는 기사 한 분씩 안내에 있음
+    const nb = (label, time) => time ? `<span class="nb">${label} <b>${esc(tm(time))}</b></span>` : '';
+    const names = l => l.filter(s => /^r?wp/.test(s.key)).map(s => s.name).sort().join('|');
+    const legText = (l, same) => {
+      const start = l.find(s => s.key === 'ret'), end = l.find(s => /arrive$/.test(s.key)), via = l.filter(s => /^r?wp/.test(s.key));
+      const list = same && via.every(s => s.time) ? via.map(s => `<b>${esc(tm(s.time))}</b>`) : via.map(s => nb(esc(s.name), s.time) || esc(s.name));
+      return [start ? nb('복귀', start.time) || '복귀' : '', list.length ? `경유 ${list.join(', ')}` : '', end ? nb('도착', end.time) : ''].filter(Boolean).join(' · ');
+    };
+    const detail = x => {
+      const legs = x.legs.map(([, l], i) => legText(l, i > 0 && names(l) === names(x.legs[0][1])));
+      const head = [x.people ? `${x.people}명` : '', esc(x.chair || ''), x.inc ? `포함: ${esc(x.inc)}` : ''];
+      if (!x.legs.length) legs.push((x.full || []).filter(t => t !== x.period).map(esc).join(' · '));
+      return [[...head, legs.shift()].filter(Boolean).join(' · '), ...legs, x.own ? `<b>기사님께: ${esc(x.own)}</b>` : '', esc(x.note || '')].filter(Boolean).join('<br/>');
+    };
+    const run = (x, span) => td('t', esc(tm(x.time)) || '-', span) + td('r', `${esc(x.from)}${x.to ? ` <i>→</i> ${esc(x.to)}` : ''}`, span)
+      + td('', `${esc(x.gubun)}${x.period ? `<small>${esc(x.period)}</small>` : ''}`, span)
+      + td('', `<b>${esc(x.client)}</b>${x.manager ? `<small>${esc(x.manager)}</small>` : ''}${x.phone ? `<small>${esc(x.phone)}</small>` : ''}`, span) + td('m', detail(x), span);
+    const body = bodyHtml(units, x => JSON.stringify([x.time, x.from, x.to, x.gubun, x.period, x.client, x.manager, x.phone, detail(x)]), {
+      unit: (x, no, k) => td('n', no, k) + td('d', x.driver ? esc(x.driver) : '<span class="no">미정</span>', k),
+      car: (car, k, r) => td('c', `${esc(car) || '<span class="no">미정</span>'}${r.vtype ? `<small>${esc(r.vtype)}</small>` : ''}`, k),
+      run, line: x => money ? td('', `${esc(x.amount || '')}${x.pay ? `<small>${esc(x.pay)}</small>` : ''}`, 1) : '',
+    });
+    // 금액 칸은 버스마다 다르므로 합치지 않고 맨 오른쪽에 둠
+    const w = [...cols.slice(0, 7), 100 - cols.reduce((a, b) => a + b, 0), cols[7]].filter(Boolean);
+    const head = ['번호', '기사', '차량', '출발', '출발지 → 행선지', '구분', '업체 · 담당자', '비고', ...(money ? ['금액'] : [])];
+    return `<style>${css}</style><div class="w"><h1>${md(date)} (${dow(date)}) 배차표 · 운영팀<span>버스 ${units.length}대 · 운행 ${units.reduce((a, u) => a + u.runs.length, 0)}건</span></h1><table><colgroup>${w.map(c => `<col style="width:${c}%"/>`).join('')}</colgroup>
+      <tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${body}</table><p>홍익관광 02-3141-8500${money ? ' · 금액이 들어 있습니다. 기사님께 보내지 마세요.' : ''}</p></div>`;
   }
   // 한 장에 들어가는 가장 큰 글자를 찾음. 가로로 너무 작아지면 세로로
-  function fitSheet(units, date) {
+  function fitSheet(units, date, opt = {}) {
     const host = document.createElement('div'); host.style.cssText = 'all:initial;position:fixed;left:-9999px;top:0';
     const root = host.attachShadow({ mode: 'open' }); document.body.append(host);
     const best = land => {
       const H = land ? 793 : 1122;
-      for (let z = 1.2; z > .3; z -= .03) for (const k of [1, .88, .76, .66]) {
-        const html = sheetHtml(units, date, land, z, z * k);
+      for (let z = 1.2; z > .3; z -= .03) for (const k of opt.ops ? [1] : [1, .88, .76, .66]) {
+        const html = sheetHtml(units, date, land, z, z * k, opt);
         root.innerHTML = `<div style="line-height:1.5;word-break:keep-all;overflow-wrap:break-word"><style>*{box-sizing:border-box}</style>${html}</div>`;
         const w = root.querySelector('.w');
-        if (w.getBoundingClientRect().height <= H - 4) return { html, land, z, W: land ? 1122 : 793 };
+        if (w.getBoundingClientRect().height <= H - 4) return { html, land, z, y: z * k, W: land ? 1122 : 793 };
       }
-      return { html: sheetHtml(units, date, land, .33), land, z: .33, W: land ? 1122 : 793 };
+      return { html: sheetHtml(units, date, land, .33, .22, opt), land, z: .33, y: .22, W: land ? 1122 : 793 };
     };
-    try { const a = best(true); if (a.z >= .85) return a; const b = best(false); return b.z > a.z ? b : a; } finally { host.remove(); }
+    try { const a = best(true); if (!opt.ops && a.z >= .85) return a; const b = best(false); return (opt.ops ? b.y > a.y : b.y / b.W > a.y / a.W) ? b : a; } finally { host.remove(); }
   }
 
-  // ---------- ② 기사 한 분께 보내는 운행 안내 ----------
+  // ---------- ③ 기사 한 분께 보내는 운행 안내 ----------
   function cardHtml(u, date) {
     const css = `.w{width:540px;background:#fff;color:#111;${FONT}}header{padding:22px 28px;background:#1C2540;color:#fff}header p{margin:0;font-size:22px}header b{display:block;margin-top:2px;font-size:36px;line-height:1.3}
       main{padding:4px 28px 26px}h2{margin:22px -28px 0;padding:10px 28px;background:#E3E8F6;font-size:22px;color:#1C2540}h3{margin:18px 0 2px;font-size:20px;color:#3B4FA3}
@@ -187,58 +241,60 @@
   }
 
   // ---------- 화면 ----------
-  const S = 2; let units = [], date = '', pick = '', shot = null, made = {}, done = new Set(), turn = 0;
+  const S = 2; let units = [], date = '', pick = '', shot = null, made = {}, done = new Set(), turn = 0, warn = [], money = true;
+  const OPS = '@ops', one = () => pick && pick !== OPS;   // one = 기사 한 분을 고른 상태
   const phone = () => matchMedia('(pointer: coarse)').matches;
   const box = $('drSend');
   const png = cv => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('image')), 'image/png'));
-  const title = () => pick ? `${(units.find(u => u.key === pick) || {}).driver || '기사 미정'} 기사님 운행 안내` : '전체 배차표';
+  const title = () => pick === OPS ? '배차표 운영팀용' : pick ? `${(units.find(u => u.key === pick) || {}).driver || '기사 미정'} 기사님 운행 안내` : '배차표 기사님용';
   const fileName = () => `홍익관광 ${title()} ${date}`;
 
-  async function open() {
+  async function open(first = '') {
     if (!D.rows().length) { toast('먼저 배차를 추가해 주세요.'); return; }
-    date = D.date(); pick = ''; made = {}; units = [];
-    $('drTitle').textContent = `${md(date)} (${dow(date)}) 기사님께 보내기`;
+    date = D.date(); pick = first; made = {}; units = [];
+    $('drTitle').textContent = `${md(date)} (${dow(date)}) 배차표 보내기`;
     $('drPreview').innerHTML = '<p>만드는 중…</p>'; $('drList').innerHTML = ''; $('drWarn').hidden = true; acts(false);
     if (!box.open) box.showModal();
     const ok = await loadQuotes(D.rows());
     if (!ok) toast('견적의 경유지를 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 열어 주세요.');
     units = unitsOf(D.rows(), date);
-    const w = warnings(units), fit = fitSheet(units, date);
-    made.fit = fit;
-    if (20 * fit.z / fit.W < .017) w.push('버스가 많아 한 장으로는 글자가 작습니다. 기사님 한 분씩 보내는 운행 안내를 함께 쓰세요');
-    $('drWarn').hidden = !w.length; $('drWarn').innerHTML = w.map(x => `<li>${esc(x)}</li>`).join('');
+    warn = warnings(units);
     list(); show();
   }
   function list() {
     const mark = k => done.has(date + k) ? '<em>✓</em>' : '';
     const sum = u => u.runs.map(x => `${tm(x.time)} ${x.to || x.from}`.trim()).join(' / ');
-    $('drList').innerHTML = `<button type="button" data-k="" class="${pick ? '' : 'on'}"><b>전체 배차표 ${mark('')}</b><small>한 장 · 버스 ${units.length}대</small></button><p>기사님 한 분씩</p>`
+    $('drList').innerHTML = `<button type="button" data-k="" class="${pick ? '' : 'on'}"><b>기사님용 한 장 ${mark('')}</b><small>짧고 크게 · 금액 없음</small></button>
+      <button type="button" data-k="${OPS}" class="${pick === OPS ? 'on' : ''}"><b>차고 운영팀용 한 장 ${mark(OPS)}</b><small>모든 내용 · 버스 ${units.length}대</small></button><p>기사님 한 분씩</p>`
       + units.map(u => `<button type="button" data-k="${esc(u.key)}" class="${pick === u.key ? 'on' : ''}"><b>${esc(u.driver) || '기사 미정'}${u.cars.length ? ` · ${esc(u.cars.join(', '))}` : ''} ${mark(u.key)}</b><small>${esc(sum(u))}</small></button>`).join('');
   }
   function acts(on) {
     const p = phone(), list = p ? [['share', '카톡으로 보내기'], ['save', '이미지 저장']] : [['copy', '이미지 복사'], ['save', '이미지 저장'], ['print', '인쇄']];
-    if (!pick) list.splice(2, 0, ['pdf', 'PDF 저장']);
+    if (!one()) list.splice(2, 0, ['pdf', 'PDF 저장']);
+    $('drMoney').hidden = pick !== OPS;
     $('drActs').innerHTML = list.map(([k, t], i) => `<button type="button" class="${i ? 'a-btn dp-big' : 'btn btn-primary'}" data-do="${k}"${on ? '' : ' disabled'}>${t}</button>`).join('');
     $('drHow').textContent = p ? '카톡으로 보내기를 누르면 받을 분을 고르는 창이 열립니다.' : '이미지 복사를 누른 뒤 카톡 대화창에서 Ctrl+V를 누르면 사진으로 들어갑니다.';
   }
   async function show() {
-    const me = ++turn, key = pick; acts(false);
+    const single = one(), me = ++turn, k = pick, key = k === OPS ? `${OPS}${money ? 1 : 0}` : k; acts(false);
     try {
       if (!made[key]) {
-        const f = key ? { html: cardHtml(units.find(u => u.key === key), date), W: 540 } : made.fit;
+        const f = single ? { html: cardHtml(units.find(u => u.key === k), date), W: 540 } : fitSheet(units, date, k === OPS ? { ops: true, money } : {});
         const cv = await window.HRECEIPT.shot(f.html, f.W, S);
-        made[key] = { cv, land: f.land, blob: await png(cv) };
+        made[key] = { cv, land: f.land, blob: await png(cv), small: single ? '' : k === OPS ? (f.y < .64 ? '내용이 많아 한 장으로는 글자가 작습니다. 카톡보다 PDF나 인쇄로 보시는 것이 좋습니다' : '') : 20 * f.z / f.W < .017 ? '버스가 많아 한 장으로는 글자가 작습니다. 기사님 한 분씩 보내는 운행 안내를 함께 쓰세요' : '' };
       }
       if (me !== turn) return;
       shot = made[key];
-      const img = new Image(); img.alt = title(); img.className = key ? 'card' : ''; img.src = URL.createObjectURL(shot.blob);
+      const img = new Image(); img.alt = title(); img.className = single ? 'card' : ''; img.src = URL.createObjectURL(shot.blob);
       img.onload = () => URL.revokeObjectURL(img.src);
+      const w = [...warn, shot.small].filter(Boolean);
+      $('drWarn').hidden = !w.length; $('drWarn').innerHTML = w.map(x => `<li>${esc(x)}</li>`).join('');
       $('drPreview').replaceChildren(img); acts(true);
     } catch (e) { if (me === turn) $('drPreview').innerHTML = '<p>만들지 못했습니다. 창을 닫고 다시 눌러 주세요.</p>'; }
   }
   // A4 종이에 올리기 (인쇄·PDF)
   function paper() {
-    if (pick) return window.HRECEIPT.onPaper(shot.cv, false, .72);
+    if (one()) return window.HRECEIPT.onPaper(shot.cv, false, .72);
     return window.HRECEIPT.onPaper(shot.cv, shot.land, 1);
   }
   const save = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
@@ -270,7 +326,8 @@
   });
   $('drList').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; pick = b.dataset.k; list(); show(); });
   $('drClose').addEventListener('click', () => box.close());
-  $('dpSend').addEventListener('click', open);
+  $('dpSend').addEventListener('click', () => open());
+  $('drMoney').querySelector('input').addEventListener('change', e => { money = e.target.checked; show(); });
   window.addEventListener('afterprint', () => document.body.classList.remove('print-driver'));
 
   // 배차 편집 창: 비워 두면 기사님께 무엇이 나가는지 미리 보여 줌
