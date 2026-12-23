@@ -98,7 +98,7 @@
     const cols = land ? [4, 9.5, 7.5, 8, 24.5, 6, 20, 20.5] : [5.5, 13, 10, 11, 25, 0, 17.5, 18];
     const css = `.w{width:${W}px;padding:24px ${land ? 34 : 26}px 18px;background:#fff;color:#111;${FONT}}
       h1{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 11px;font-size:27px;line-height:1.3}h1 span{font-size:18px}
-      table{width:100%;border-collapse:collapse;table-layout:fixed}th{background:${ink};color:#fff;font-size:${px(16)};padding:${px(5)} 2px;font-weight:700}
+      table{width:100%;border-collapse:collapse;table-layout:fixed}th{background:${ink};color:#fff;font-size:${(16 * Math.min(z, 1)).toFixed(2)}px;padding:${px(5)} 0;font-weight:700;white-space:nowrap}
       td{border:1px solid ${line};padding:${px(4)} ${px(6)};text-align:center;font-size:${py(17)};line-height:1.28}
       .f td{border-top:2.5px solid ${ink}}.a td{background:#F3F5FA}.n{font-size:${px(14)};color:#555}.d{font-size:${px(20)};font-weight:800}.c{font-size:${px(19)};font-weight:700}
       .t{font-size:${px(22)};font-weight:800}.r{font-size:${py(19)};font-weight:700}.r i{font-style:normal;font-weight:400;color:#667}.r em{font-style:normal;font-weight:400;font-size:${py(15)}}
