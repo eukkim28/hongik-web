@@ -17,6 +17,24 @@
     if ($('return_date').value && $('return_date').value < $('depart_date').value) $('return_date').value = '';
   });
 
+  // 시간 고르기: '오전 9시' + '30분'을 목록에서 선택 (오전·오후를 따로 고르지 않아도 됨)
+  const HOURS = [['오전', [5, 6, 7, 8, 9, 10, 11]], ['오후', [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]], ['새벽', [0, 1, 2, 3, 4]]];
+  const hourKo = h => h === 0 ? '밤 12시 (자정)' : h < 5 ? `새벽 ${h}시` : h < 12 ? `오전 ${h}시` : h === 12 ? '낮 12시' : `오후 ${h - 12}시`;
+  const timeKo = t => { const [h, m] = String(t).split(':'); return t ? hourKo(+h).replace(' (자정)', '') + (+m ? ` ${+m}분` : '') : ''; };
+  const p2 = n => String(n).padStart(2, '0');
+  function mountTime(box) {
+    const out = box.querySelector('input[type="hidden"]');
+    const h = document.createElement('select'), m = document.createElement('select');
+    h.id = out.id + '_h'; m.id = out.id + '_m';
+    m.setAttribute('aria-label', '분');
+    h.innerHTML = '<option value="">시간 선택</option>' + HOURS.map(([g, list]) => `<optgroup label="${g}">${list.map(n => `<option value="${p2(n)}">${hourKo(n)}</option>`).join('')}</optgroup>`).join('');
+    m.innerHTML = Array.from({ length: 12 }, (_, i) => `<option value="${p2(i * 5)}">${p2(i * 5)}분</option>`).join('');
+    const sync = () => { m.disabled = !h.value; if (!h.value) m.value = '00'; out.value = h.value ? `${h.value}:${m.value}` : ''; };
+    h.addEventListener('change', sync); m.addEventListener('change', sync);
+    box.append(h, m); sync();
+  }
+  form.querySelectorAll('.q-time').forEach(mountTime);
+
   // 차량 안내 페이지에서 넘어온 경우 미리 선택 (?vehicle=lift-mid 등)
   const params = new URLSearchParams(location.search);
   const VEHICLE = { premium: '우등·리무진', limousine: '우등·리무진', standard: '대형' };
@@ -60,26 +78,42 @@
     if (oneWay) $('return_date').value = '';
     $('regModeField').hidden = !regular;
     $('daysField').hidden = !regular;
-    $('returnTimeField').hidden = oneWay || regOneWay;
-    if (oneWay || regOneWay) $('return_time').value = '';
-    $('returnTimeLabel').textContent = regular ? '돌아오는 편 출발 시간' : '복귀 출발 시간';
-    $('depart_time').previousElementSibling.textContent = regular ? '가는 편 출발 시간' : '출발 시간';
+    const back = !oneWay && !regOneWay;
+    $('backSection').hidden = !back;
+    $('goLeg').hidden = !back;
     const note = $('dateNote');
     note.textContent = regular ? '종료일이 정해지지 않았으면 비워 두셔도 됩니다.'
       : oneWay ? '' : '당일 왕복이면 복귀일은 비워 두셔도 됩니다.';
     note.hidden = !note.textContent;
+    syncBack();
   }
+  const hasBack = () => !$('backSection').hidden;
+
+  // 돌아오는 편: 입력한 장소 이름과 복귀일을 그대로 보여 줌
+  const dayKo = s => { const d = new Date(s + 'T00:00:00'); return `${d.getMonth() + 1}월 ${d.getDate()}일(${'일월화수목금토'[d.getDay()]})`; };
+  function syncBack() {
+    const from = vid('destination') || vid('dest_addr'), to = vid('origin') || vid('origin_addr');
+    $('backFrom').textContent = from ? `${from}에서 다시 출발` : '목적지에서 다시 출발';
+    $('backTo').textContent = to ? `${to} 도착` : '출발지에 도착';
+    const dep = $('depart_date').value, ret = $('return_date').value;
+    $('backDate').textContent = checked('trip_type') !== '왕복' || !dep ? '' : ret && ret !== dep ? dayKo(ret) : `${dayKo(dep)} 당일`;
+    $('rwpCopy').hidden = !waypointList('wpList').length || $('rwpList').children.length > 0;
+  }
+  form.addEventListener('input', syncBack);
+  form.addEventListener('change', syncBack);
 
   // 경유지: 여러 곳 추가
   const WP_MAX = 8;
   let wpSeq = 0;
-  function renumberWp() {
-    const items = [...$('wpList').children];
+  const ADD_BTN = { wpList: 'wpAdd', rwpList: 'rwpAdd' };   // 가는 편 · 돌아오는 편
+  function renumberWp(listId) {
+    const items = [...$(listId).children];
     items.forEach((el, i) => { el.querySelector('.q-stop-head b').textContent = `경유지 ${i + 1}`; });
-    $('wpAdd').hidden = items.length >= WP_MAX;
+    $(ADD_BTN[listId]).hidden = items.length >= WP_MAX;
+    syncBack();
   }
-  function addWaypoint() {
-    if ($('wpList').children.length >= WP_MAX) return;
+  function addWaypoint(listId, preset) {
+    if ($(listId).children.length >= WP_MAX) return;
     const n = ++wpSeq;
     const el = document.createElement('div');
     el.className = 'q-stop q-wp';
@@ -94,18 +128,23 @@
           <label for="wp_addr_${n}">주소</label>
           <div class="q-addr"><input type="text" id="wp_addr_${n}" class="wp-addr" placeholder="도로명 또는 지번 주소" maxlength="150" autocomplete="off" /><button type="button" class="q-addr-btn" data-addr="wp_addr_${n}" data-name="wp_name_${n}">주소 검색</button></div>
         </div>
-        <div class="q-field">
-          <label for="wp_time_${n}">경유지 출발 시간</label>
-          <input type="time" id="wp_time_${n}" class="wp-time" step="600" />
+        <div class="q-field q-time-field">
+          <label for="wp_time_${n}_h">경유지에서 출발하는 시간</label>
+          <div class="q-time"><input type="hidden" id="wp_time_${n}" class="wp-time" /></div>
         </div>
       </div>`;
-    el.querySelector('.q-wp-del').addEventListener('click', () => { el.remove(); renumberWp(); });
-    $('wpList').appendChild(el);
-    renumberWp();
-    el.querySelector('.wp-name').focus();
+    mountTime(el.querySelector('.q-time'));
+    el.querySelector('.q-wp-del').addEventListener('click', () => { el.remove(); renumberWp(listId); });
+    if (preset) { el.querySelector('.wp-name').value = preset.name; el.querySelector('.wp-addr').value = preset.address; }
+    $(listId).appendChild(el);
+    renumberWp(listId);
+    if (!preset) el.querySelector('.wp-name').focus();
   }
-  $('wpAdd').addEventListener('click', addWaypoint);
-  const waypointList = () => [...$('wpList').children].map(el => ({
+  $('wpAdd').addEventListener('click', () => addWaypoint('wpList'));
+  $('rwpAdd').addEventListener('click', () => addWaypoint('rwpList'));
+  // 가는 편 경유지를 거꾸로(돌아오는 순서로) 넣기. 시간은 달라서 비워 둠
+  $('rwpCopy').addEventListener('click', () => waypointList('wpList').reverse().forEach(w => addWaypoint('rwpList', w)));
+  const waypointList = listId => [...$(listId).children].map(el => ({
     name: el.querySelector('.wp-name').value.trim(),
     address: el.querySelector('.wp-addr').value.trim(),
     time: el.querySelector('.wp-time').value,
@@ -136,6 +175,7 @@
         const nm = $(nameId);
         if (nm && !nm.value.trim() && d.buildingName) nm.value = d.buildingName;
         fieldError($(addrId), '');
+        syncBack();
         closeAddr();
         $(addrId).focus();
       },
@@ -247,12 +287,18 @@
 
     const type = checked('trip_type');
     const regular = type === '정기 운행';
-    const wps = waypointList();
+    const wps = waypointList('wpList');
+    const back = hasBack();
+    const rwps = back ? waypointList('rwpList') : [];
+    const stopsText = list => list.map(w => (w.name || w.address) + (w.time ? ` ${w.time}` : '')).join(' → ');
+    const returnTime = back ? vid('return_time') : '';
     const place = (n, a) => vid(n) || vid(a);
     const route = {
       origin: { name: vid('origin'), address: vid('origin_addr'), time: vid('depart_time') },
-      destination: { name: vid('destination'), address: vid('dest_addr'), time: vid('return_time') },
+      destination: { name: vid('destination'), address: vid('dest_addr'), time: returnTime },
       waypoints: wps,
+      return_waypoints: rwps,
+      return_waypoints_text: stopsText(rwps),
     };
     if (regular) {
       route.regular = {
@@ -266,10 +312,10 @@
       depart_date: val('depart_date'),
       return_date: val('return_date'),
       depart_time: val('depart_time'),
-      return_time: val('return_time'),
+      return_time: returnTime,
       origin: place('origin', 'origin_addr'),
       destination: place('destination', 'dest_addr'),
-      waypoints: wps.map(w => (w.name || w.address) + (w.time ? ` ${w.time}` : '')).join(' → '),
+      waypoints: stopsText(wps),
       route,
       passengers: val('passengers'),
       wheelchairs: $('wheelchairField').hidden ? '' : val('wheelchairs'),
@@ -303,8 +349,9 @@
     const date = p.return_date && p.return_date !== p.depart_date ? `${p.depart_date} ~ ${p.return_date}` : p.depart_date;
     const rows = [
       ['운행', `${p.service} · ${p.trip_type}` + (r.regular ? ` (${r.regular.days} · ${r.regular.mode})` : '')],
-      ['일정', date + (p.depart_time ? ` ${p.depart_time} 출발` : '') + (p.return_time ? ` · ${p.return_time} 복귀 출발` : '')],
-      ['경로', [p.origin, ...r.waypoints.map(w => w.name || w.address), p.destination].join(' → ')],
+      ['일정', date],
+      [hasBack() ? '가는 편' : '경로', [p.origin, ...r.waypoints.map(w => w.name || w.address), p.destination].join(' → ') + (p.depart_time ? ` · ${timeKo(p.depart_time)} 출발` : '')],
+      ...(hasBack() ? [['돌아오는 편', [p.destination, ...r.return_waypoints.map(w => w.name || w.address), p.origin].join(' → ') + (p.return_time ? ` · ${timeKo(p.return_time)} 출발` : '')]] : []),
       ['인원', `${p.passengers}명` + (p.wheelchairs && +p.wheelchairs > 0 ? ` (휠체어 ${p.wheelchairs}명)` : '')],
       ['담당자', `${p.contact_name} · ${p.phone}`],
     ];

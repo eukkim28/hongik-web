@@ -269,7 +269,7 @@
     const route = `${q.origin} → ${q.destination}${q.trip_type === '왕복' ? ' (왕복)' : q.trip_type === '편도' ? ' (편도)' : ''}`;
     const when = md(q.depart_date) + (q.return_date && q.return_date !== q.depart_date ? `~${md(q.return_date)}` : '');
     d.items = [{ d: when, t: q.depart_time || '', dest: route, car, qty: String(q.vehicle_count || 1), price: '', note: '포함' }];
-    d.memo = [q.passengers ? `탑승 인원 ${q.passengers}명` : '', q.wheelchairs > 0 ? `휠체어 ${q.wheelchairs}명` : '', q.waypoints ? `경유: ${q.waypoints}` : ''].filter(Boolean).join(' · ');
+    d.memo = [q.passengers ? `탑승 인원 ${q.passengers}명` : '', q.wheelchairs > 0 ? `휠체어 ${q.wheelchairs}명` : '', q.waypoints ? `경유: ${q.waypoints}` : '', q.route && q.route.return_waypoints_text ? `돌아오는 경유: ${q.route.return_waypoints_text}` : ''].filter(Boolean).join(' · ');
     return d;
   }
 
