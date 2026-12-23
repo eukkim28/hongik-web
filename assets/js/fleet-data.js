@@ -13,11 +13,11 @@ window.FLEET = [
     points: ['좌석 간격이 넓은 우등(리무진) 좌석', '선팅 유리', '정장 차림의 전문 기사 배정'],
     photos: [
       { src: 'assets/img/fleet-premium-studio.webp', alt: '우등·리무진 버스 외관' },
-      { src: 'assets/img/bus-5010-left.webp', alt: '우등·리무진 버스 옆모습 (2024년식 그랜버드)' },
-      { src: 'assets/img/bus-5010-front.webp', alt: '우등·리무진 버스 앞모습' },
+      { src: 'assets/img/bus-5010-studio-left.webp', alt: '우등·리무진 버스 옆모습 (2024년식 그랜버드)' },
+      { src: 'assets/img/bus-5010-studio-front.webp', alt: '우등·리무진 버스 앞모습' },
       { src: 'assets/img/bus-5010-interior.webp', alt: '우등·리무진 버스 실내 (28석)' },
       { src: 'assets/img/interior-premium.webp', alt: '우등·리무진 버스 실내 좌석' },
-      { src: 'assets/img/bus-5010-rear.webp', alt: '우등·리무진 버스 뒷모습' }
+      { src: 'assets/img/bus-5010-studio-rear.webp', alt: '우등·리무진 버스 뒷모습' }
     ]
   },
   {
