@@ -195,21 +195,15 @@
       ${q.email ? `<a class="c-btn" href="mailto:${esc(q.email)}?subject=${encodeURIComponent('[홍익관광] 견적 안내 ' + q.ref_code)}">✉️ 메일</a>` : ''}
       ${q.client_id && window.HADMIN.openClient ? '<button type="button" class="c-btn" id="dClient">🤝 거래처 보기</button>' : ''}`;
     if ($('dClient')) $('dClient').addEventListener('click', () => { const id = q.client_id; closeDrawer(); window.HADMIN.openClient(id); });
-    const rows = [
-      ['운행 종류', [q.service, q.trip_type].filter(Boolean).join(' · ')],
-      ['일정', fmtWhen(q)],
-      ...routeRows(q),
-      ['인원', `${q.passengers || '-'}명` + (q.wheelchairs > 0 ? ` (휠체어 ${q.wheelchairs}명)` : '')],
-      ['희망 차량', [q.vehicle_type || '추천 요청', q.vehicle_count ? q.vehicle_count + '대' : ''].filter(Boolean).join(' · ')],
-      ['이메일', q.email], ['요청사항', q.message], ['유입 경로', q.source],
-    ].filter(r => r[1]);
-    $('dInfo').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v).replace(/\n/g, '<br>').replace(/❗꼭 지켜야 함/g, '<b class="d-must">❗꼭 지켜야 함</b>')}</dd></div>`).join('');
+    paintInfo();
     paintTimes();
     $('dMemo').value = q.admin_memo || '';
+    qDocs = []; loadQuoteDocs(q);
     syncSteps();
-    paintDispatch();
+    if ($('drawer').hidden) history.pushState({ quote: q.id }, '');   // 휴대폰·브라우저 '뒤로'로 목록에 돌아가게
     $('drawer').hidden = false;
     document.body.style.overflow = 'hidden';
+    document.querySelector('#drawer .d-body').scrollTop = 0;
   }
   // ---------- 운행 시간 확정: 손님 희망 시간은 두고, 우리가 정한 시간을 따로 저장 ----------
   // 저장 모양: quote_requests.confirmed = { times: { depart, wp0…, arrive, ret, rwp0…, ret_arrive }, waypoints_text, return_waypoints_text, at }
@@ -217,15 +211,15 @@
   function timeStops(q) {
     const r = q.route || {}, wps = Array.isArray(r.waypoints) ? r.waypoints : [], rwps = Array.isArray(r.return_waypoints) ? r.return_waypoints : [];
     const back = q.trip_type === '왕복' || (q.trip_type === '정기 운행' && (r.regular || {}).mode !== '편도') || !!q.return_time;
-    const wp = (key, leg) => (w, i) => ({ key: key + i, leg, name: w.name || w.address, act: '출발', wish: w.time || '', fixed: !!w.fixed });
+    const wp = (key, leg) => (w, i) => ({ key: key + i, leg, name: w.name || w.address, act: '출발', wish: w.time || '', fixed: !!w.fixed, at: w, no: i + 1 });
     return [
-      { key: 'depart', leg: '가는 편', name: q.origin, act: '출발', wish: q.depart_time || '' },
+      { key: 'depart', leg: '가는 편', name: q.origin, act: '출발', wish: q.depart_time || '', at: r.origin },
       ...wps.map(wp('wp', '가는 편')),
-      { key: 'arrive', leg: '가는 편', name: q.destination, act: '도착', wish: r.arrive_by || '', by: true },
+      { key: 'arrive', leg: '가는 편', name: q.destination, act: '도착', wish: r.arrive_by || '', by: true, at: r.destination },
       ...(back ? [
         { key: 'ret', leg: '돌아오는 편', name: q.destination, act: '출발', wish: q.return_time || '' },
         ...rwps.map(wp('rwp', '돌아오는 편')),
-        { key: 'ret_arrive', leg: '돌아오는 편', name: r.return_destination_text || q.origin, act: '도착', wish: r.return_arrive_by || '', by: true },
+        { key: 'ret_arrive', leg: '돌아오는 편', name: r.return_destination_text || q.origin, act: '도착', wish: r.return_arrive_by || '', by: true, at: r.return_destination },
       ] : []),
     ];
   }
@@ -272,7 +266,7 @@
     const text = pre => timeRows.filter(x => x.key.startsWith(pre)).map(x => x.name + (x.t.value ? ` ${x.t.value}` : x.wish ? ` ${x.wish}(희망)` : '')).join(' → ');
     const confirmed = Object.keys(times).length ? { times, waypoints_text: text('wp'), return_waypoints_text: text('rwp'), at: new Date().toISOString() } : null;
     if (!await update({ confirmed })) return;
-    paintTimes(true);
+    paintInfo(); paintTimes(true);
     flash($('dMsg'), confirmed ? '운행 시간을 확정했습니다. 견적서와 배차표를 새로 만들면 이 시간이 들어갑니다.' : '확정한 시간을 모두 지웠습니다.', true);
     toast(confirmed ? '운행 시간을 확정했습니다.' : '확정한 시간을 모두 지웠습니다.');
   }
@@ -291,27 +285,95 @@
     catch { toast('복사하지 못했습니다. 다시 눌러 주세요.'); }
   }
 
-  // 배차표 연결 표시
-  function paintDispatch() {
-    const q = current;
-    const box = $('dDispatch');
-    if (q.dispatched_at) {
-      const when = new Date(q.dispatched_at);
-      box.innerHTML = `<span class="dd-done">🚌 배차표에 추가됨 · ${when.getMonth() + 1}/${when.getDate()}</span>
-        <button class="a-btn sm" id="ddOpen">배차표 열기</button>`;
-      $('ddOpen').addEventListener('click', () => { const d = q.depart_date; closeDrawer(); window.HADMIN.dispatchDate(d); openTab('dispatch'); });
-    } else if (!q.depart_date) {
-      box.innerHTML = '<span class="dd-hint">출발일이 없어 배차표에 추가할 수 없습니다.</span>';
-    } else {
-      box.innerHTML = `<button class="btn btn-primary dd-add" id="ddAdd">🚌 배차표에 추가</button>
-        <span class="dd-hint">운행일 배차표에 ${Math.max(1, q.vehicle_count || 1)}대 × 운행일수만큼 줄이 생깁니다</span>`;
-      $('ddAdd').addEventListener('click', addToDispatch);
-    }
+  // ---------- 문의 내용: 손님 접수증과 같은 모양으로 한 줄에 한 곳씩 ----------
+  const SOURCE = s => !s ? '' : s === 'web' ? '홈페이지' : s.startsWith('fleet') ? '차량 안내 페이지' : s.startsWith('travel') ? '여행상품 페이지' : s;
+  function paintInfo() {
+    const q = current, r = q.route || {}, saved = (q.confirmed && q.confirmed.times) || {}, ko = window.HTIME.timeKo;
+    const sub = o => o ? [o.address && o.address !== o.name ? o.address : '', o.detail ? `📌 ${o.detail}` : ''].filter(Boolean).join(' · ') : '';
+    const legs = {};
+    timeStops(q).forEach(s => {
+      const wish = s.wish ? `${s.by ? '늦어도 ' : ''}${ko(s.wish)} ${s.act}` : '', done = saved[s.key];
+      (legs[s.leg] = legs[s.leg] || []).push({
+        role: s.no ? '경유지' : s.act, no: s.no, name: s.name, must: s.fixed, sub: sub(s.at),
+        time: done ? `${ko(done)} ${s.act} 확정${s.wish && s.wish !== done ? ` (손님 희망 ${wish})` : ''}` : wish ? `${wish} 희망` : '',
+      });
+    });
+    const two = !!legs['돌아오는 편'], sameDay = q.trip_type === '왕복' && q.return_date && q.return_date === q.depart_date;
+    const rows = [
+      { k: '운행 종류', v: [q.service, q.trip_type].filter(Boolean).join(' · ') },
+      { k: '일정', v: fmtDay(q) + (sameDay ? ' · 당일 왕복' : '') },
+      { k: '운행 요일', v: r.regular ? `${r.regular.days} · 하루 ${r.regular.mode}` : '' },
+      { k: two ? '가는 편' : '경로', stops: legs['가는 편'] },
+      ...(two ? [{ k: '돌아오는 편', stops: legs['돌아오는 편'] }] : []),
+      { k: '인원', v: `${q.passengers || '-'}명` + (q.wheelchairs > 0 ? ` (휠체어 ${q.wheelchairs}명)` : '') },
+      { k: '희망 차량', v: q.vehicle_type ? q.vehicle_type + (q.vehicle_count ? (q.vehicle_type.includes('대 +') ? ` · 모두 ${q.vehicle_count}대` : ` · ${q.vehicle_count}대`) : '') : '추천 요청' + (q.vehicle_count ? ` · ${q.vehicle_count}대` : '') },
+      { k: '이메일', v: q.email }, { k: '요청사항', v: q.message }, { k: '들어온 곳', v: SOURCE(q.source) },
+    ].filter(x => x.stops || x.v);
+    $('dInfo').innerHTML = window.HRECEIPT.html(rows);
   }
+
+  // ---------- 지금 할 일: 단계마다 다음에 누를 것 하나만 크게 ----------
+  let qDocs = [];
+  async function loadQuoteDocs(q) {
+    if (DEMO) return;
+    const { data } = await sb.from('biz_documents').select('id,type,doc_date,total').eq('quote_id', q.id).order('created_at', { ascending: false });
+    if (current !== q) return;
+    qDocs = data || []; paintNext();
+  }
+  const DOC_NAME = { estimate: '견적서', invoice: '청구서', statement: '거래명세서', receipt: '입금표' };
+  function paintNext() {
+    const q = current, n = Math.max(1, q.vehicle_count || 1), est = qDocs.some(d => d.type === 'estimate');
+    const btn = (act, label, main) => `<button type="button" class="${main ? 'btn btn-primary' : 'a-btn'} q-btn" data-act="${act}">${label}</button>`;
+    const make = main => btn('doc', est ? '＋ 견적서 하나 더 만들기' : '🧾 견적서 만들기', main && !est);
+    const S = {
+      new: ['손님께 전화해 일정과 시간을 확인하세요', '통화한 뒤 아래 버튼을 누르면 다음 단계로 넘어갑니다. 안 되는 시간이 있으면 ‘운행 시간 확정’에서 고쳐 두세요.', btn('contacted', '통화했습니다', true) + make(false)],
+      contacted: ['견적서를 만들어 손님께 보내세요', '손님 정보와 일정은 자동으로 채워집니다. 단가만 넣으면 됩니다. 저장하면 ‘견적 발송’ 단계로 바뀝니다.', make(true)],
+      quoted: ['손님 답을 기다리는 단계입니다', '견적서를 아직 안 보냈다면 열어서 인쇄·PDF로 보내세요. 답이 오면 결과를 눌러 주세요.', btn('won', '계약하기로 했습니다', true) + btn('lost', '안 하기로 했습니다') + make(false)],
+      won: q.dispatched_at ? ['배차표에 들어갔습니다', '기사·차량·금액은 배차표에서 채우세요.', btn('dispatch-open', '배차표 열기', true)]
+        : !q.depart_date ? ['출발일이 없어 배차표에 넣을 수 없습니다', '배차표에서 직접 추가해 주세요.', '']
+        : ['배차표에 넣으세요', `운행일 배차표에 버스 ${n}대가 ${n}줄로 들어갑니다${q.return_date && q.return_date !== q.depart_date && q.trip_type !== '정기 운행' ? ' (운행하는 날마다)' : ''}. 기사와 차량은 배차표에서 정합니다.`, btn('dispatch', '🚌 배차표에 추가', true)],
+      lost: ['진행하지 않는 문의입니다', '이유를 메모에 남겨 두면 다음 견적에 도움이 됩니다. 다시 진행하게 되면 위에서 단계를 바꾸세요.', ''],
+    }[q.status] || ['', '', ''];
+    $('dNext').innerHTML = `<div class="q-next-t"><small>지금 할 일</small><b>${S[0]}</b><p>${S[1]}</p></div>
+      ${S[2] ? `<div class="q-next-b">${S[2]}</div>` : ''}
+      ${qDocs.length ? `<div class="q-docs"><small>이 문의로 만든 문서</small>${qDocs.map(d => `<button type="button" class="a-btn" data-doc="${d.id}">🧾 ${DOC_NAME[d.type] || '문서'} · ${fmtDate(d.doc_date)} · ${Number(d.total || 0).toLocaleString()}원</button>`).join('')}</div>` : ''}
+      ${q.dispatched_at && q.status !== 'won' ? '<p class="q-warn">이미 배차표에 들어 있는 건입니다. 운행하지 않게 되었다면 배차표에서도 지워 주세요.</p>' : ''}`;
+  }
+  $('dNext').addEventListener('click', async e => {
+    const b = e.target.closest('button'), q = current; if (!b || !q) return;
+    if (b.dataset.doc) { closeDrawer(); window.HADMIN.openDocById(b.dataset.doc); return; }
+    const act = b.dataset.act;
+    if (act === 'doc') { closeDrawer(); window.HADMIN.newDocFromQuote(q); }
+    else if (act === 'dispatch') addToDispatch();
+    else if (act === 'dispatch-open') { closeDrawer(); window.HADMIN.dispatchDate(q.depart_date); openTab('dispatch'); }
+    else document.querySelector(`#dSteps [data-st="${act}"]`).click();
+  });
+  // 견적서 편집 화면에서 원래 문의로 돌아오기
+  window.HADMIN.openQuote = id => {
+    if (!quotes.some(q => q.id === id)) { toast('이 견적서의 문의를 찾지 못했습니다.'); return; }
+    openTab('quotes'); openDrawer(id);
+  };
+
+  // ---------- 새 버전 알림: 열어 둔 화면이 옛 버전이면 새로고침을 권함 ----------
+  const myVer = ((document.querySelector('script[src*="/admin.js"]') || {}).src || '').split('?v=')[1];
+  async function checkVersion() {
+    if (document.hidden || $('newVer')) return;
+    try {
+      const m = /\/admin\.js\?v=(\d+)/.exec(await (await fetch(location.pathname, { cache: 'no-store' })).text());
+      if (!m || !myVer || +m[1] <= +myVer) return;
+      const bar = document.createElement('div'); bar.id = 'newVer'; bar.className = 'new-ver'; bar.setAttribute('role', 'status');
+      bar.innerHTML = '<span>관리자 화면이 새로 바뀌었습니다. 적던 내용을 저장한 뒤 눌러 주세요.</span><button type="button" class="a-btn">새로고침</button>';
+      bar.querySelector('button').addEventListener('click', () => location.reload());
+      document.body.append(bar);
+    } catch (e) { /* 인터넷이 끊겼을 때는 다음에 다시 확인 */ }
+  }
+  setInterval(checkVersion, 5 * 60000);
+  document.addEventListener('visibilitychange', checkVersion);
+
   async function addToDispatch() {
     const q = current; if (!q) return;
     if (!confirm(`${q.ref_code} 견적을 배차표에 추가할까요?\n운행일: ${fmtWhen(q)}\n차량: ${Math.max(1, q.vehicle_count || 1)}대`)) return false;
-    if (DEMO) { Object.assign(q, { dispatched_at: new Date().toISOString(), status: 'won' }); paintDispatch(); syncSteps(); render(); flash($('dMsg'), '미리보기: 배차표에 추가된 것처럼 표시만 합니다.', true); return true; }
+    if (DEMO) { Object.assign(q, { dispatched_at: new Date().toISOString(), status: 'won' }); syncSteps(); render(); flash($('dMsg'), '미리보기: 배차표에 추가된 것처럼 표시만 합니다.', true); return true; }
     const { data, error } = await sb.rpc('dispatch_add_from_quote', { p_quote_id: q.id });
     if (error) {
       const m = String(error.message);
@@ -319,15 +381,32 @@
       return false;
     }
     Object.assign(q, { dispatched_at: new Date().toISOString(), status: q.status === 'lost' ? q.status : 'won' });
-    paintDispatch(); syncSteps(); render();
+    syncSteps(); render();
     flash($('dMsg'), `배차표에 추가했습니다: ${(data.dates || []).join(', ')} (날마다 ${data.per_day}줄)`, true);
     return true;
   }
   function syncSteps() {
-    document.querySelectorAll('#dSteps button').forEach(b => b.classList.toggle('active', b.dataset.st === current.status));
+    document.querySelectorAll('#dSteps button').forEach(b => { const on = b.dataset.st === current.status; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
+    paintNext();
   }
-  function closeDrawer() { $('drawer').hidden = true; document.body.style.overflow = ''; current = null; }
-  document.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', closeDrawer));
+  function closeDrawer(fromBack) {
+    if ($('drawer').hidden) return;
+    const q = current, memo = $('dMemo').value.trim() || null;
+    // 적어 둔 메모를 저장하지 않고 닫아도 잃어버리지 않게 저장
+    if (q && quotes.includes(q) && memo !== (q.admin_memo || null)) saveMemo(q, memo);
+    $('drawer').hidden = true; document.body.style.overflow = ''; current = null;
+    if (fromBack !== true && history.state && history.state.quote) history.back();
+  }
+  async function saveMemo(q, memo) {
+    if (!DEMO) {
+      const { error } = await sb.from('quote_requests').update({ admin_memo: memo }).eq('id', q.id);
+      if (error) { toast('메모 저장 실패: ' + error.message); return false; }
+    }
+    q.admin_memo = memo; toast('메모를 저장했습니다.');
+    return true;
+  }
+  window.addEventListener('popstate', () => closeDrawer(true));
+  document.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', () => closeDrawer()));
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('drawer').hidden) closeDrawer(); });
 
   async function update(patch) {
@@ -341,17 +420,11 @@
     const b = e.target.closest('button[data-st]');
     if (!b || !current || b.dataset.st === current.status) return;
     if (await update({ status: b.dataset.st })) {
-      syncSteps(); render(); flash($('dMsg'), `상태를 '${STATUS[b.dataset.st]}'(으)로 바꿨습니다.`, true);
-      // 계약으로 바꾸면 배차표 추가를 한 번 더 물어봄
-      if (b.dataset.st === 'won' && !current.dispatched_at && current.depart_date) await addToDispatch();
+      syncSteps(); render(); flash($('dMsg'), `단계를 '${STATUS[b.dataset.st]}'(으)로 바꿨습니다.`, true);
     }
   });
   $('saveMemo').addEventListener('click', async () => {
-    if (current && await update({ admin_memo: $('dMemo').value.trim() || null })) flash($('dMsg'), '메모를 저장했습니다.', true);
-  });
-  $('makeDocBtn').addEventListener('click', () => {
-    const q = current; if (!q) return;
-    closeDrawer(); window.HADMIN.newDocFromQuote(q);
+    if (current) await saveMemo(current, $('dMemo').value.trim() || null);
   });
   document.addEventListener('admin:quotes-changed', () => load(false));
   $('copyBtn').addEventListener('click', async () => {
@@ -368,11 +441,11 @@
       `차량: ${q.vehicle_type || '추천 요청'}${q.vehicle_count ? ` ${q.vehicle_count}대` : ''}`,
       q.message ? `요청사항: ${q.message}` : '',
     ].filter(Boolean).join('\n');
-    try { await navigator.clipboard.writeText(text); flash($('dMsg'), '견적 내용을 복사했습니다.', true); }
-    catch { flash($('dMsg'), '복사하지 못했습니다. 직접 선택해서 복사해 주세요.', false); }
+    try { await navigator.clipboard.writeText(text); toast('요약을 복사했습니다. 카톡에 붙여넣으세요.'); }
+    catch { toast('복사하지 못했습니다. 다시 눌러 주세요.'); }
   });
   $('deleteBtn').addEventListener('click', async () => {
-    if (!current || !confirm(`${current.ref_code} 견적을 삭제할까요?\n삭제하면 되돌릴 수 없습니다.`)) return;
+    if (!current || !confirm(`${current.ref_code} 문의를 삭제할까요?\n삭제하면 되돌릴 수 없습니다.`)) return;
     if (!DEMO) {
       const { error } = await sb.from('quote_requests').delete().eq('id', current.id);
       if (error) { flash($('dMsg'), '삭제 실패: ' + error.message, false); return; }
@@ -523,7 +596,7 @@
     const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
     const ago = m => new Date(Date.now() - m * 60000).toISOString();
     return [
-      { id: '1', ref_code: 'Q260930-1024', created_at: ago(12), status: 'new', service: '기업 전세', trip_type: '왕복', depart_date: day(21), return_date: day(22), depart_time: '08:00', origin: '서울 강남구 테헤란로 본사', destination: '강원 평창 리조트', passengers: 86, wheelchairs: 0, vehicle_type: '우등', vehicle_count: null, org_name: '(예시) 한빛테크', org_dept: '인사팀', contact_name: '김민지', phone: '01012345678', email: 'hr@example.com', message: '1박 2일 워크숍입니다. 짐이 많아요.', source: 'web' },
+      { id: '1', ref_code: 'Q260930-1024', created_at: ago(12), status: 'new', service: '기업 전세', trip_type: '왕복', depart_date: day(21), return_date: day(22), depart_time: '08:00', origin: '서울 강남구 테헤란로 본사', destination: '강원 평창 리조트', passengers: 130, wheelchairs: 0, vehicle_type: '우등 4대 + 대형 1대', vehicle_count: null, org_name: '(예시) 한빛테크', org_dept: '인사팀', contact_name: '김민지', phone: '01012345678', email: 'hr@example.com', message: '1박 2일 워크숍입니다. 짐이 많아요.', source: 'web' },
       { id: '2', ref_code: 'Q260930-5531', created_at: ago(95), status: 'new', service: '휠체어 리프트', trip_type: '왕복', depart_date: day(9), depart_time: '09:30', origin: '마포구 장애인복지관', destination: '인천 을왕리', passengers: 24, wheelchairs: 5, vehicle_type: '휠체어 리프트', org_name: '(예시) 마포복지관', contact_name: '이정훈', phone: '0231234567', message: '전동휠체어 2대 포함', source: 'fleet:lift-standard' },
       { id: '3', ref_code: 'Q260929-8812', created_at: ago(1500), status: 'contacted', service: '통근·통학 셔틀', trip_type: '정기 운행', depart_date: day(30), return_date: day(395), depart_time: '07:20', return_time: '18:10', origin: '일산 대화역', destination: '파주 LCD 산업단지', waypoints: '주엽역 07:35', route: { origin: { name: '일산 대화역', address: '경기 고양시 일산서구 중앙로 1569', detail: '5번 출구 앞 버스정류장 뒤쪽', time: '07:20' }, destination: { name: '파주 LCD 산업단지', address: '경기 파주시 월롱면 엘지로 245', time: '18:10' }, waypoints: [{ name: '주엽역', address: '경기 고양시 일산서구 중앙로 1430', time: '07:35', fixed: true }], arrive_by: '08:20', return_arrive_by: '19:20', return_waypoints: [{ name: '주엽역', address: '경기 고양시 일산서구 중앙로 1430', time: '18:40' }], return_waypoints_text: '주엽역 18:40', return_destination: { name: '일산 마두역', address: '경기 고양시 일산동구 중앙로 1180' }, return_destination_text: '일산 마두역', regular: { mode: '왕복', days: '월화수목금' } }, passengers: 40, wheelchairs: 0, vehicle_type: '대형', vehicle_count: 2, org_name: '(예시) 파주정밀', contact_name: '박서준', phone: '01098765432', admin_memo: '월 단가 문의, 다음주 재통화', source: 'web' },
       { id: '4', ref_code: 'Q260926-3307', created_at: ago(6000), status: 'quoted', service: 'VIP 의전·행사', trip_type: '편도', depart_date: day(5), depart_time: '17:00', origin: '인천공항 T2', destination: '서울 신라호텔', passengers: 18, wheelchairs: 0, vehicle_type: '리무진', org_name: '(예시) 국제학회 사무국', contact_name: 'Olivia Kim', phone: '01055556666', email: 'office@example.org', source: 'web' },

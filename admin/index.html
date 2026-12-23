@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
   <title>관리자 | 홍익관광</title>
-  <link rel="stylesheet" href="../assets/css/site.css?v=50" />
-  <link rel="stylesheet" href="../assets/css/admin.css?v=44" />
+  <link rel="stylesheet" href="../assets/css/site.css?v=54" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=45" />
 </head>
 <body class="admin">
 
@@ -220,6 +220,7 @@
           <div class="dp-chips dc-types" id="dcTypes"></div>
           <span class="dp-saved" id="dcStatus"></span>
         </div>
+        <div class="dc-from" id="dcFrom" hidden></div>
         <div class="dc-cols">
           <div class="dc-form">
             <fieldset class="dp-set"><legend>① 받는 곳</legend>
@@ -482,15 +483,15 @@
 
         <h3>2. 상세 보기와 처리</h3>
         <ul>
-          <li>목록에서 한 줄을 누르면 오른쪽에 <b>상세 내용</b>이 열립니다.</li>
+          <li>목록에서 한 줄을 누르면 <b>전체 화면</b>으로 상세 내용이 열립니다. <b>← 목록으로</b>나 뒤로 가기를 누르면 돌아옵니다.</li>
           <li><b>📞 전화</b> · <b>💬 문자</b> 버튼으로 고객에게 바로 연락할 수 있습니다(휴대폰에서 열었을 때).</li>
           <li><b>⏱ 운행 시간 확정</b>: 손님이 적은 시간은 <b>희망 시간</b>입니다. 이 칸을 열어 장소마다 우리가 정한 시간을 넣고 <b>확정 저장</b>을 누르세요(희망 시간은 그대로 남습니다). 그대로 되는 시간은 <b>희망대로 채우기</b>로 한 번에 넣고, 안 되는 곳만 고치면 됩니다. <b>안내 문구 복사</b>를 누르면 손님께 보낼 글이 복사됩니다(자동으로 보내지는 않습니다).</li>
           <li>빨간색 <b>❗꼭 지켜야 함</b>은 손님이 그 시간을 꼭 맞춰 달라고 표시한 곳입니다. 어려운 시간이면 먼저 전화하세요. 확정 시간은 그 뒤에 만드는 <b>견적서</b>와 <b>배차표</b>에 들어갑니다. 이미 배차표에 넣은 뒤 바꿨다면 배차표에서도 고쳐 주세요.</li>
-          <li><b>📋 내용 복사</b>를 누르면 견적 내용이 정리된 글로 복사됩니다. 견적서 작성이나 카톡 공유에 붙여넣으세요.</li>
-          <li>처리 단계를 눌러 <b>상태</b>를 바꾸세요: 신규 → 연락함 → 견적 발송 → 계약 / 무산.</li>
-          <li><b>관리자 메모</b>에 제시 금액, 통화 내용 등을 적고 <b>메모 저장</b>을 누르세요. 고객에게는 보이지 않습니다.</li>
-          <li><b>🚌 배차표에 추가</b>를 누르면 이 견적이 <b>사무 도구 배차표</b>의 운행일에 자동으로 들어갑니다. 차량 대수만큼 줄이 생기고(1박 이상이면 날마다), 출발지·행선지·시간·거래처·연락처가 채워집니다. 기사·차량·금액은 배차표에서 채우세요.</li>
-          <li>처리 단계에서 <b>계약</b>을 누르면 배차표에 추가할지 한 번 더 물어봅니다. 한 견적은 한 번만 추가되고, 추가된 견적은 "배차표에 추가됨"으로 표시됩니다.</li>
+          <li><b>📋 요약 복사</b>는 이 문의의 일정·경로·인원·차량·연락처를 한 덩어리 글로 복사합니다. 기사님이나 직원에게 카톡으로 알려 줄 때 붙여넣으세요.</li>
+          <li>위쪽 <b>진행 단계</b>는 이 문의가 어디까지 왔는지 표시하는 곳입니다: 신규(새 문의) → 연락함(통화함) → 견적 발송(견적서를 만듦) → 계약(운행 확정) / 무산. 바로 아래 <b>지금 할 일</b> 칸이 단계마다 다음에 누를 버튼을 알려 줍니다. 단계를 잘못 눌렀으면 다른 단계를 다시 누르면 됩니다.</li>
+          <li><b>우리끼리 메모</b>에 통화 내용, 제시한 금액, 주의할 점을 적으세요. 손님에게는 보이지 않고, 다른 직원이 이 문의를 열면 볼 수 있습니다. <b>메모 저장</b>을 누르거나 화면을 닫으면 저장됩니다.</li>
+          <li><b>🧾 견적서 만들기</b>를 누르면 손님·일정·구간이 채워진 견적서가 열립니다. 우등과 대형을 함께 쓰는 건은 <b>품목이 두 줄로 나뉘어</b> 단가를 따로 넣습니다. 저장하면 단계가 <b>견적 발송</b>으로 바뀌고, 이 문의에서 다시 열 수 있습니다. 손님께 보내는 것은 직접 하셔야 합니다(인쇄·PDF).</li>
+          <li><b>🚌 배차표에 추가</b>는 단계가 <b>계약</b>일 때만 나옵니다. 누르면 운행일 배차표에 차량 대수만큼 줄이 생기고(1박 이상이면 날마다), 출발지·행선지·시간·거래처·연락처가 채워집니다. 기사·차량·금액은 배차표에서 채우세요. 한 견적은 한 번만 추가됩니다.</li>
           <li>장난·중복 접수는 맨 아래 <b>삭제</b>로 지웁니다. 삭제하면 되돌릴 수 없습니다.</li>
         </ul>
 
@@ -637,31 +638,48 @@
   </div>
 
   <!-- 상세 패널 -->
-  <aside class="drawer" id="drawer" hidden aria-label="견적 상세">
-    <div class="drawer-bg" data-close></div>
-    <div class="drawer-panel" role="dialog" aria-modal="true">
+  <aside class="drawer q-page" id="drawer" hidden aria-label="견적 상세">
+    <div class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="dTitle">
       <header>
-        <div><small id="dCode"></small><h2 id="dTitle"></h2></div>
-        <button class="d-close" data-close aria-label="닫기">✕</button>
+        <button class="a-btn q-back" data-close>← 목록으로</button>
+        <div><h2 id="dTitle"></h2><small id="dCode"></small></div>
       </header>
       <div class="d-body">
-        <div class="d-contact" id="dContact"></div>
-        <div class="d-steps" id="dSteps">
-          <button data-st="new">신규</button><button data-st="contacted">연락함</button><button data-st="quoted">견적 발송</button><button data-st="won">계약</button><button data-st="lost">무산</button>
+        <div class="q-wrap">
+          <section class="q-stage" aria-label="진행 단계">
+            <p class="q-stage-t"><b>진행 단계</b> 이 문의가 어디까지 왔는지 표시합니다. 누르면 단계가 바뀝니다.</p>
+            <div class="d-steps" id="dSteps">
+              <button data-st="new"><b>신규</b><small>새로 들어온 문의</small></button>
+              <button data-st="contacted"><b>연락함</b><small>손님과 통화함</small></button>
+              <button data-st="quoted"><b>견적 발송</b><small>견적서를 만들어 보냄</small></button>
+              <button data-st="won"><b>계약</b><small>운행하기로 확정</small></button>
+              <button data-st="lost"><b>무산</b><small>진행하지 않음</small></button>
+            </div>
+            <div class="q-next" id="dNext"></div>
+            <p class="a-msg" id="dMsg" role="status" hidden></p>
+          </section>
+          <div class="q-cols">
+            <div class="q-main">
+              <section class="q-card"><h3>문의 내용</h3><dl class="d-info" id="dInfo"></dl></section>
+              <details class="d-times" id="dTimes"></details>
+            </div>
+            <div class="q-side">
+              <section class="q-card"><h3>손님 연락</h3><div class="d-contact" id="dContact"></div></section>
+              <section class="q-card">
+                <h3>우리끼리 메모</h3>
+                <p class="q-help">통화 내용, 제시한 금액, 주의할 점을 적어 두는 곳입니다. 손님에게는 보이지 않고 다른 직원은 볼 수 있습니다.</p>
+                <div class="d-memo"><textarea id="dMemo" rows="5" aria-label="우리끼리 메모" placeholder="예: 대당 90만 원 제시, 금요일까지 답 주기로 함"></textarea></div>
+                <button class="btn btn-primary q-btn" id="saveMemo">메모 저장</button>
+              </section>
+              <section class="q-card">
+                <h3>기사님·직원에게 알리기</h3>
+                <p class="q-help">일정·경로·인원·연락처를 한 덩어리 글로 복사합니다. 카톡에 붙여넣으세요.</p>
+                <button class="a-btn q-btn" id="copyBtn">📋 요약 복사</button>
+              </section>
+              <button class="d-delete" id="deleteBtn">이 문의 삭제</button>
+            </div>
+          </div>
         </div>
-        <div class="d-dispatch" id="dDispatch"></div>
-        <dl class="d-info" id="dInfo"></dl>
-        <details class="d-times" id="dTimes"></details>
-        <label class="d-memo">관리자 메모 <small>(고객에게 보이지 않음)</small>
-          <textarea id="dMemo" rows="4" placeholder="제시 금액, 통화 내용, 배차 메모 등"></textarea>
-        </label>
-        <div class="d-actions">
-          <button class="btn btn-primary" id="saveMemo">메모 저장</button>
-          <button class="a-btn" id="makeDocBtn">🧾 견적서 만들기</button>
-          <button class="a-btn" id="copyBtn">📋 내용 복사</button>
-        </div>
-        <p class="a-msg" id="dMsg" hidden></p>
-        <button class="d-delete" id="deleteBtn">이 견적 삭제</button>
       </div>
     </div>
   </aside>
@@ -777,13 +795,14 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../assets/js/config.js?v=41"></script>
   <script src="../assets/js/time-input.js?v=50"></script>
-  <script src="../assets/js/admin.js?v=51"></script>
+  <script src="../assets/js/receipt.js?v=54"></script>
+  <script src="../assets/js/admin.js?v=52"></script>
   <script src="../assets/js/admin-garage.js?v=41"></script>
   <script src="../assets/js/admin-logs.js?v=41"></script>
   <script src="../assets/js/admin-biz.js?v=41"></script>
   <script src="../assets/js/admin-dispatch.js?v=41"></script>
   <script src="../assets/js/admin-clients.js?v=41"></script>
-  <script src="../assets/js/admin-docs.js?v=46"></script>
+  <script src="../assets/js/admin-docs.js?v=47"></script>
   <script src="../assets/js/admin-content.js?v=41"></script>
 </body>
 </html>

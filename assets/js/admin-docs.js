@@ -92,6 +92,9 @@
     fillClientList();
     if (A.ensureClientOptions) A.ensureClientOptions().then(o => { clients = mergeClients(o, clients); fillClientList(); });
     $('dcDelete').hidden = !doc.id;
+    $('dcFrom').hidden = !doc.quote_id;
+    $('dcFrom').innerHTML = doc.quote_id ? '<span>견적 문의에서 만든 문서입니다. 손님 답이 오면 문의로 돌아가 <b>계약</b>을 누르고 배차표에 넣으세요.</span><button type="button" class="a-btn" id="dcToQuote">← 견적 문의로</button>' : '';
+    if ($('dcToQuote')) $('dcToQuote').addEventListener('click', () => { if (dirty && !confirm('저장하지 않은 내용이 있습니다. 견적 문의로 돌아갈까요?')) return; const id = doc.quote_id; dirty = false; doc = null; $('dcEdit').hidden = true; $('dcList').hidden = false; renderList(); A.openQuote(id); });
     renderType(); renderItems(); renderPreview(); status(doc.id ? '저장됨 ✓' : '새 문서 — 아직 저장 전');
     window.scrollTo(0, 0);
   }
@@ -258,6 +261,8 @@
 
   // ---------- 견적 문의 → 견적서 ----------
   let pendingQuote = null;
+  let pendingDocId = null;
+  A.openDocById = id => { pendingDocId = id; A.openTab('docs'); };
   A.newDocFromQuote = q => { pendingQuote = q; A.openTab('docs'); };
   // 거래처 프로필에서: 업체·담당자가 채워진 새 문서
   let pendingClient = null;
@@ -282,6 +287,7 @@
     if (e.detail !== 'docs') return;
     if (!started) { started = true; await loadAll(); renderList(); }
     if (pendingClient) { const { c, type } = pendingClient; pendingClient = null; const d = blankDoc(type); Object.assign(d, { client: c.name, client_manager: c.manager || '', client_phone: c.phone || '', client_id: c.id || null }); openDoc(d); touch(); toast(`${c.name} — ${TYPES[type].name}를 채워 주세요.`); }
+    if (pendingDocId) { const d = docs.find(x => x.id === pendingDocId); pendingDocId = null; if (d) openDoc(JSON.parse(JSON.stringify(d))); else toast('문서를 찾지 못했습니다.'); }
     if (pendingQuote) { const q = pendingQuote; pendingQuote = null; openDoc(docFromQuote(q)); touch(); toast('견적 문의 내용으로 견적서를 채웠습니다. 단가를 입력하고 저장하세요.'); }
   });
 

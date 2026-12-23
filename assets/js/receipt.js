@@ -13,7 +13,7 @@
   }
 
   // ---------- A4 종이에 그리기 ----------
-  const M = 64, SCALE = 2, LABEL = 118;
+  const SCALE = 2;
   const INK = '#0F1B33', TEXT = '#2B3547', MUTED = '#66718A', LINE = '#DDE2EC', BLUE = '#2F4BC7', RED = '#C5221F', SOFT = '#F3F5FA';
 
   // 한 장에 들어가도록 글자를 조금씩 줄여 보고(최대 약 20%), 그래도 넘치면 원래 크기로 여러 장
@@ -21,8 +21,13 @@
     for (const z of [1, 1.12, 1.25]) { const pages = await drawAt(data, z); if (pages.length === 1) return pages; }
     return drawAt(data, 1);
   }
-  async function drawAt({ code, at, rows }, zoom) {
-    const W = 794 * zoom, H = 1123 * zoom;
+  // 휴대폰용 이미지: 좁고 긴 한 장. 먼저 높이를 재고 그 높이로 다시 그림
+  async function drawTall(data) {
+    const end = {}; await drawAt(data, 1, 8000, end);
+    return (await drawAt(data, 1, Math.ceil(end.y) + 130))[0];
+  }
+  async function drawAt({ code, at, rows }, zoom, tall, end) {
+    const W = tall ? 520 : 794 * zoom, H = tall || 1123 * zoom, M = tall ? 34 : 64, LABEL = tall ? 92 : 118, PX = end ? .05 : SCALE;
     const family = getComputedStyle(document.body).fontFamily;
     const all = '홍익관광견적요청접수증번호일경유지출발도착꼭켜야함문의대표전화' + code + at + rows.map(r => r.k + (r.v || '') + (r.stops || []).map(s => s.role + s.name + (s.time || '') + (s.sub || '')).join('')).join('');
     if (document.fonts && document.fonts.load) await Promise.all([500, 700, 800].map(w => document.fonts.load(`${w} 16px ${family}`, all))).catch(() => {});
@@ -46,8 +51,8 @@
       return out;
     };
     const page = first => {
-      const cv = document.createElement('canvas'); cv.width = 794 * SCALE; cv.height = 1123 * SCALE;
-      c = cv.getContext('2d'); c.scale(SCALE / zoom, SCALE / zoom); c.textBaseline = 'alphabetic';
+      const cv = document.createElement('canvas'); cv.width = Math.round((tall ? W : 794) * PX); cv.height = Math.round((tall ? H : 1123) * PX);
+      c = cv.getContext('2d'); c.scale(PX / zoom, PX / zoom); c.textBaseline = 'alphabetic';
       c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); pages.push(cv);
       if (first) {
         text('홍익관광', M, 84, 17, 800, BLUE);
@@ -61,7 +66,7 @@
         y = 246;
       } else { text(`접수번호 ${code}`, M, 72, 13, 600, MUTED); rule(86); y = 90; }
     };
-    const BOTTOM = H - 118, X = M + LABEL, MAX = W - M - X;
+    const BOTTOM = tall ? Infinity : H - 118, X = M + LABEL, MAX = W - M - X;
     const room = h => { if (y + h > BOTTOM) { page(false); return true; } return false; };
 
     page(true);
@@ -96,10 +101,12 @@
       }
       if (i < rows.length - 1) rule(y);
     });
+    if (end) { end.y = y; return pages; }
     pages.forEach((cv, i) => {
       c = cv.getContext('2d');
-      rule(H - 98);
-      text('이 문서는 견적 요청이 접수되었음을 알려 드리는 확인용입니다. 금액과 운행 시간은 담당자가 따로 안내해 드립니다.', M, H - 74, 12.5, 500, MUTED);
+      rule(H - (tall ? 112 : 98));
+      wrap('이 문서는 견적 요청이 접수되었음을 알려 드리는 확인용입니다. 금액과 운행 시간은 담당자가 따로 안내해 드립니다.', W - M * 2, 12.5, 500)
+        .forEach((l, n) => text(l, M, H - (tall ? 88 : 74) + n * 18, 12.5, 500, MUTED));
       text('홍익관광 · 대표전화 02-3141-8500', M, H - 52, 13, 700, INK);
       if (pages.length > 1) text(`${i + 1} / ${pages.length}`, W - M, H - 52, 12.5, 500, MUTED, 'right');
     });
@@ -127,6 +134,19 @@
     return new Blob(parts, { type: 'application/pdf' });
   }
 
+  const IN_APP = /KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|Line\//i;
+  function viewer(blob) {
+    const r = new FileReader();
+    r.onload = () => {
+      const v = document.createElement('div'); v.className = 'img-view'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', '접수증 이미지');
+      v.innerHTML = '<div class="img-view-bar"><b>이미지를 길게 누르면 저장됩니다</b><button type="button" class="q-modal-close" aria-label="닫기">×</button></div><img alt="견적 요청 접수증">';
+      v.querySelector('img').src = r.result;
+      v.querySelector('button').addEventListener('click', () => { v.remove(); document.body.style.overflow = ''; });
+      document.body.append(v); document.body.style.overflow = 'hidden'; v.querySelector('button').focus();
+    };
+    r.readAsDataURL(blob);
+  }
+
   // 화면에 접수증이 뜰 때 미리 그려 두고, 버튼을 누르면 바로 출력·저장
   function prepare(data) {
     const ready = draw(data).then(pages => {
@@ -135,14 +155,29 @@
       sheet.replaceChildren(...pages.map(cv => { const i = new Image(); i.alt = ''; i.src = cv.toDataURL('image/png'); return i; }));
       return Promise.all([...sheet.children].map(i => i.decode().catch(() => {}))).then(() => pages);
     });
+    const tall = drawTall(data).then(cv => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('image')), 'image/png')));
+    tall.catch(() => {});
+    const file = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
     return {
       ready,
+      // 이미지 저장: 아이폰은 공유창의 '이미지 저장'(사진첩), 그 밖에는 바로 내려받기.
+      // 카카오톡 같은 앱 안의 창은 내려받기를 막으므로 이미지를 크게 띄워 길게 눌러 저장하게 함
+      image: async () => {
+        const blob = await tall, name = `홍익관광 접수증 ${data.code}.png`, ua = navigator.userAgent;
+        const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), inApp = IN_APP.test(ua);
+        if (ios && navigator.canShare) {
+          const f = new File([blob], name, { type: 'image/png' });
+          if (navigator.canShare({ files: [f] })) {
+            try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+          }
+        }
+        if (inApp || ios) viewer(blob); else file(blob, name);
+      },
       print: () => ready.then(() => window.print()),
       save: () => ready.then(pages => {
-        const a = document.createElement('a'); a.href = URL.createObjectURL(toPdf(pages)); a.download = `홍익관광 접수증 ${data.code}.pdf`;
-        document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        file(toPdf(pages), `홍익관광 접수증 ${data.code}.pdf`);
       }),
     };
   }
-  window.HRECEIPT = { html, prepare, toPdf };
+  window.HRECEIPT = { html, prepare, toPdf, inApp: IN_APP.test(navigator.userAgent) };
 })();

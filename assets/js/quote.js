@@ -527,10 +527,11 @@
     ];
     $('doneSummary').innerHTML = window.HRECEIPT.html(rows);
     const paper = window.HRECEIPT.prepare({ code, at: dayFull(today), rows });
-    const fail = () => { $('doneSaveNote').textContent = '저장하지 못했습니다. 이 화면을 캡처해 두시거나 접수번호를 적어 두세요.'; };
+    const fail = () => { $('doneSaveNote').textContent = '저장하지 못했습니다. 버튼을 다시 눌러 주세요.'; };
+    $('doneImage').addEventListener('click', () => paper.image().catch(fail));
+    if (window.HRECEIPT.inApp) { $('doneSave').hidden = true; $('donePrint').hidden = true; }   // 카카오톡 같은 앱 안에서는 되지 않는 버튼을 숨김
     $('donePrint').addEventListener('click', () => paper.print().catch(fail));
     $('doneSave').addEventListener('click', () => paper.save().catch(fail));
-    if (/KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV/i.test(navigator.userAgent)) $('doneSaveNote').textContent = '카카오톡 같은 앱 안에서 여셨다면 출력과 저장이 안 될 수 있습니다. 이 화면을 캡처해 두세요.';
     document.querySelector('.quote-section').hidden = true;
     document.querySelector('.page-hero').hidden = true;
     $('quoteDone').hidden = false;
