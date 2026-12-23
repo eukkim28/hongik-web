@@ -125,6 +125,7 @@
           <button class="a-btn sm" data-act="up" ${i === 0 ? 'disabled' : ''} aria-label="위로">▲</button>
           <button class="a-btn sm" data-act="down" ${i === list.length - 1 ? 'disabled' : ''} aria-label="아래로">▼</button>
           <button class="a-btn sm" data-act="dup">복제</button>
+          <button class="a-btn sm danger" data-act="del">삭제</button>
         </td>
       </tr>`).join('');
     $('dpEmpty').hidden = list.length > 0;
@@ -238,8 +239,7 @@
       return;
     }
     if (e.target.id === 'dpeDelete') {
-      if (!confirm(`${editing + 1}번 배차를 삭제할까요?`)) return;
-      rows().splice(editing, 1); closeEditor(); render(); await saveSheet(cur);
+      await removeRow(editing);
     }
   });
   $('dpeBody').addEventListener('change', e => {
@@ -297,11 +297,49 @@
       else { if (r.manager) c.manager = r.manager; if (r.phone) c.phone = r.phone; } }
   }
 
+  // ---------- 삭제 ----------
+  // 같은 견적에서 여러 대가 들어온 줄이면 '이 줄만 / 모두' 를 고르게 함
+  function askDelete(i, same) {
+    const r = rows()[i], box = $('dpDelAsk'), what = [r.origin, r.dest].filter(Boolean).join(' → ') || r.commute || r.client || '내용 없음';
+    box.innerHTML = `<b>${i + 1}번 배차를 삭제할까요?</b><p>${esc([fmtTime(r.t2 || r.t1), what, r.driver || '기사 미정'].filter(Boolean).join(' · '))}<br>삭제하면 되돌릴 수 없습니다.</p>
+      <div><button type="button" class="btn dp-del-yes" value="one">${same > 1 ? '이 줄만 삭제' : '삭제'}</button>${same > 1 ? `<button type="button" class="btn dp-del-yes" value="all">같은 견적 ${same}줄 모두 삭제</button>` : ''}<button type="button" class="a-btn" value="">취소</button></div>`;
+    box.returnValue = '';
+    return new Promise(ok => {
+      box.onclick = e => { const b = e.target.closest('button'); if (b) box.close(b.value); };
+      box.onclose = () => ok(box.returnValue);
+      box.showModal(); box.querySelector('[value=""]').focus();
+    });
+  }
+  async function removeRow(i) {
+    const date = cur, r = rows()[i], ref = r.ref, same = ref ? rows().filter(x => x.ref === ref).length : 1;
+    const how = await askDelete(i, same);
+    if (!how || cur !== date) return;
+    // 묻는 동안 목록이 바뀌었으면(다시 불러옴) 엉뚱한 줄을 지우지 않게 멈춤
+    const list = rows(), at = list.indexOf(r);
+    if (at < 0) { toast('배차표가 바뀌었습니다. 다시 눌러 주세요.'); return; }
+    if (how === 'all') sheets[date].rows = list.filter(x => x.ref !== ref); else list.splice(at, 1);
+    if (!$('dpEditor').hidden) closeEditor();
+    render();
+    if (!await saveSheet(date)) return;
+    toast(how === 'all' ? `배차 ${same}줄을 삭제했습니다.` : '배차를 삭제했습니다.');
+    if (ref && !DEMO) await freeQuote(ref);
+  }
+  // 그 견적의 배차가 어느 날짜에도 안 남았으면, 견적 문의에서 다시 배차표에 추가할 수 있게 풀어 줌
+  async function freeQuote(ref) {
+    const { data, error } = await sb.from('dispatch_sheets').select('sheet_date').contains('rows', JSON.stringify([{ ref }])).limit(1);
+    if (error || data.length) return;
+    const r = await sb.from('quote_requests').update({ dispatched_at: null }).eq('ref_code', ref);
+    if (r.error) return;
+    toast('이 견적의 배차를 모두 삭제했습니다. 견적 문의에서 다시 배차표에 추가할 수 있습니다.');
+    document.dispatchEvent(new CustomEvent('admin:quotes-changed'));
+  }
+
   // ---------- 목록 동작 ----------
   $('dpRows').addEventListener('click', async e => {
     const tr = e.target.closest('tr[data-i]'); if (!tr) return;
     const i = +tr.dataset.i, b = e.target.closest('[data-act]'), list = rows();
     if (!b) return openEditor(i);
+    if (b.dataset.act === 'del') return removeRow(i);
     if (b.dataset.act === 'up' && i > 0) [list[i - 1], list[i]] = [list[i], list[i - 1]];
     else if (b.dataset.act === 'down' && i < list.length - 1) [list[i + 1], list[i]] = [list[i], list[i + 1]];
     else if (b.dataset.act === 'dup') { const c = JSON.parse(JSON.stringify(list[i])); delete c.ref; list.splice(i + 1, 0, c); }

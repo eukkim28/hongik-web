@@ -45,7 +45,7 @@
   // ---------- 상태 ----------
   let docs = [];
   let sup = { ...DEFAULT_SUP };
-  let mailCfg = null;     // Gmail 초안 만들기 연결 {url, token} (없으면 PDF 내려받기 + Gmail 작성창)
+  let mailCfg = null;     // Gmail 초안 만들기 연결 {url} (없으면 PDF 내려받기 + Gmail 작성창)
   let clients = [];       // 배차표와 같은 업체 목록(자동완성)
   let doc = null;         // 편집 중인 문서
   let dirty = false;
@@ -61,7 +61,7 @@
     if (d.error) { toast('문서를 불러오지 못했습니다: ' + d.error.message); return; }
     docs = d.data || [];
     if (s.data && s.data.supplier) sup = { ...DEFAULT_SUP, ...s.data.supplier };
-    mailCfg = (s.data && s.data.mail) || null;
+    mailCfg = (s.data && s.data.mail && s.data.mail.url) ? s.data.mail : null;
     clients = (m.data && m.data.clients) || [];
   }
 
@@ -293,7 +293,9 @@
     if (mailCfg && mailCfg.url && !DEMO) {
       try {
         // text/plain: Apps Script는 사전 확인(preflight) 요청을 받지 못하므로 단순 요청으로 보냄
-        const r = await (await fetch(mailCfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: mailCfg.token, to, subject, body, filename, pdf: await b64(blob) }) })).json();
+        // 로그인 증표를 함께 보내 스크립트가 관리자인지 확인함
+        const { data: { session } } = await sb.auth.getSession();
+        const r = await (await fetch(mailCfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ session: session.access_token, to, subject, body, filename, pdf: await b64(blob) }) })).json();
         if (!r.ok) throw new Error(r.error);
         go(`https://mail.google.com/mail/u/?authuser=${user}#drafts?compose=${encodeURIComponent(r.id)}`);
         toast(to ? 'Gmail에 메일을 준비했습니다. 확인하고 발송을 눌러 주세요.' : 'Gmail에 메일을 준비했습니다. 손님이 이메일을 적지 않아 받는 사람은 비어 있습니다.');

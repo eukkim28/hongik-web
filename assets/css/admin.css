@@ -892,3 +892,10 @@ a.a-btn { display: inline-flex; align-items: center; }
 .q-next-t p b.q-to { display: inline; margin: 0; font-size: inherit; overflow-wrap: anywhere; }
 body:has(.q-follow:not([hidden])) .toast { bottom: 96px; }
 .dc-next:not([hidden]) ~ #dcMail { display: none; }
+.dp-del { width: min(480px, calc(100vw - 32px)); padding: 26px; border: 0; border-radius: 18px; color: var(--text); box-shadow: 0 24px 70px rgba(7, 15, 34, .35); }
+.dp-del::backdrop { background: rgba(7, 15, 34, .5); }
+.dp-del > b { font-size: 20px; color: var(--ink); }
+.dp-del p { margin: 8px 0 20px; font-size: 15.5px; line-height: 1.65; overflow-wrap: anywhere; }
+.dp-del > div { display: grid; gap: 8px; }
+.dp-del button { width: 100%; min-height: 50px; height: auto; justify-content: center; font-size: 16px; }
+.dp-del-yes { background: #C5221F; color: #fff; }

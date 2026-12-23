@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>관리자 | 홍익관광</title>
   <link rel="stylesheet" href="../assets/css/site.css?v=55" />
-  <link rel="stylesheet" href="../assets/css/admin.css?v=46" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=47" />
 </head>
 <body class="admin">
 
@@ -513,7 +513,7 @@
           <li><b>구분</b>(왕복/편도)과 <b>차종</b>(일반/우등/리프트)은 버튼을 눌러 고릅니다. 다시 누르면 선택이 풀립니다.</li>
           <li><b>포함 사항</b>(수·도·주)은 해당되는 것만 눌러 켭니다.</li>
           <li><b>금액</b>은 숫자만 치면 쉼표와 '원'이 붙고, "협의"처럼 글자로 적어도 됩니다. <b>결제일</b>은 831처럼 쳐도 8/31로 정리됩니다.</li>
-          <li>목록에서 <b>줄을 누르면 고치기</b>, <b>▲▼</b>는 순서 바꾸기, <b>복제</b>는 같은 내용으로 한 줄 더 만들기입니다. 삭제는 고치는 창 맨 아래에 있습니다.</li>
+          <li>목록에서 <b>줄을 누르면 고치기</b>, <b>▲▼</b>는 순서 바꾸기, <b>복제</b>는 같은 내용으로 한 줄 더 만들기입니다. <b>삭제</b>는 그 줄을 지웁니다(한 번 더 묻습니다). 견적 한 건으로 여러 대가 들어온 줄이면 <b>같은 견적 모두 삭제</b>도 고를 수 있습니다. 한 견적의 배차를 모두 지우면 견적 문의에서 다시 배차표에 추가할 수 있습니다.</li>
           <li><b>📥 최근 배차표 불러오기</b>는 가장 최근 배차표의 줄을 오늘 날짜로 가져옵니다(매일 같은 통근 노선에 편리).</li>
           <li><b>🖨️ 인쇄 · PDF</b>는 A4 가로 한 장으로 나옵니다. 인쇄 창에서 "PDF로 저장"을 고르면 파일로 저장됩니다. <b>엑셀</b> 버튼은 엑셀 파일로 받습니다.</li>
           <li>견적 문의에서 <b>🚌 배차표에 추가</b>한 건은 그 날짜 배차표에 자동으로 들어옵니다. <b>"기사 미정"</b>으로 표시되니 줄을 눌러 기사·차량·금액을 채우세요.</li>
@@ -795,19 +795,20 @@
     <p class="dp-print-foot">(주)홍익관광복지재단 · 02-3141-8500</p>
   </section>
 
+  <dialog class="dp-del" id="dpDelAsk" aria-label="배차 삭제 확인"></dialog>
   <div class="toast" id="toast" hidden></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../assets/js/config.js?v=41"></script>
   <script src="../assets/js/time-input.js?v=50"></script>
   <script src="../assets/js/receipt.js?v=55"></script>
-  <script src="../assets/js/admin.js?v=53"></script>
+  <script src="../assets/js/admin.js?v=54"></script>
   <script src="../assets/js/admin-garage.js?v=41"></script>
   <script src="../assets/js/admin-logs.js?v=41"></script>
   <script src="../assets/js/admin-biz.js?v=41"></script>
-  <script src="../assets/js/admin-dispatch.js?v=41"></script>
+  <script src="../assets/js/admin-dispatch.js?v=55"></script>
   <script src="../assets/js/admin-clients.js?v=41"></script>
-  <script src="../assets/js/admin-docs.js?v=48"></script>
+  <script src="../assets/js/admin-docs.js?v=49"></script>
   <script src="../assets/js/admin-content.js?v=41"></script>
 </body>
 </html>
