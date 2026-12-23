@@ -502,7 +502,7 @@
   });
 
   function showDone(code, p) {
-    $('doneCode').textContent = code;
+    $('doneCode').innerHTML = esc(code).replace(/-(?=\d)/, '-<wbr>');   // 줄이 넘치면 회사명 뒤에서만 나눔
     const r = p.route, dayFull = d => { const [y, m, n] = d.split('-').map(Number); return `${y}년 ${m}월 ${n}일(${'일월화수목금토'[new Date(y, m - 1, n).getDay()]})`; };
     const date = r.regular ? `${dayFull(p.depart_date)}부터${p.return_date ? ` ${dayFull(p.return_date)}까지` : ''}`
       : p.return_date && p.return_date !== p.depart_date ? `${dayFull(p.depart_date)} ~ ${dayFull(p.return_date)}`

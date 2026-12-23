@@ -669,7 +669,7 @@ p { text-wrap: pretty; }
 .done-card > p { margin: 0 0 28px; color: var(--muted); }
 .done-code { display: inline-flex; flex-direction: column; padding: 14px 32px; border-radius: 14px; background: var(--bg-soft); margin-bottom: 28px; }
 .done-code small { color: var(--muted); font-size: 13px; font-weight: 600; }
-.done-code strong { font-size: 26px; color: var(--ink); letter-spacing: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.done-code strong { font-size: 26px; color: var(--ink); letter-spacing: 0; word-break: keep-all; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .done-summary { margin: 0 0 32px; text-align: left; border-top: 2px solid var(--ink); }
 .done-summary > div { display: grid; grid-template-columns: 90px 1fr; gap: 12px; padding: 13px 4px; border-bottom: 1px solid var(--line); }
 .done-summary dt { color: var(--muted); font-weight: 600; font-size: 14.5px; }
@@ -689,6 +689,7 @@ p { text-wrap: pretty; }
 .done-card > p.done-save-note { margin: 14px 0 0; font-size: 14.5px; color: var(--text); word-break: keep-all; }
 .done-card > p.done-links { display: flex; justify-content: center; gap: 24px; margin: 26px 0 0; padding-top: 20px; border-top: 1px solid var(--line); }
 .done-links a { font-weight: 700; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 640px) { .done-code { padding: 14px 18px; } .done-code strong { font-size: 22px; } .done-summary > div:has(.done-route) { grid-template-columns: 1fr; } }
 #printSheet { display: none; }
 @media print {
   @page { size: A4; margin: 0; }
