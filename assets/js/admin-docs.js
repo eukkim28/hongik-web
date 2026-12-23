@@ -269,6 +269,8 @@
     const route = `${q.origin} → ${q.destination}${q.trip_type === '왕복' ? ' (왕복)' : q.trip_type === '편도' ? ' (편도)' : ''}`;
     const when = md(q.depart_date) + (q.return_date && q.return_date !== q.depart_date ? `~${md(q.return_date)}` : '');
     d.items = [{ d: when, t: q.depart_time || '', dest: route, car, qty: String(q.vehicle_count || 1), price: '', note: '포함' }];
+    const mix = /^우등 (\d+)대 \+ 대형 (\d+)대$/.exec(q.vehicle_type || '');
+    if (mix) d.items = [['우등', mix[1]], ['대형', mix[2]]].map(([c, n]) => ({ ...d.items[0], car: c, qty: n }));
     d.memo = [q.passengers ? `탑승 인원 ${q.passengers}명` : '', q.wheelchairs > 0 ? `휠체어 ${q.wheelchairs}명` : '', q.waypoints ? `경유: ${q.waypoints}` : '', q.route && q.route.return_waypoints_text ? `돌아오는 경유: ${q.route.return_waypoints_text}` : ''].filter(Boolean).join(' · ');
     return d;
   }

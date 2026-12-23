@@ -59,10 +59,11 @@
   if (checked('service') === '통근·통학 셔틀') form.querySelector('input[name="trip_type"][value="정기 운행"]').checked = true;
 
   // 휠체어 인원 칸: 리프트 서비스/차량을 고르면 표시
+  let autoLift = false;   // 1번에서 리프트를 골라 희망 차량이 저절로 채워졌는지
   function syncWheelchair() {
     const lift = checked('service') === '휠체어 리프트' || $('vehicle_type').value === '휠체어 리프트';
     $('wheelchairField').hidden = !lift;
-    if (lift && !$('vehicle_type').value) $('vehicle_type').value = '휠체어 리프트';
+    if (lift && !$('vehicle_type').value) { $('vehicle_type').value = '휠체어 리프트'; autoLift = true; }
   }
 
   // 운행 형태별 화면: 왕복 / 편도 / 정기 운행
@@ -189,19 +190,56 @@
   $('addrModal').addEventListener('click', e => { if (e.target === $('addrModal')) closeAddr(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('addrModal').hidden) closeAddr(); });
 
-  // 인원 → 필요 대수 안내
+  // 인원 → 필요 대수 안내: 우등만 · 대형만 · 우등+대형 조합 (누르면 희망 차량·대수에 들어감)
+  const SEAT = { premium: 28, standard: 44 }, COMBO = '우등+대형 조합';
+  // 둘 다 1대 이상 쓰면서 대수가 가장 적은 조합. 대수가 같으면 남는 좌석이 가장 적은 쪽
+  function comboFor(n) {
+    for (let total = 2; ; total++) {
+      for (let p = total - 1; p >= 1; p--) if (p * SEAT.premium + (total - p) * SEAT.standard >= n) return { p, s: total - p };
+    }
+  }
+  const comboText = c => `우등 ${c.p}대 + 대형 ${c.s}대`;
+  let autoCount = false;   // 필요 대수를 안내에서 골라 채웠는지 (직접 고치면 해제)
+  const isLift = () => checked('service') === '휠체어 리프트' || $('vehicle_type').value === '휠체어 리프트';
+  function plans(n) {
+    const list = [
+      { type: '우등·리무진', title: '우등·리무진', seat: '28인승', count: Math.ceil(n / SEAT.premium) },
+      { type: '대형', title: '대형', seat: '44인승', count: Math.ceil(n / SEAT.standard) },
+    ].map(x => ({ ...x, text: `${x.count}대` }));
+    if (n > SEAT.standard) { const c = comboFor(n); list.push({ type: COMBO, title: '우등 + 대형', seat: '조합', count: c.p + c.s, text: comboText(c) }); }
+    return list;
+  }
   function syncHint() {
-    const n = parseInt($('passengers').value, 10);
-    const hint = $('busHint');
-    if (!n || n < 1) { hint.hidden = true; return; }
-    const big = Math.ceil(n / 44);
-    hint.textContent = n <= 44
-      ? `${n}명이면 대형버스 1대로 운행할 수 있습니다. (우등은 28석 기준)`
-      : `${n}명이면 대형버스(44석) 기준 약 ${big}대가 필요합니다.`;
-    hint.hidden = false;
+    const n = parseInt($('passengers').value, 10), ok = n >= 1 && n <= 5000, lift = isLift();
+    $('busPlan').hidden = !ok || lift;
+    $('busHint').hidden = !ok || !lift;
+    if (!ok) return;
+    if (lift) { $('busHint').textContent = '리프트 버스는 휠체어 이용 인원에 따라 좌석 수가 달라집니다. 인원을 확인한 뒤 차량과 대수를 안내해 드립니다.'; return; }
+    const list = plans(n), cur = $('vehicle_type').value, hit = list.find(x => x.type === cur);
+    if (autoCount && hit) $('vehicle_count').value = hit.count;
+    $('busPlan').innerHTML = `<p class="q-plan-title"><b>${n.toLocaleString()}명</b> 기준 필요 대수</p>
+      <div class="q-plan-list">${list.map(x => `<button type="button" class="q-plan-item${x.type === cur ? ' on' : ''}" data-plan="${x.type}" aria-pressed="${x.type === cur}"><span>${x.title} <small>${x.seat}</small></span><b>${x.text}</b></button>`).join('')}</div>
+      <p class="q-plan-note">누르시면 희망 차량과 필요 대수에 바로 들어갑니다.</p>`;
+  }
+  $('busPlan').addEventListener('click', e => {
+    const b = e.target.closest('[data-plan]'); if (!b) return;
+    $('vehicle_type').value = b.dataset.plan; autoCount = true;
+    syncHint();
+    $('busPlan').querySelector('.on').focus();
+  });
+  $('vehicle_count').addEventListener('input', () => { autoCount = false; });
+  // 조합을 고르고 대수가 안내와 같으면 '우등 2대 + 대형 1대'처럼 구체적으로 보냄
+  function vehicleTypeOut() {
+    const t = val('vehicle_type'), n = parseInt(val('passengers'), 10);
+    if (t !== COMBO || !(n > SEAT.standard)) return t;
+    const c = comboFor(n), cnt = val('vehicle_count');
+    return !cnt || +cnt === c.p + c.s ? comboText(c) : t;
   }
   form.addEventListener('change', e => {
-    if (e.target.name === 'service' || e.target.id === 'vehicle_type') syncWheelchair();
+    // 리프트를 골랐다가 다른 운행으로 바꾸면, 저절로 채워진 희망 차량은 비움
+    if (e.target.id === 'vehicle_type') autoLift = false;
+    if (e.target.name === 'service' && autoLift && e.target.value !== '휠체어 리프트') { $('vehicle_type').value = ''; autoLift = false; }
+    if (e.target.name === 'service' || e.target.id === 'vehicle_type') { syncWheelchair(); syncHint(); }
     if (e.target.name === 'service' && e.target.value === '통근·통학 셔틀') {
       form.querySelector('input[name="trip_type"][value="정기 운행"]').checked = true;
       syncTrip();
@@ -319,8 +357,8 @@
       route,
       passengers: val('passengers'),
       wheelchairs: $('wheelchairField').hidden ? '' : val('wheelchairs'),
-      vehicle_type: val('vehicle_type'),
-      vehicle_count: val('vehicle_count'),
+      vehicle_type: vehicleTypeOut(),
+      vehicle_count: val('vehicle_count') || (/^우등 (\d+)대 \+ 대형 (\d+)대$/.exec(vehicleTypeOut()) || []).slice(1).reduce((x, y) => x + +y, 0) || '',
       org_name: val('org_name'),
       contact_name: val('contact_name'),
       phone: val('phone'),
@@ -353,6 +391,7 @@
       [hasBack() ? '가는 편' : '경로', [p.origin, ...r.waypoints.map(w => w.name || w.address), p.destination].join(' → ') + (p.depart_time ? ` · ${timeKo(p.depart_time)} 출발` : '')],
       ...(hasBack() ? [['돌아오는 편', [p.destination, ...r.return_waypoints.map(w => w.name || w.address), p.origin].join(' → ') + (p.return_time ? ` · ${timeKo(p.return_time)} 출발` : '')]] : []),
       ['인원', `${p.passengers}명` + (p.wheelchairs && +p.wheelchairs > 0 ? ` (휠체어 ${p.wheelchairs}명)` : '')],
+      ...(p.vehicle_type ? [['희망 차량', p.vehicle_type + (p.vehicle_count && !p.vehicle_type.includes('대 +') ? ` ${p.vehicle_count}대` : '')]] : []),
       ['담당자', `${p.contact_name} · ${p.phone}`],
     ];
     $('doneSummary').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
