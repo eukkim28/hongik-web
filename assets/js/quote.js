@@ -14,7 +14,8 @@
   $('return_date').min = today;
   $('depart_date').addEventListener('change', () => {
     $('return_date').min = $('depart_date').value || today;
-    if ($('return_date').value && $('return_date').value < $('depart_date').value) $('return_date').value = '';
+    if (sameDay()) $('return_date').value = $('depart_date').value;   // 당일 왕복이면 출발일을 따라감
+    else if ($('return_date').value && $('return_date').value < $('depart_date').value) $('return_date').value = '';
   });
 
   // 시간 입력칸은 time-input.js (관리자와 같이 씀)
@@ -60,13 +61,32 @@
 
   // 운행 형태별 화면: 왕복 / 편도 / 정기 운행
   const setLabel = (id, text, req) => { $(id).innerHTML = esc(text) + (req ? ' <em>*</em>' : ''); };
+  // 당일 왕복 버튼: 켜면 복귀일 = 출발일. 복귀일을 다른 날로 고르면 저절로 꺼지고, 같은 날로 고르면 켜짐
+  function sameDay() { return $('sameDay').getAttribute('aria-pressed') === 'true'; }
+  function setSameDay(on) { $('sameDay').setAttribute('aria-pressed', on); }
+  $('sameDay').addEventListener('click', () => {
+    setSameDay(!sameDay());
+    $('return_date').value = sameDay() ? $('depart_date').value : '';
+    fieldError($('return_date'), '');
+    syncBack();
+  });
+  $('return_date').addEventListener('change', () => {
+    if (checked('trip_type') !== '왕복') return;
+    const v = $('return_date').value;
+    if (v) { setSameDay(v === $('depart_date').value); fieldError($('return_date'), ''); }
+    else if (sameDay()) setSameDay(false);
+    syncBack();
+  });
   function syncTrip() {
     const type = checked('trip_type');
     const regular = type === '정기 운행';
     const oneWay = type === '편도';
     const regOneWay = regular && checked('reg_mode') === '편도';
     setLabel('departDateLabel', regular ? '운행 시작일' : '출발일', true);
-    setLabel('returnDateLabel', regular ? '운행 종료일' : '복귀일', false);
+    setLabel('returnDateLabel', regular ? '운행 종료일' : '복귀일', !regular);
+    $('sameDay').hidden = type !== '왕복';
+    $('returnField').classList.toggle('has-same', type === '왕복');
+    if (type !== '왕복') { if (sameDay()) $('return_date').value = ''; setSameDay(false); fieldError($('return_date'), ''); }
     $('returnField').hidden = oneWay;
     if (oneWay) $('return_date').value = '';
     $('regModeField').hidden = !regular;
@@ -75,8 +95,7 @@
     $('backSection').hidden = !back;
     $('goLeg').hidden = !back;
     const note = $('dateNote');
-    note.textContent = regular ? '종료일이 정해지지 않았으면 비워 두셔도 됩니다.'
-      : oneWay ? '' : '당일 왕복이면 복귀일은 비워 두셔도 됩니다.';
+    note.textContent = regular ? '종료일이 정해지지 않았으면 비워 두셔도 됩니다.' : '';
     note.hidden = !note.textContent;
     syncBack();
   }
@@ -92,7 +111,7 @@
     $('backFrom').textContent = from ? `${from}에서 다시 출발` : '목적지에서 다시 출발';
     $('backTo').textContent = to ? `${to} 도착` : other ? '도착할 곳을 적어 주세요' : '출발지에 도착';
     const dep = $('depart_date').value, ret = $('return_date').value;
-    $('backDate').textContent = checked('trip_type') !== '왕복' || !dep ? '' : ret && ret !== dep ? dayKo(ret) : `${dayKo(dep)} 당일`;
+    $('backDate').textContent = checked('trip_type') !== '왕복' || !dep || !ret ? '' : ret !== dep ? dayKo(ret) : `${dayKo(dep)} 당일`;
     $('rwpCopy').hidden = !waypointList('wpList').length || $('rwpList').children.length > 0;
   }
   form.addEventListener('input', syncBack);
@@ -358,6 +377,11 @@
       fieldError($(id), bad ? msg : '');
       if (bad) errs.push($(id));
     });
+    if (checked('trip_type') === '왕복') {
+      const bad = !$('return_date').value && !sameDay();
+      fieldError($('return_date'), bad ? '복귀일을 고르거나 당일 왕복을 눌러 주세요' : '');
+      if (bad) errs.push($('return_date'));
+    }
     // 출발지·목적지: 장소명이나 주소 중 하나는 필요
     [['origin', 'origin_addr', '출발지'], ['destination', 'dest_addr', '목적지']].forEach(([n, a, label]) => {
       const bad = !vid(n) && !vid(a);
@@ -477,7 +501,7 @@
   function showDone(code, p) {
     $('doneCode').textContent = code;
     const r = p.route;
-    const date = p.return_date && p.return_date !== p.depart_date ? `${p.depart_date} ~ ${p.return_date}` : p.depart_date;
+    const date = p.return_date && p.return_date !== p.depart_date ? `${p.depart_date} ~ ${p.return_date}` : p.depart_date + (p.trip_type === '왕복' ? ' (당일 왕복)' : '');
     const rows = [
       ['운행', `${p.service} · ${p.trip_type}` + (r.regular ? ` (${r.regular.days} · ${r.regular.mode})` : '')],
       ['일정', date],
