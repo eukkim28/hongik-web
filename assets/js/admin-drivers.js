@@ -147,29 +147,29 @@
   // ---------- ② 차고 운영팀용 한 장 (모든 내용) ----------
   function opsHtml(units, date, land, z, y, money) {
     const px = n => `${(n * z).toFixed(2)}px`, py = n => `${(n * y).toFixed(2)}px`, W = land ? 1122 : 793, ink = '#1C2540';
-    const cols = land ? [3, 6.8, 8.4, 5.4, 15, 5.5, 15, money ? 9.5 : 0] : [3.6, 8.4, 7.2, 7, 15.5, 6.2, 16, money ? 10.4 : 0];
+    const cols = land ? [3, 8, 8.4, 5.4, 15, 6, 15, money ? 9 : 0] : [3.6, 9, 7, 6.8, 15.2, 6.2, 15, money ? 10 : 0];
     const css = `.w{width:${W}px;padding:20px 24px 14px;background:#fff;color:#111;${FONT}}
       h1{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 9px;font-size:24px;line-height:1.3}h1 span{font-size:16px}
       table{width:100%;border-collapse:collapse;table-layout:fixed}th{background:${ink};color:#fff;font-size:${(14 * Math.min(z, 1)).toFixed(2)}px;padding:${px(4)} 0;font-weight:700;white-space:nowrap}
       td{border:1px solid #9AA2B5;padding:${px(3)} ${px(5)};text-align:center;font-size:${py(14)};line-height:1.3}
       .f td{border-top:2.2px solid ${ink}}.a td{background:#F3F5FA}.n{font-size:${px(12.5)};color:#555}.d{font-size:${px(17)};font-weight:800}.c{font-size:${px(17)};font-weight:700}
       .t{font-size:${px(18)};font-weight:800}.r{font-size:${py(16)};font-weight:700}.r i{font-style:normal;font-weight:400;color:#667}
-      small{display:inline-block;margin:0 0 0 ${py(4)};font-size:${py(13)};font-weight:400;color:#222;white-space:nowrap}.m{text-align:left}.nb{white-space:nowrap}.m b{font-weight:800}.no{color:#C5221F}
+      small{display:inline-block;margin:0 0 0 ${py(4)};font-size:${py(13)};font-weight:400;color:#222;white-space:nowrap}.m{text-align:left}.nb,.d{white-space:nowrap}.m b{font-weight:800}.no{color:#C5221F}
       p{margin:7px 0 0;font-size:12px;color:#555}`;
     // 출발지·출발 시간은 앞 칸에 있으니 나머지만 두 줄로: 130명 · 경유 합정역 8:00 · 도착 12:00 / 복귀 15:00 · 경유 18:00 · 도착 19:00
     // 올 때 경유지가 갈 때와 같으면 시간만. 상세 위치(건물 앞 등)는 기사 한 분씩 안내에 있음
-    const nb = (label, time) => time ? `<span class="nb">${label} <b>${esc(tm(time))}</b></span>` : '';
+    const nb = (label, time) => time ? `<span class="nb">${label} <b>${esc(tm(time))}</b></span>` : '', dot = '&nbsp;· ';
     const names = l => l.filter(s => /^r?wp/.test(s.key)).map(s => s.name).sort().join('|');
     const legText = (l, same) => {
       const start = l.find(s => s.key === 'ret'), end = l.find(s => /arrive$/.test(s.key)), via = l.filter(s => /^r?wp/.test(s.key));
       const list = same && via.every(s => s.time) ? via.map(s => `<b>${esc(tm(s.time))}</b>`) : via.map(s => nb(esc(s.name), s.time) || esc(s.name));
-      return [start ? nb('복귀', start.time) || '복귀' : '', list.length ? `경유 ${list.join(', ')}` : '', end ? nb('도착', end.time) : ''].filter(Boolean).join(' · ');
+      return [start ? nb('복귀', start.time) || '복귀' : '', list.length ? `<span class="nb">경유 ${list[0]}</span>${list.slice(1).map(t => ', ' + t).join('')}` : '', end ? nb('도착', end.time) : ''].filter(Boolean).join(dot);
     };
     const detail = x => {
       const legs = x.legs.map(([, l], i) => legText(l, i > 0 && names(l) === names(x.legs[0][1])));
       const head = [x.people ? `${x.people}명` : '', esc(x.chair || ''), x.inc ? `포함: ${esc(x.inc)}` : ''];
       if (!x.legs.length) legs.push((x.full || []).filter(t => t !== x.period).map(esc).join(' · '));
-      return [[...head, legs.shift()].filter(Boolean).join(' · '), ...legs, x.own ? `<b>기사님께: ${esc(x.own)}</b>` : '', esc(x.note || '')].filter(Boolean).join('<br/>');
+      return [[...head, legs.shift()].filter(Boolean).join(dot), ...legs, x.own ? `<b>기사님께: ${esc(x.own)}</b>` : '', esc(x.note || '')].filter(Boolean).join('<br/>');
     };
     const run = (x, span) => td('t', esc(tm(x.time)) || '-', span) + td('r', `${esc(x.from)}${x.to ? ` <i>→</i> ${esc(x.to)}` : ''}`, span)
       + td('', `${esc(x.gubun)}${x.period ? `<small>${esc(x.period)}</small>` : ''}`, span)
@@ -191,7 +191,7 @@
     const root = host.attachShadow({ mode: 'open' }); document.body.append(host);
     const best = land => {
       const H = land ? 793 : 1122;
-      for (let z = 1.2; z > .3; z -= .03) for (const k of opt.ops ? [1] : [1, .88, .76, .66]) {
+      for (let z = opt.ops ? 1.08 : 1.2; z > .3; z -= .03) for (const k of opt.ops ? [1] : [1, .88, .76, .66]) {
         const html = sheetHtml(units, date, land, z, z * k, opt);
         root.innerHTML = `<div style="line-height:1.5;word-break:keep-all;overflow-wrap:break-word"><style>*{box-sizing:border-box}</style>${html}</div>`;
         const w = root.querySelector('.w');
