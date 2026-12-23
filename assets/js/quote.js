@@ -17,22 +17,84 @@
     if ($('return_date').value && $('return_date').value < $('depart_date').value) $('return_date').value = '';
   });
 
-  // 시간 고르기: '오전 9시' + '30분'을 목록에서 선택 (오전·오후를 따로 고르지 않아도 됨)
-  const HOURS = [['오전', [5, 6, 7, 8, 9, 10, 11]], ['오후', [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]], ['새벽', [0, 1, 2, 3, 4]]];
-  const hourKo = h => h === 0 ? '밤 12시 (자정)' : h < 5 ? `새벽 ${h}시` : h < 12 ? `오전 ${h}시` : h === 12 ? '낮 12시' : `오후 ${h - 12}시`;
-  const timeKo = t => { const [h, m] = String(t).split(':'); return t ? hourKo(+h).replace(' (자정)', '') + (+m ? ` ${+m}분` : '') : ''; };
+  // 시간 넣기: 오전·오후·새벽을 누르고, 시·분은 직접 치거나 아래 목록에서 고름.
+  // 숫자부터 쳐도 막지 않고, 빠진 것을 바로 알려 줌. 14시·1430·9:30처럼 쳐도 알아들음
+  const hourKo = h => h === 0 ? '밤 12시' : h < 5 ? `새벽 ${h}시` : h < 12 ? `오전 ${h}시` : h === 12 ? '낮 12시' : `오후 ${h - 12}시`;
+  const timeKo = t => { const [h, m] = String(t).split(':'); return t ? hourKo(+h) + (+m ? ` ${+m}분` : '') : ''; };
   const p2 = n => String(n).padStart(2, '0');
+  const AP_HOURS = { 오전: [5, 6, 7, 8, 9, 10, 11], 오후: [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 새벽: [12, 1, 2, 3, 4, 5] };
+  const MINUTES = Array.from({ length: 12 }, (_, i) => i * 5);
+  const timeBoxes = [];
   function mountTime(box) {
-    const out = box.querySelector('input[type="hidden"]');
-    const h = document.createElement('select'), m = document.createElement('select');
-    h.id = out.id + '_h'; m.id = out.id + '_m';
-    m.setAttribute('aria-label', '분');
-    h.innerHTML = '<option value="">시간 선택</option>' + HOURS.map(([g, list]) => `<optgroup label="${g}">${list.map(n => `<option value="${p2(n)}">${hourKo(n)}</option>`).join('')}</optgroup>`).join('');
-    m.innerHTML = Array.from({ length: 12 }, (_, i) => `<option value="${p2(i * 5)}">${p2(i * 5)}분</option>`).join('');
-    const sync = () => { m.disabled = !h.value; if (!h.value) m.value = '00'; out.value = h.value ? `${h.value}:${m.value}` : ''; };
-    h.addEventListener('change', sync); m.addEventListener('change', sync);
-    box.append(h, m); sync();
+    const out = box.querySelector('input[type="hidden"]'), id = out.id;
+    out.insertAdjacentHTML('afterend', `
+      <div class="q-seg q-ap" role="radiogroup" aria-label="오전·오후·새벽">${Object.keys(AP_HOURS).map(k => `<label><input type="radio" name="${id}_ap" value="${k}" /><span>${k}</span></label>`).join('')}</div>
+      <div class="q-hm">
+        <div class="q-num"><input type="text" id="${id}_h" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="-" /><span>시</span></div>
+        <div class="q-num"><input type="text" id="${id}_m" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="00" aria-label="분" /><span>분</span></div>
+        <button type="button" class="q-time-clear" hidden>지우기</button>
+      </div>
+      <div class="q-pop" hidden></div>`);
+    const [h, m] = box.querySelectorAll('.q-hm input');
+    const pop = box.querySelector('.q-pop'), clear = box.querySelector('.q-time-clear'), aps = [...box.querySelectorAll('.q-ap input')];
+    const ap = () => { const r = aps.find(x => x.checked); return r ? r.value : ''; };
+    const setAp = v => aps.forEach(x => { x.checked = x.value === v; });
+    let open = '';
+
+    // 화면에 적힌 값을 정리해 HH:MM으로. 문제가 있으면 안내 문장을 돌려줌 (비어 있으면 미정 = 정상)
+    function commit() {
+      out.value = '';
+      const joined = h.value.trim().match(/^(\d{1,2})\D+(\d{1,2})\D*$/) || h.value.trim().match(/^(\d{1,2})(\d{2})$/);
+      if (joined) { h.value = joined[1]; m.value = joined[2]; }
+      h.value = h.value.replace(/\D/g, ''); m.value = m.value.replace(/\D/g, '');
+      clear.hidden = !(ap() || h.value || m.value);
+      if (clear.hidden) return '';
+      if (h.value === '') return '몇 시인지 넣어 주세요. 아직 모르시면 지우기를 눌러 주세요';
+      let n = +h.value;
+      if (n > 23) return '시는 1부터 12까지 넣어 주세요';
+      if (n > 12) { setAp('오후'); n -= 12; } else if (n === 0) { setAp('새벽'); n = 12; }
+      h.value = n;
+      if (!ap()) return '오전·오후·새벽 중에 골라 주세요';
+      if (ap() === '오전' && n === 12) return '낮 12시는 오후를, 밤 12시는 새벽을 골라 주세요';
+      if (ap() === '새벽' && n > 6 && n < 12) return '새벽은 밤 12시부터 6시까지입니다. 오전이나 오후를 골라 주세요';
+      if (m.value !== '' && +m.value > 59) return '분은 0부터 59까지 넣어 주세요';
+      m.value = p2(+m.value || 0);
+      const h24 = ap() === '오후' ? (n === 12 ? 12 : n + 12) : ap() === '새벽' ? n % 12 : n;
+      out.value = `${p2(h24)}:${m.value}`;
+      return '';
+    }
+    const check = () => { const e = commit(); fieldError(h, e); box.classList.toggle('need-ap', !ap() && !!h.value); return e; };
+
+    function show(kind) {
+      open = kind; pop.hidden = !kind;
+      if (!kind) return;
+      if (kind === 'h' && !ap()) { pop.innerHTML = '<p>먼저 오전·오후·새벽을 골라 주세요</p>'; return; }
+      const list = kind === 'h' ? AP_HOURS[ap()] : MINUTES, cur = kind === 'h' ? h.value : m.value;
+      const label = n => kind === 'm' ? `${p2(n)}분` : n === 12 ? (ap() === '새벽' ? '밤 12시' : '낮 12시') : `${n}시`;
+      pop.innerHTML = `<div class="q-chips">${list.map(n => `<button type="button" tabindex="-1" data-v="${n}"${cur !== '' && +cur === n ? ' class="on"' : ''}>${label(n)}</button>`).join('')}</div>`;
+      pop.scrollIntoView({ block: 'nearest' });
+    }
+    // PC에서 마우스로 누르면 바로 숫자를 칠 수 있게 커서를 '시' 칸으로 (휴대폰은 자판이 목록을 가리므로 목록만)
+    let mouse = false;
+    box.querySelector('.q-ap').addEventListener('pointerdown', e => { mouse = e.pointerType === 'mouse'; });
+    aps.forEach(r => r.addEventListener('keydown', () => { mouse = false; }));
+    aps.forEach(r => r.addEventListener('change', () => { if (h.value) { check(); show(''); } else { fieldError(h, ''); commit(); if (mouse) h.focus(); show('h'); } }));
+    h.addEventListener('focus', () => { h.select(); show('h'); });
+    m.addEventListener('focus', () => { m.select(); show('m'); });
+    h.addEventListener('input', () => { clear.hidden = false; box.classList.toggle('need-ap', !ap() && !!h.value); });
+    m.addEventListener('input', () => { clear.hidden = false; });
+    h.addEventListener('change', check); m.addEventListener('change', check);
+    pop.addEventListener('mousedown', e => e.preventDefault());   // 고르는 동안 입력칸 포커스 유지
+    pop.addEventListener('click', e => {
+      const b = e.target.closest('[data-v]'); if (!b) return;
+      if (open === 'h') { h.value = b.dataset.v; check(); show('m'); } else { m.value = p2(+b.dataset.v); check(); show(''); }
+    });
+    clear.addEventListener('click', () => { setAp(''); h.value = m.value = ''; check(); show(''); });
+    box.addEventListener('keydown', e => { if (e.key === 'Escape') show(''); });
+    box.addEventListener('focusout', e => { if (e.relatedTarget && !pop.contains(e.relatedTarget)) show(''); });
+    timeBoxes.push({ box, h, check, close: () => show('') });
   }
+  document.addEventListener('pointerdown', e => timeBoxes.forEach(t => { if (!t.box.contains(e.target)) t.close(); }));
   form.querySelectorAll('.q-time').forEach(mountTime);
 
   // 차량 안내 페이지에서 넘어온 경우 미리 선택 (?vehicle=lift-mid 등)
@@ -89,13 +151,16 @@
     syncBack();
   }
   const hasBack = () => !$('backSection').hidden;
+  const backEndOther = () => hasBack() && checked('back_end') === 'other';   // 돌아오는 편 도착지가 출발지와 다름
 
   // 돌아오는 편: 입력한 장소 이름과 복귀일을 그대로 보여 줌
   const dayKo = s => { const d = new Date(s + 'T00:00:00'); return `${d.getMonth() + 1}월 ${d.getDate()}일(${'일월화수목금토'[d.getDay()]})`; };
   function syncBack() {
-    const from = vid('destination') || vid('dest_addr'), to = vid('origin') || vid('origin_addr');
+    const from = vid('destination') || vid('dest_addr'), other = checked('back_end') === 'other',
+      to = other ? vid('back_end_name') || vid('back_end_addr') : vid('origin') || vid('origin_addr');
+    $('backEndFields').hidden = !other;
     $('backFrom').textContent = from ? `${from}에서 다시 출발` : '목적지에서 다시 출발';
-    $('backTo').textContent = to ? `${to} 도착` : '출발지에 도착';
+    $('backTo').textContent = to ? `${to} 도착` : other ? '도착할 곳을 적어 주세요' : '출발지에 도착';
     const dep = $('depart_date').value, ret = $('return_date').value;
     $('backDate').textContent = checked('trip_type') !== '왕복' || !dep ? '' : ret && ret !== dep ? dayKo(ret) : `${dayKo(dep)} 당일`;
     $('rwpCopy').hidden = !waypointList('wpList').length || $('rwpList').children.length > 0;
@@ -299,11 +364,18 @@
       fieldError($(n), bad ? `${label} 장소명이나 주소를 입력해 주세요` : '');
       if (bad) errs.push($(n));
     });
+    if (backEndOther()) {
+      const bad = !vid('back_end_name') && !vid('back_end_addr');
+      fieldError($('back_end_name'), bad ? '돌아오는 편 도착지의 장소명이나 주소를 입력해 주세요' : '');
+      if (bad) errs.push($('back_end_name'));
+    }
     if (checked('trip_type') === '정기 운행') {
       const bad = !form.querySelector('input[name="run_days"]:checked');
       fieldError($('daysField').querySelector('input'), bad ? '운행 요일을 하나 이상 선택해 주세요' : '');
       if (bad) errs.push($('daysField').querySelector('input'));
     }
+    // 시간: 적다 만 것이 있으면 알려 줌 (비워 두면 미정). 화면에 보이는 칸만
+    timeBoxes.forEach(t => { if (t.box.isConnected && !t.box.closest('[hidden]') && t.check()) errs.push(t.h); });
     const digits = $('phone').value.replace(/\D/g, '');
     const badPhone = digits.length < 9 || digits.length > 11;
     fieldError($('phone'), badPhone ? '연락 가능한 번호를 입력해 주세요' : '');
@@ -350,6 +422,7 @@
       waypoints: wps,
       return_waypoints: rwps,
       return_waypoints_text: stopsText(rwps),
+      ...(backEndOther() ? { return_destination: { name: vid('back_end_name'), address: vid('back_end_addr') }, return_destination_text: vid('back_end_name') || vid('back_end_addr') } : {}),
     };
     if (regular) {
       route.regular = {
@@ -403,7 +476,7 @@
       ['운행', `${p.service} · ${p.trip_type}` + (r.regular ? ` (${r.regular.days} · ${r.regular.mode})` : '')],
       ['일정', date],
       [hasBack() ? '가는 편' : '경로', [p.origin, ...r.waypoints.map(w => w.name || w.address), p.destination].join(' → ') + (p.depart_time ? ` · ${timeKo(p.depart_time)} 출발` : '')],
-      ...(hasBack() ? [['돌아오는 편', [p.destination, ...r.return_waypoints.map(w => w.name || w.address), p.origin].join(' → ') + (p.return_time ? ` · ${timeKo(p.return_time)} 출발` : '')]] : []),
+      ...(hasBack() ? [['돌아오는 편', [p.destination, ...r.return_waypoints.map(w => w.name || w.address), r.return_destination_text || p.origin].join(' → ') + (p.return_time ? ` · ${timeKo(p.return_time)} 출발` : '')]] : []),
       ['인원', `${p.passengers}명` + (p.wheelchairs && +p.wheelchairs > 0 ? ` (휠체어 ${p.wheelchairs}명)` : '')],
       ...(p.vehicle_type ? [['희망 차량', p.vehicle_type + (p.vehicle_count && !p.vehicle_type.includes('대 +') ? ` ${p.vehicle_count}대` : '')]] : []),
       ...(p.org_name ? [['회사·단체', [p.org_name, p.org_dept].filter(Boolean).join(' · ')]] : []),
