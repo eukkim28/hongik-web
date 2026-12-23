@@ -669,11 +669,34 @@ p { text-wrap: pretty; }
 .done-card > p { margin: 0 0 28px; color: var(--muted); }
 .done-code { display: inline-flex; flex-direction: column; padding: 14px 32px; border-radius: 14px; background: var(--bg-soft); margin-bottom: 28px; }
 .done-code small { color: var(--muted); font-size: 13px; font-weight: 600; }
-.done-code strong { font-size: 26px; color: var(--ink); letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+.done-code strong { font-size: 26px; color: var(--ink); letter-spacing: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .done-summary { margin: 0 0 32px; text-align: left; border-top: 2px solid var(--ink); }
-.done-summary div { display: grid; grid-template-columns: 90px 1fr; gap: 12px; padding: 13px 4px; border-bottom: 1px solid var(--line); }
+.done-summary > div { display: grid; grid-template-columns: 90px 1fr; gap: 12px; padding: 13px 4px; border-bottom: 1px solid var(--line); }
 .done-summary dt { color: var(--muted); font-weight: 600; font-size: 14.5px; }
 .done-summary dd { margin: 0; color: var(--ink); font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; }
+.done-route { margin: 0; padding: 0; list-style: none; white-space: normal; }
+.done-route li { position: relative; display: grid; grid-template-columns: 48px 1fr; gap: 12px; padding-bottom: 16px; }
+.done-route li:last-child { padding-bottom: 2px; }
+.done-route li:not(:last-child)::before { content: ''; position: absolute; left: 23px; top: 26px; bottom: 0; width: 2px; background: var(--line); }
+.dr-mark { position: relative; justify-self: center; display: grid; place-items: center; height: 26px; font-size: 13px; font-weight: 800; line-height: 1; }
+.done-route .end .dr-mark { width: 48px; border-radius: 13px; background: var(--navy-900); color: #fff; }
+.done-route .mid .dr-mark { width: 26px; border: 2px solid var(--blue); border-radius: 50%; background: #fff; color: var(--blue); }
+.done-route b { display: block; font-size: 16.5px; font-weight: 700; line-height: 26px; }
+.done-route b small { margin-right: 2px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.dr-time { display: block; font-size: 15px; font-weight: 700; color: var(--blue); }
+.dr-time em { margin-left: 6px; font-style: normal; font-size: 13.5px; color: #C5221F; white-space: nowrap; }
+.dr-sub { display: block; margin-top: 2px; font-size: 14px; font-weight: 500; line-height: 1.5; color: var(--muted); }
+.done-card > p.done-save-note { margin: 14px 0 0; font-size: 14.5px; color: var(--text); word-break: keep-all; }
+.done-card > p.done-links { display: flex; justify-content: center; gap: 24px; margin: 26px 0 0; padding-top: 20px; border-top: 1px solid var(--line); }
+.done-links a { font-weight: 700; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+#printSheet { display: none; }
+@media print {
+  @page { size: A4; margin: 0; }
+  body:has(#printSheet) > *:not(#printSheet) { display: none !important; }
+  #printSheet { display: block; }
+  #printSheet img { display: block; width: 210mm; height: 296.5mm; break-after: page; }
+  #printSheet img:last-child { break-after: auto; }
+}
 .done-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .done-note { margin: 24px 0 0; color: var(--muted); font-size: 14.5px; }
 .done-note a { color: var(--blue); font-weight: 700; }

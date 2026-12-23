@@ -486,35 +486,51 @@
 
     const btn = $('submitBtn');
     btn.disabled = true; btn.textContent = '보내는 중…';
+    let code;
     try {
       const { data, error } = await window.HONGIK_SB.rpc('submit_quote_request', { p: payload });
       if (error) throw error;
-      showDone(data, payload);
+      code = data;
     } catch (err) {
       const key = Object.keys(ERR).find(k => String(err.message || '').includes(k));
       $('formError').textContent = key ? ERR[key] : '전송 중 문제가 생겼습니다. 잠시 후 다시 시도하시거나 02-3141-8500으로 연락 주세요.';
       $('formError').hidden = false;
       btn.disabled = false; btn.textContent = '견적 요청하기';
+      return;
     }
+    showDone(code, payload);   // 접수는 끝났으므로 여기서 문제가 생겨도 '전송 실패'로 보이지 않게 밖에 둠
   });
 
   function showDone(code, p) {
     $('doneCode').textContent = code;
-    const r = p.route;
-    const date = p.return_date && p.return_date !== p.depart_date ? `${p.depart_date} ~ ${p.return_date}` : p.depart_date + (p.trip_type === '왕복' ? ' (당일 왕복)' : '');
-    const rows = [
-      ['운행', `${p.service} · ${p.trip_type}` + (r.regular ? ` (${r.regular.days} · ${r.regular.mode})` : '')],
-      ['일정', date],
-      [hasBack() ? '가는 편' : '경로', [p.origin, ...r.waypoints.map(w => w.name || w.address), p.destination].join(' → ') + (p.depart_time ? ` · ${timeKo(p.depart_time)} 출발` : '') + (r.arrive_by ? ` · 늦어도 ${timeKo(r.arrive_by)} 도착` : '')],
-      ...(hasBack() ? [['돌아오는 편', [p.destination, ...r.return_waypoints.map(w => w.name || w.address), r.return_destination_text || p.origin].join(' → ') + (p.return_time ? ` · ${timeKo(p.return_time)} 출발` : '') + (r.return_arrive_by ? ` · 늦어도 ${timeKo(r.return_arrive_by)} 도착` : '')]] : []),
-      ...([...r.waypoints, ...r.return_waypoints].some(w => w.fixed) ? [['꼭 지킬 시간', [...r.waypoints, ...r.return_waypoints].filter(w => w.fixed).map(w => `${w.name || w.address} ${timeKo(w.time)}`).join('\n')]] : []),
-      ...(r.details_text ? [['상세 위치', r.details_text.split(' / ').join('\n')]] : []),
-      ['인원', `${p.passengers}명` + (p.wheelchairs && +p.wheelchairs > 0 ? ` (휠체어 ${p.wheelchairs}명)` : '')],
-      ...(p.vehicle_type ? [['희망 차량', p.vehicle_type + (p.vehicle_count && !p.vehicle_type.includes('대 +') ? ` ${p.vehicle_count}대` : '')]] : []),
-      ...(p.org_name ? [['회사·단체', [p.org_name, p.org_dept].filter(Boolean).join(' · ')]] : []),
-      [p.org_name ? '담당자' : '성함', `${p.contact_name} · ${p.phone}`],
+    const r = p.route, dayFull = d => { const [y, m, n] = d.split('-').map(Number); return `${y}년 ${m}월 ${n}일(${'일월화수목금토'[new Date(y, m - 1, n).getDay()]})`; };
+    const date = r.regular ? `${dayFull(p.depart_date)}부터${p.return_date ? ` ${dayFull(p.return_date)}까지` : ''}`
+      : p.return_date && p.return_date !== p.depart_date ? `${dayFull(p.depart_date)} ~ ${dayFull(p.return_date)}`
+      : dayFull(p.depart_date) + (p.trip_type === '왕복' ? ' · 당일 왕복' : '');
+    // 한 줄에 한 곳씩: 출발 → 경유지 1, 2 … → 도착
+    const sub = o => [o.address && o.address !== o.name ? o.address : '', o.detail].filter(Boolean).join(' · ');
+    const leg = (from, leave, wps, to, by) => [
+      { role: '출발', name: from.name || from.address, time: leave ? `${timeKo(leave)} 출발` : '', sub: sub(from) },
+      ...wps.map((w, n) => ({ role: '경유지', no: n + 1, name: w.name || w.address, time: w.time ? `${timeKo(w.time)} 출발 희망` : '', must: w.fixed, sub: sub(w) })),
+      { role: '도착', name: to.name || to.address, time: by ? `늦어도 ${timeKo(by)} 도착` : '', sub: sub(to) },
     ];
-    $('doneSummary').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
+    const rows = [
+      { k: '운행', v: `${p.service} · ${p.trip_type}` + (r.regular ? ` (${r.regular.days} · ${r.regular.mode})` : '') },
+      { k: '일정', v: date },
+      { k: hasBack() ? '가는 편' : '경로', stops: leg(r.origin, p.depart_time, r.waypoints, r.destination, r.arrive_by) },
+      ...(hasBack() ? [{ k: '돌아오는 편', stops: leg({ name: r.destination.name || r.destination.address }, p.return_time, r.return_waypoints, r.return_destination || { name: r.origin.name || r.origin.address }, r.return_arrive_by) }] : []),
+      { k: '인원', v: `${p.passengers}명` + (p.wheelchairs && +p.wheelchairs > 0 ? ` (휠체어 ${p.wheelchairs}명)` : '') },
+      ...(p.vehicle_type ? [{ k: '희망 차량', v: p.vehicle_type + (p.vehicle_count && !p.vehicle_type.includes('대 +') ? ` ${p.vehicle_count}대` : '') }] : []),
+      ...(p.org_name ? [{ k: '회사·단체', v: [p.org_name, p.org_dept].filter(Boolean).join(' · ') }] : []),
+      { k: p.org_name ? '담당자' : '성함', v: `${p.contact_name} · ${p.phone}` },
+      ...(p.message ? [{ k: '요청사항', v: p.message }] : []),
+    ];
+    $('doneSummary').innerHTML = window.HRECEIPT.html(rows);
+    const paper = window.HRECEIPT.prepare({ code, at: dayFull(today), rows });
+    const fail = () => { $('doneSaveNote').textContent = '저장하지 못했습니다. 이 화면을 캡처해 두시거나 접수번호를 적어 두세요.'; };
+    $('donePrint').addEventListener('click', () => paper.print().catch(fail));
+    $('doneSave').addEventListener('click', () => paper.save().catch(fail));
+    if (/KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV/i.test(navigator.userAgent)) $('doneSaveNote').textContent = '카카오톡 같은 앱 안에서 여셨다면 출력과 저장이 안 될 수 있습니다. 이 화면을 캡처해 두세요.';
     document.querySelector('.quote-section').hidden = true;
     document.querySelector('.page-hero').hidden = true;
     $('quoteDone').hidden = false;
