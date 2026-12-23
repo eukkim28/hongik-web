@@ -81,6 +81,7 @@
             <li><a href="travel.html">여행상품</a></li>
             <li><a href="about.html">회사소개</a></li>
             <li><a href="quote.html">견적 문의</a></li>
+            <li><a href="check.html">견적 확인하기</a></li>
             <li><a href="${SITE.hanagaeUrl}" target="_blank" rel="noopener">하나개 셔틀 예약</a></li>
           </ul>
         </div>

@@ -45,6 +45,7 @@
   // ---------- 상태 ----------
   let docs = [];
   let sup = { ...DEFAULT_SUP };
+  let mailCfg = null;     // Gmail 초안 만들기 연결 {url, token} (없으면 PDF 내려받기 + Gmail 작성창)
   let clients = [];       // 배차표와 같은 업체 목록(자동완성)
   let doc = null;         // 편집 중인 문서
   let dirty = false;
@@ -54,12 +55,13 @@
     if (DEMO) { docs = demoDocs(); return; }
     const [d, s, m] = await Promise.all([
       sb.from('biz_documents').select('*').order('doc_date', { ascending: false }).order('created_at', { ascending: false }).limit(500),
-      sb.from('biz_settings').select('supplier').eq('id', 1).maybeSingle(),
+      sb.from('biz_settings').select('supplier,mail').eq('id', 1).maybeSingle(),
       sb.from('dispatch_masters').select('clients').eq('id', 1).maybeSingle(),
     ]);
     if (d.error) { toast('문서를 불러오지 못했습니다: ' + d.error.message); return; }
     docs = d.data || [];
     if (s.data && s.data.supplier) sup = { ...DEFAULT_SUP, ...s.data.supplier };
+    mailCfg = (s.data && s.data.mail) || null;
     clients = (m.data && m.data.clients) || [];
   }
 
@@ -93,8 +95,9 @@
     if (A.ensureClientOptions) A.ensureClientOptions().then(o => { clients = mergeClients(o, clients); fillClientList(); });
     $('dcDelete').hidden = !doc.id;
     $('dcFrom').hidden = !doc.quote_id;
-    $('dcFrom').innerHTML = doc.quote_id ? '<span>견적 문의에서 만든 문서입니다. 손님 답이 오면 문의로 돌아가 <b>계약</b>을 누르고 배차표에 넣으세요.</span><button type="button" class="a-btn" id="dcToQuote">← 견적 문의로</button>' : '';
+    $('dcFrom').innerHTML = doc.quote_id ? '<span>견적 문의에서 만든 문서입니다. 저장한 뒤 문의로 돌아가면 <b>손님 화면에 올리기</b>를 할 수 있습니다. 이미 올린 견적서는 고쳐 저장하면 손님 화면도 바로 바뀝니다.</span><button type="button" class="a-btn" id="dcToQuote">← 견적 문의로</button>' : '';
     if ($('dcToQuote')) $('dcToQuote').addEventListener('click', () => { if (dirty && !confirm('저장하지 않은 내용이 있습니다. 견적 문의로 돌아갈까요?')) return; const id = doc.quote_id; dirty = false; doc = null; $('dcEdit').hidden = true; $('dcList').hidden = false; renderList(); A.openQuote(id); });
+    $('dcNext').hidden = true;
     renderType(); renderItems(); renderPreview(); status(doc.id ? '저장됨 ✓' : '새 문서 — 아직 저장 전');
     window.scrollTo(0, 0);
   }
@@ -104,7 +107,7 @@
   }
   $('dcBack').addEventListener('click', backToList);
   const status = (t, bad) => { $('dcStatus').textContent = t; $('dcStatus').classList.toggle('bad', !!bad); };
-  const touch = () => { dirty = true; status('고친 내용이 있습니다 — 저장을 눌러주세요', true); renderPreview(); };
+  const touch = () => { dirty = true; $('dcNext').hidden = true; status('고친 내용이 있습니다 — 저장을 눌러주세요', true); renderPreview(); };
 
   function renderType() {
     $('dcTypes').innerHTML = ORDER.map(k => `<button type="button" class="dp-chip${doc.type === k ? ' on' : ''}" data-type="${k}">${TYPES[k].name}</button>`).join('');
@@ -163,7 +166,8 @@
   });
 
   // ---------- 문서 모양 (미리보기 · 인쇄 공용) ----------
-  function docHTML() {
+  const curDoc = () => doc;
+  function docHTML(doc = curDoc()) {
     const t = TYPES[doc.type], tot = total(doc);
     const bd = '1px solid #999', C = 'text-align:center;', L = 'text-align:left;', R = 'text-align:right;';
     const th = x => `<th style="border:${bd};padding:6px;background:#eef1f6;font-weight:800;color:#223;font-size:13px;">${x}</th>`;
@@ -232,15 +236,79 @@
     const isNew = !doc.id;
     Object.assign(doc, data);
     if (isNew) docs.unshift(data); else docs[docs.findIndex(d => d.id === data.id)] = data;
-    // 견적 문의에서 만든 견적서를 처음 저장하면, 그 견적을 '견적 발송' 단계로
-    if (isNew && doc.quote_id && doc.type === 'estimate') {
+    // 견적 문의에서 만든 견적서를 저장하면, 그 견적을 '견적 발송' 단계로
+    if (doc.quote_id && doc.type === 'estimate') {
       await sb.from('quote_requests').update({ status: 'quoted' }).eq('id', doc.quote_id).in('status', ['new', 'contacted']);
       document.dispatchEvent(new CustomEvent('admin:quotes-changed'));
     }
     dirty = false; status('저장됨 ✓'); $('dcDelete').hidden = false;
     return true;
   }
-  $('dcSave').addEventListener('click', save);
+  $('dcSave').addEventListener('click', async () => { if (await save()) paintNext(); });
+  // 저장한 다음 할 일을 저장 버튼 바로 위에 보여 줌
+  function paintNext() {
+    const est = doc.type === 'estimate', wrong = doc.quote_id && !est, t = TYPES[doc.type].name;
+    $('dcNext').innerHTML = wrong
+      ? `<p><b>‘${t}’로 저장했습니다.</b> 견적 문의에서 만든 문서인데 종류가 견적서가 아닙니다. 견적서가 맞다면 바꿔 주세요.</p><button type="button" class="btn btn-primary q-btn" data-next="fix">견적서로 바꿔 저장</button>`
+      : `<p><b>저장했습니다. ${doc.quote_id ? '손님께는 아직 보내지 않았습니다.' : '견적서·청구서 목록에서 다시 열 수 있습니다.'}</b> ${MAIL_HELP()}</p><button type="button" class="btn btn-primary q-btn" data-next="mail">✉️ 이메일로 보내기</button>${doc.quote_id ? '<button type="button" class="a-btn q-btn" data-next="quote">견적 문의로 돌아가기</button>' : ''}`;
+    $('dcNext').hidden = false;
+  }
+  const MAIL_HELP = () => mailCfg ? '이메일로 보내기를 누르면 PDF가 첨부된 메일이 Gmail에 준비됩니다. 확인하고 발송만 누르세요.' : '이메일로 보내기를 누르면 PDF가 내려받아지고 Gmail 작성창이 열립니다. 내려받은 PDF를 끌어다 넣고 발송하세요.';
+  $('dcNext').addEventListener('click', async e => {
+    const b = e.target.closest('[data-next]'); if (!b) return;
+    if (b.dataset.next === 'mail') mailDoc(doc);
+    else if (b.dataset.next === 'quote') $('dcToQuote').click();
+    else { doc.type = 'estimate'; renderType(); renderItems(); touch(); if (await save()) paintNext(); }
+  });
+
+  // ---------- 이메일로 보내기: 받는 사람·제목·본문·PDF를 채운 Gmail 초안. 발송은 사람이 직접 누름 ----------
+  const OUR_MAIL = 'hongiktour@gmail.com';
+  function mailText(d, q) {
+    const t = TYPES[d.type].name, it = d.items.filter(i => i.dest || num(i.price)), who = [d.client, d.client_manager].filter(Boolean).join(' ');
+    const uniq = f => [...new Set(it.map(f).filter(Boolean))].join(', ');
+    const cars = it.map(i => [i.car, i.qty ? `${i.qty}대` : ''].filter(Boolean).join(' ')).filter(Boolean).join(', ');
+    return {
+      subject: `[홍익관광] ${d.client} ${t}${uniq(i => i.d) ? ` (${uniq(i => i.d)} 운행)` : ''}`,
+      body: [`${who}님, 안녕하세요.`, '홍익관광입니다.', '', d.type === 'estimate' ? '문의해 주신 운행의 견적서를 첨부해 보내 드립니다.' : `${t}를 첨부해 보내 드립니다.`, '',
+        uniq(i => i.d) ? `■ 운행일: ${uniq(i => i.d)}` : '', uniq(i => i.dest) ? `■ 구간: ${uniq(i => i.dest)}` : '', cars ? `■ 차량: ${cars}` : '', `■ 합계: ${comma(total(d))}원`,
+        q && q.ref_code ? `■ 접수번호: ${q.ref_code}` : '', '',
+        d.type === 'estimate' ? '내용을 확인하시고 진행 여부를 알려 주시면 차량을 준비하겠습니다.\n일정이나 인원이 바뀌었거나 궁금하신 점이 있으시면 이 메일에 회신하시거나 02-3141-8500으로 연락 주세요.' : '궁금하신 점이 있으시면 이 메일에 회신하시거나 02-3141-8500으로 연락 주세요.',
+        '', '감사합니다.', '', '홍익관광 드림', '대표전화 02-3141-8500', OUR_MAIL].filter((l, i, a) => l || a[i - 1]).join('\n'),
+    };
+  }
+  const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
+  async function mailDoc(d) {
+    if (!(total(d) > 0)) { toast('단가가 없습니다. 단가를 넣고 저장한 뒤 보내 주세요.'); return; }
+    // 새 창은 버튼을 누른 순간에 열어야 막히지 않음 → 먼저 열고 준비가 끝나면 Gmail로 보냄
+    const w = window.open('', '_blank');
+    if (w) { w.document.title = '메일 준비 중'; w.document.body.style.cssText = 'font:600 18px sans-serif;padding:48px;color:#0F1B33'; w.document.body.textContent = 'Gmail에 메일을 준비하는 중입니다…'; }
+    const go = url => { if (w && !w.closed) { w.opener = null; w.location.href = url; } else toast('새 창이 막혔습니다. 주소창 오른쪽에서 팝업을 허용하고 다시 눌러 주세요.'); };
+    let blob, q = null;
+    try {
+      if (d.quote_id && !DEMO) { const r = await sb.from('quote_requests').select('email,ref_code').eq('id', d.quote_id).maybeSingle(); q = r.data; }
+      blob = await window.HRECEIPT.fromHtml(docHTML(d));
+    } catch (e) { if (w) w.close(); toast('PDF를 만들지 못했습니다. 인쇄 · PDF 버튼으로 저장해 주세요.'); return; }
+    const { subject, body } = mailText(d, q), to = (q && q.email) || '', filename = `홍익관광 ${TYPES[d.type].name} ${d.client} ${d.doc_date}.pdf`.replace(/[\\/:*?"<>|]/g, ' ');
+    const user = encodeURIComponent(OUR_MAIL);
+    if (mailCfg && mailCfg.url && !DEMO) {
+      try {
+        // text/plain: Apps Script는 사전 확인(preflight) 요청을 받지 못하므로 단순 요청으로 보냄
+        const r = await (await fetch(mailCfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: mailCfg.token, to, subject, body, filename, pdf: await b64(blob) }) })).json();
+        if (!r.ok) throw new Error(r.error);
+        go(`https://mail.google.com/mail/u/?authuser=${user}#drafts?compose=${encodeURIComponent(r.id)}`);
+        toast(to ? 'Gmail에 메일을 준비했습니다. 확인하고 발송을 눌러 주세요.' : 'Gmail에 메일을 준비했습니다. 손님이 이메일을 적지 않아 받는 사람은 비어 있습니다.');
+        return;
+      } catch (e) { toast('자동 첨부에 실패해 PDF를 내려받았습니다. Gmail 창에 끌어다 넣어 주세요.'); }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    go(`https://mail.google.com/mail/?authuser=${user}&view=cm&fs=1&tf=cm&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
+  }
+  $('dcMail').addEventListener('click', async () => { if (dirty || !doc.id) { if (!(await save())) return; paintNext(); } mailDoc(doc); });
+  A.mailDocById = async id => {
+    if (!started) { toast('준비하는 중입니다. 잠시 후 다시 눌러 주세요.'); await start(); }
+    const d = docs.find(x => x.id === id); if (d) mailDoc(d); else toast('문서를 찾지 못했습니다.');
+  };
+  A.mailReady = () => !!mailCfg;
   $('dcPrint').addEventListener('click', async () => {
     if (dirty || !doc.id) { if (!(await save())) return; }
     $('dcPrintSheet').innerHTML = docHTML();
@@ -283,9 +351,11 @@
 
   // ---------- 시작 ----------
   let started = false;
+  async function start() { started = true; await loadAll(); renderList(); }
+  A.loadDocs = () => started ? loadAll() : start();
   document.addEventListener('admin:tab', async e => {
     if (e.detail !== 'docs') return;
-    if (!started) { started = true; await loadAll(); renderList(); }
+    if (!started) await start();
     if (pendingClient) { const { c, type } = pendingClient; pendingClient = null; const d = blankDoc(type); Object.assign(d, { client: c.name, client_manager: c.manager || '', client_phone: c.phone || '', client_id: c.id || null }); openDoc(d); touch(); toast(`${c.name} — ${TYPES[type].name}를 채워 주세요.`); }
     if (pendingDocId) { const d = docs.find(x => x.id === pendingDocId); pendingDocId = null; if (d) openDoc(JSON.parse(JSON.stringify(d))); else toast('문서를 찾지 못했습니다.'); }
     if (pendingQuote) { const q = pendingQuote; pendingQuote = null; openDoc(docFromQuote(q)); touch(); toast('견적 문의 내용으로 견적서를 채웠습니다. 단가를 입력하고 저장하세요.'); }

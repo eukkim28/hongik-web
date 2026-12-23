@@ -198,7 +198,7 @@
     paintInfo();
     paintTimes();
     $('dMemo').value = q.admin_memo || '';
-    qDocs = []; loadQuoteDocs(q);
+    qDocs = []; loadQuoteDocs(q); if (window.HADMIN.loadDocs) window.HADMIN.loadDocs();
     syncSteps();
     if ($('drawer').hidden) history.pushState({ quote: q.id }, '');   // 휴대폰·브라우저 '뒤로'로 목록에 돌아가게
     $('drawer').hidden = false;
@@ -231,14 +231,15 @@
     let leg = '';
     box.innerHTML = `<summary>⏱ 운행 시간 확정 <span class="${c ? 'dt-ok' : 'dt-no'}">${c ? `확정함${at ? ` · ${at.getMonth() + 1}/${at.getDate()}` : ''}` : '아직 안 함'}</span></summary>
       <div class="dt-body">
-        <button type="button" class="a-btn sm" id="dtFill">손님 희망대로 채우기</button>
+        ${stops.some(s => s.wish) ? '<div class="dt-fill"><button type="button" class="btn btn-primary q-btn" id="dtFill">손님 문의 시간으로 한 번에 채우기</button><p>채운 뒤 안 되는 시간만 고치고 <b>확정 저장</b>을 누르세요.</p></div>' : ''}
         ${stops.map((s, i) => {
           const head = s.leg !== leg ? `<h4>${leg = s.leg}</h4>` : '';
           const wish = s.wish ? `손님 희망 ${s.by ? '늦어도 ' : ''}<b>${T.timeKo(s.wish)}</b>${s.fixed ? ' <b class="d-must">❗꼭 지켜야 함</b>' : ''}` : '손님이 시간을 적지 않음';
           return `${head}<div class="dt-row"><div class="dt-name"><b>${esc(s.name)} ${s.act}</b><small>${wish}</small></div>
             <div class="q-time"><input type="hidden" id="dt_${i}" /></div><p class="dt-err" hidden></p></div>`;
         }).join('')}
-        <div class="dt-acts"><button type="button" class="btn btn-primary" id="dtSave">확정 저장</button><button type="button" class="a-btn" id="dtCopy">📋 안내 문구 복사</button></div>
+        <div class="dt-acts"><button type="button" class="btn btn-primary" id="dtSave">확정 저장</button><button type="button" class="a-btn" id="dtCopy">📋 손님께 보낼 시간 안내 복사</button></div>
+        <p class="q-help dt-help"><b>확정 저장</b>을 누르면 손님의 견적 확인하기 화면에도 확정 시간이 보입니다. <b>시간 안내 복사</b>는 위 시간을 문자나 카톡에 붙여넣을 글로 만들어 줍니다. 저절로 보내지지는 않습니다.</p>
         ${q.dispatched_at ? '<p class="dt-warn">이미 배차표에 넣은 건입니다. 시간을 바꾸면 배차표에서도 고쳐 주세요.</p>' : ''}
       </div>`;
     timeRows = [...box.querySelectorAll('.dt-row')].map((el, i) => {
@@ -248,7 +249,13 @@
       if (saved[stops[i].key]) t.set(saved[stops[i].key]);
       return { ...stops[i], t };
     });
-    $('dtFill').addEventListener('click', () => timeRows.forEach(x => { if (!x.t.value && x.wish) x.t.set(x.wish); }));
+    if ($('dtFill')) $('dtFill').addEventListener('click', () => {
+      const typed = timeRows.some(x => x.wish && x.t.value && x.t.value !== x.wish);
+      const all = !typed || confirm('이미 다르게 넣은 시간이 있습니다. 그 시간도 손님 문의 시간으로 바꿀까요?\n취소를 누르면 빈 칸만 채웁니다.');
+      timeRows.forEach(x => { if (x.wish && (all || !x.t.value)) x.t.set(x.wish); });
+      const no = timeRows.filter(x => !x.t.value).length;
+      toast(no ? `채웠습니다. 손님이 시간을 적지 않은 ${no}곳은 비어 있습니다.` : '모두 채웠습니다. 확인하고 확정 저장을 누르세요.');
+    });
     $('dtSave').addEventListener('click', saveTimes);
     $('dtCopy').addEventListener('click', copyTimes);
   }
@@ -258,17 +265,20 @@
     if (bad.length) { bad[0].t.h.focus(); bad[0].t.box.scrollIntoView({ block: 'center' }); }
     return !bad.length;
   }
+  // 넣어 두고 아직 확정 저장하지 않은 시간이 있는지
+  const timesDirty = () => { const saved = (current.confirmed && current.confirmed.times) || {}; return timeRows.some(x => (x.t.value || '') !== (saved[x.key] || '')); };
   async function saveTimes() {
-    if (!current || !timesOk()) return;
+    if (!current || !timesOk()) return false;
     const times = {};
     timeRows.forEach(x => { if (x.t.value) times[x.key] = x.t.value; });
     // 확정하지 않은 경유지는 희망 시간을 '(희망)'으로 남김
     const text = pre => timeRows.filter(x => x.key.startsWith(pre)).map(x => x.name + (x.t.value ? ` ${x.t.value}` : x.wish ? ` ${x.wish}(희망)` : '')).join(' → ');
     const confirmed = Object.keys(times).length ? { times, waypoints_text: text('wp'), return_waypoints_text: text('rwp'), at: new Date().toISOString() } : null;
-    if (!await update({ confirmed })) return;
+    if (!await update({ confirmed })) return false;
     paintInfo(); paintTimes(true);
     flash($('dMsg'), confirmed ? '운행 시간을 확정했습니다. 견적서와 배차표를 새로 만들면 이 시간이 들어갑니다.' : '확정한 시간을 모두 지웠습니다.', true);
     toast(confirmed ? '운행 시간을 확정했습니다.' : '확정한 시간을 모두 지웠습니다.');
+    return true;
   }
   async function copyTimes() {
     const q = current; if (!q || !timesOk()) return;
@@ -315,20 +325,43 @@
   // ---------- 지금 할 일: 단계마다 다음에 누를 것 하나만 크게 ----------
   let qDocs = [];
   async function loadQuoteDocs(q) {
-    if (DEMO) return;
-    const { data } = await sb.from('biz_documents').select('id,type,doc_date,total').eq('quote_id', q.id).order('created_at', { ascending: false });
+    if (DEMO) { if (q.status === 'quoted') { qDocs = [{ id: 'd1', type: 'estimate', doc_date: q.depart_date, total: 2400000, shared_at: null }]; paintNext(); } return; }
+    const { data } = await sb.from('biz_documents').select('id,type,doc_date,total,shared_at').eq('quote_id', q.id).order('created_at', { ascending: false });
     if (current !== q) return;
     qDocs = data || []; paintNext();
+  }
+  // 견적서를 손님의 '견적 확인하기' 화면에 올리기·내리기 (한 문의에 하나만 보임)
+  async function shareEstimate(on) {
+    const q = current, d = qDocs.find(x => x.type === 'estimate'); if (!d) return;
+    if (on && !(d.total > 0)) { toast('견적서에 단가가 없습니다. 견적서를 열어 단가를 넣고 저장해 주세요.'); return; }
+    if (!DEMO) {
+      const off = await sb.from('biz_documents').update({ shared_at: null }).eq('quote_id', q.id).not('shared_at', 'is', null);
+      const r = off.error || !on ? off : await sb.from('biz_documents').update({ shared_at: new Date().toISOString() }).eq('id', d.id);
+      if (r.error) { toast('바꾸지 못했습니다: ' + r.error.message); loadQuoteDocs(q); return; }
+    }
+    if (current !== q) return;
+    qDocs.forEach(x => { x.shared_at = on && x === d ? new Date().toISOString() : null; });
+    paintNext();
+    toast(on ? '손님 화면에 올렸습니다. 안내 글을 복사해 손님께 알려 주세요.' : '손님 화면에서 내렸습니다.');
+  }
+  async function copyGuide() {
+    const q = current;
+    const text = [`[홍익관광] ${q.org_name || q.contact_name} 견적서가 준비되었습니다.`, '', '아래 주소에서 접수번호와 전화번호를 넣으시면 확인하실 수 있습니다.', new URL('../check.html', location.href).href, `접수번호: ${q.ref_code}`, '', '문의: 02-3141-8500'].join('\n');
+    try { await navigator.clipboard.writeText(text); toast('안내 글을 복사했습니다. 문자나 카톡에 붙여넣으세요.'); } catch { toast('복사하지 못했습니다. 다시 눌러 주세요.'); }
   }
   const DOC_NAME = { estimate: '견적서', invoice: '청구서', statement: '거래명세서', receipt: '입금표' };
   function paintNext() {
     const q = current, n = Math.max(1, q.vehicle_count || 1), est = qDocs.some(d => d.type === 'estimate');
     const btn = (act, label, main) => `<button type="button" class="${main ? 'btn btn-primary' : 'a-btn'} q-btn" data-act="${act}">${label}</button>`;
     const make = main => btn('doc', est ? '＋ 견적서 하나 더 만들기' : '🧾 견적서 만들기', main && !est);
+    const newest = qDocs.find(d => d.type === 'estimate'), seen = qDocs.find(d => d.shared_at), answer = main => btn('won', '계약하기로 했습니다', main) + btn('lost', '안 하기로 했습니다');
+    const quoted = !newest ? ['손님 답을 기다리는 단계입니다', '답이 오면 결과를 눌러 주세요. 견적서를 아직 안 만들었다면 먼저 만들어 주세요.', make(true) + answer(false)]
+      : newest.shared_at ? ['손님 답을 기다리는 단계입니다', '견적서가 손님의 견적 확인하기 화면에 보이는 중입니다. 아직 안 알렸다면 안내 글을 복사해 문자나 카톡으로 보내세요.', answer(true) + (q.email ? btn('mail', '✉️ 이메일로 보내기') : '') + btn('guide', '📋 안내 글 복사') + btn('unshare', '견적서 내리기') + make(false)]
+      : ['견적서를 손님께 보내세요', `${q.email ? `<b class="q-to">${esc(q.email)}</b> 앞으로 견적서와 인사말이 담긴 메일이 Gmail에 준비됩니다. 확인하고 발송만 누르세요.` : '손님이 이메일을 적지 않았습니다. 손님 화면에 올리고 안내 글을 문자로 보내세요.'} 손님 화면에 올리면 접수번호와 전화번호로 금액을 볼 수 있습니다.${seen ? ' 지금은 예전 견적서가 보이는 중입니다.' : ''}`, (q.email ? btn('mail', '✉️ 이메일로 보내기', true) : '') + btn('share', seen ? '새 견적서로 바꿔 올리기' : '손님 화면에 올리기', !q.email) + answer(false) + make(false)];
     const S = {
       new: ['손님께 전화해 일정과 시간을 확인하세요', '통화한 뒤 아래 버튼을 누르면 다음 단계로 넘어갑니다. 안 되는 시간이 있으면 ‘운행 시간 확정’에서 고쳐 두세요.', btn('contacted', '통화했습니다', true) + make(false)],
       contacted: ['견적서를 만들어 손님께 보내세요', '손님 정보와 일정은 자동으로 채워집니다. 단가만 넣으면 됩니다. 저장하면 ‘견적 발송’ 단계로 바뀝니다.', make(true)],
-      quoted: ['손님 답을 기다리는 단계입니다', '견적서를 아직 안 보냈다면 열어서 인쇄·PDF로 보내세요. 답이 오면 결과를 눌러 주세요.', btn('won', '계약하기로 했습니다', true) + btn('lost', '안 하기로 했습니다') + make(false)],
+      quoted,
       won: q.dispatched_at ? ['배차표에 들어갔습니다', '기사·차량·금액은 배차표에서 채우세요.', btn('dispatch-open', '배차표 열기', true)]
         : !q.depart_date ? ['출발일이 없어 배차표에 넣을 수 없습니다', '배차표에서 직접 추가해 주세요.', '']
         : ['배차표에 넣으세요', `운행일 배차표에 버스 ${n}대가 ${n}줄로 들어갑니다${q.return_date && q.return_date !== q.depart_date && q.trip_type !== '정기 운행' ? ' (운행하는 날마다)' : ''}. 기사와 차량은 배차표에서 정합니다.`, btn('dispatch', '🚌 배차표에 추가', true)],
@@ -336,14 +369,34 @@
     }[q.status] || ['', '', ''];
     $('dNext').innerHTML = `<div class="q-next-t"><small>지금 할 일</small><b>${S[0]}</b><p>${S[1]}</p></div>
       ${S[2] ? `<div class="q-next-b">${S[2]}</div>` : ''}
-      ${qDocs.length ? `<div class="q-docs"><small>이 문의로 만든 문서</small>${qDocs.map(d => `<button type="button" class="a-btn" data-doc="${d.id}">🧾 ${DOC_NAME[d.type] || '문서'} · ${fmtDate(d.doc_date)} · ${Number(d.total || 0).toLocaleString()}원</button>`).join('')}</div>` : ''}
+      ${qDocs.length ? `<div class="q-docs"><small>이 문의로 만든 문서</small>${qDocs.map(d => `<button type="button" class="a-btn" data-doc="${d.id}">🧾 ${DOC_NAME[d.type] || '문서'} · ${fmtDate(d.doc_date)} · ${Number(d.total || 0).toLocaleString()}원${d.shared_at ? ' · 손님에게 보임' : ''}</button>`).join('')}</div>` : ''}
       ${q.dispatched_at && q.status !== 'won' ? '<p class="q-warn">이미 배차표에 들어 있는 건입니다. 운행하지 않게 되었다면 배차표에서도 지워 주세요.</p>' : ''}`;
+    paintFollow();
   }
+  // 아래로 내리면 '지금 할 일' 버튼이 화면 아래에 따라다님
+  function paintFollow() {
+    const main = $('dNext').querySelector('.q-next-b .btn-primary'), doc = $('dNext').querySelector('.q-next-b [data-act="doc"]');
+    const list = [current && current.status === 'new' ? doc : null, main].filter((b, i, a) => b && a.indexOf(b) === i);
+    $('dFollow').innerHTML = list.length ? `<div><p><small>지금 할 일</small><b>${$('dNext').querySelector('.q-next-t b').textContent}</b></p>${list.map(b => b.outerHTML).join('')}</div>` : '';
+    $('dFollow').hidden = !list.length || nextSeen;
+  }
+  let nextSeen = true;
+  new IntersectionObserver(es => { nextSeen = es[es.length - 1].isIntersecting; if (current) paintFollow(); }, { root: document.querySelector('#drawer .d-body') }).observe($('dNext'));
+  $('dFollow').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) $('dNext').querySelector(`[data-act="${b.dataset.act}"]`).click(); });
   $('dNext').addEventListener('click', async e => {
     const b = e.target.closest('button'), q = current; if (!b || !q) return;
     if (b.dataset.doc) { closeDrawer(); window.HADMIN.openDocById(b.dataset.doc); return; }
     const act = b.dataset.act;
-    if (act === 'doc') { closeDrawer(); window.HADMIN.newDocFromQuote(q); }
+    if (act === 'doc') {
+      if (timesDirty()) {
+        if (!confirm('넣은 운행 시간이 아직 저장되지 않았습니다.\n확정 저장하고 견적서를 만들까요?')) return;
+        if (!await saveTimes()) return;
+      }
+      closeDrawer(); window.HADMIN.newDocFromQuote(q);
+    }
+    else if (act === 'share' || act === 'unshare') { b.disabled = true; await shareEstimate(act === 'share'); b.disabled = false; }
+    else if (act === 'mail') window.HADMIN.mailDocById(qDocs.find(x => x.type === 'estimate').id);
+    else if (act === 'guide') copyGuide();
     else if (act === 'dispatch') addToDispatch();
     else if (act === 'dispatch-open') { closeDrawer(); window.HADMIN.dispatchDate(q.depart_date); openTab('dispatch'); }
     else document.querySelector(`#dSteps [data-st="${act}"]`).click();

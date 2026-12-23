@@ -503,35 +503,9 @@
 
   function showDone(code, p) {
     $('doneCode').innerHTML = esc(code).replace(/-(?=\d)/, '-<wbr>');   // 줄이 넘치면 회사명 뒤에서만 나눔
-    const r = p.route, dayFull = d => { const [y, m, n] = d.split('-').map(Number); return `${y}년 ${m}월 ${n}일(${'일월화수목금토'[new Date(y, m - 1, n).getDay()]})`; };
-    const date = r.regular ? `${dayFull(p.depart_date)}부터${p.return_date ? ` ${dayFull(p.return_date)}까지` : ''}`
-      : p.return_date && p.return_date !== p.depart_date ? `${dayFull(p.depart_date)} ~ ${dayFull(p.return_date)}`
-      : dayFull(p.depart_date) + (p.trip_type === '왕복' ? ' · 당일 왕복' : '');
-    // 한 줄에 한 곳씩: 출발 → 경유지 1, 2 … → 도착
-    const sub = o => [o.address && o.address !== o.name ? o.address : '', o.detail].filter(Boolean).join(' · ');
-    const leg = (from, leave, wps, to, by) => [
-      { role: '출발', name: from.name || from.address, time: leave ? `${timeKo(leave)} 출발` : '', sub: sub(from) },
-      ...wps.map((w, n) => ({ role: '경유지', no: n + 1, name: w.name || w.address, time: w.time ? `${timeKo(w.time)} 출발 희망` : '', must: w.fixed, sub: sub(w) })),
-      { role: '도착', name: to.name || to.address, time: by ? `늦어도 ${timeKo(by)} 도착` : '', sub: sub(to) },
-    ];
-    const rows = [
-      { k: '운행', v: `${p.service} · ${p.trip_type}` + (r.regular ? ` (${r.regular.days} · ${r.regular.mode})` : '') },
-      { k: '일정', v: date },
-      { k: hasBack() ? '가는 편' : '경로', stops: leg(r.origin, p.depart_time, r.waypoints, r.destination, r.arrive_by) },
-      ...(hasBack() ? [{ k: '돌아오는 편', stops: leg({ name: r.destination.name || r.destination.address }, p.return_time, r.return_waypoints, r.return_destination || { name: r.origin.name || r.origin.address }, r.return_arrive_by) }] : []),
-      { k: '인원', v: `${p.passengers}명` + (p.wheelchairs && +p.wheelchairs > 0 ? ` (휠체어 ${p.wheelchairs}명)` : '') },
-      ...(p.vehicle_type ? [{ k: '희망 차량', v: p.vehicle_type + (p.vehicle_count && !p.vehicle_type.includes('대 +') ? ` ${p.vehicle_count}대` : '') }] : []),
-      ...(p.org_name ? [{ k: '회사·단체', v: [p.org_name, p.org_dept].filter(Boolean).join(' · ') }] : []),
-      { k: p.org_name ? '담당자' : '성함', v: `${p.contact_name} · ${p.phone}` },
-      ...(p.message ? [{ k: '요청사항', v: p.message }] : []),
-    ];
+    const rows = window.HRECEIPT.rowsFrom(p);
     $('doneSummary').innerHTML = window.HRECEIPT.html(rows);
-    const paper = window.HRECEIPT.prepare({ code, at: dayFull(today), rows });
-    const fail = () => { $('doneSaveNote').textContent = '저장하지 못했습니다. 버튼을 다시 눌러 주세요.'; };
-    $('doneImage').addEventListener('click', () => paper.image().catch(fail));
-    if (window.HRECEIPT.inApp) { $('doneSave').hidden = true; $('donePrint').hidden = true; }   // 카카오톡 같은 앱 안에서는 되지 않는 버튼을 숨김
-    $('donePrint').addEventListener('click', () => paper.print().catch(fail));
-    $('doneSave').addEventListener('click', () => paper.save().catch(fail));
+    window.HRECEIPT.actions($('doneActions'), $('doneSaveNote'), { code, at: window.HRECEIPT.dayFull(today), rows });
     document.querySelector('.quote-section').hidden = true;
     document.querySelector('.page-hero').hidden = true;
     $('quoteDone').hidden = false;

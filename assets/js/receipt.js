@@ -12,8 +12,40 @@
     return rows.map(r => `<div><dt>${esc(r.k)}</dt><dd>${r.stops ? `<ol class="done-route">${r.stops.map(stop).join('')}</ol>` : esc(r.v)}</dd></div>`).join('');
   }
 
+  // 견적 문의 한 건 → 접수증 줄 (접수 직후 화면과 '견적 확인하기'가 같이 씀)
+  // q: submit_quote_request에 보낸 값 또는 lookup_quote가 돌려준 값. confirmed_times가 있으면 확정 시간을 보여 줌
+  const dayFull = d => { const [y, m, n] = String(d).slice(0, 10).split('-').map(Number); return `${y}년 ${m}월 ${n}일(${'일월화수목금토'[new Date(y, m - 1, n).getDay()]})`; };
+  function rowsFrom(q) {
+    const r = q.route || {}, reg = r.regular, ok = q.confirmed_times || {}, ko = window.HTIME.timeKo;
+    const back = q.trip_type === '왕복' || (q.trip_type === '정기 운행' && (reg || {}).mode !== '편도') || !!q.return_time;
+    const date = !q.depart_date ? '미정'
+      : reg ? `${dayFull(q.depart_date)}부터${q.return_date ? ` ${dayFull(q.return_date)}까지` : ''}`
+      : q.return_date && q.return_date !== q.depart_date ? `${dayFull(q.depart_date)} ~ ${dayFull(q.return_date)}`
+      : dayFull(q.depart_date) + (q.trip_type === '왕복' && q.return_date ? ' · 당일 왕복' : '');
+    const nm = o => o ? o.name || o.address || '' : '';
+    const sub = o => [o.address && o.address !== o.name ? o.address : '', o.detail].filter(Boolean).join(' · ');
+    const at = (key, act, wish) => ok[key] ? `${ko(ok[key])} ${act} 확정` : wish;
+    const leg = (pre, from, leave, wps, to, by) => [
+      { role: '출발', name: nm(from), time: at(pre ? 'ret' : 'depart', '출발', leave ? `${ko(leave)} 출발` : ''), sub: sub(from) },
+      ...(wps || []).map((w, n) => ({ role: '경유지', no: n + 1, name: nm(w), time: at(`${pre}wp${n}`, '출발', w.time ? `${ko(w.time)} 출발 희망` : ''), must: w.fixed && !ok[`${pre}wp${n}`], sub: sub(w) })),
+      { role: '도착', name: nm(to), time: at(pre ? 'ret_arrive' : 'arrive', '도착', by ? `늦어도 ${ko(by)} 도착` : ''), sub: sub(to) },
+    ];
+    const from = nm(r.origin) ? r.origin : { name: q.origin }, to = nm(r.destination) ? r.destination : { name: q.destination };
+    return [
+      { k: '운행', v: [q.service, q.trip_type].filter(Boolean).join(' · ') + (reg ? ` (${reg.days} · ${reg.mode})` : '') },
+      { k: '일정', v: date },
+      { k: back ? '가는 편' : '경로', stops: leg('', from, q.depart_time, r.waypoints, to, r.arrive_by) },
+      ...(back ? [{ k: '돌아오는 편', stops: leg('r', { name: nm(to) }, q.return_time, r.return_waypoints, nm(r.return_destination) ? r.return_destination : { name: nm(from) }, r.return_arrive_by) }] : []),
+      { k: '인원', v: `${q.passengers}명` + (+q.wheelchairs > 0 ? ` (휠체어 ${q.wheelchairs}명)` : '') },
+      ...(q.vehicle_type ? [{ k: '희망 차량', v: q.vehicle_type + (q.vehicle_count && !q.vehicle_type.includes('대 +') ? ` ${q.vehicle_count}대` : '') }] : []),
+      ...(q.org_name ? [{ k: '회사·단체', v: [q.org_name, q.org_dept].filter(Boolean).join(' · ') }] : []),
+      { k: q.org_name ? '담당자' : '성함', v: `${q.contact_name} · ${String(q.phone).replace(/^(01\d)-?(\d{3,4})-?(\d{4})$/, '$1-$2-$3')}` },
+      ...(q.message ? [{ k: '요청사항', v: q.message }] : []),
+    ];
+  }
+
   // ---------- A4 종이에 그리기 ----------
-  const SCALE = 2;
+  const SCALE = 2, TITLE = '견적 요청 접수증', FOOT = '이 문서는 견적 요청이 접수되었음을 알려 드리는 확인용입니다. 금액과 운행 시간은 담당자가 따로 안내해 드립니다.';
   const INK = '#0F1B33', TEXT = '#2B3547', MUTED = '#66718A', LINE = '#DDE2EC', BLUE = '#2F4BC7', RED = '#C5221F', SOFT = '#F3F5FA';
 
   // 한 장에 들어가도록 글자를 조금씩 줄여 보고(최대 약 20%), 그래도 넘치면 원래 크기로 여러 장
@@ -26,10 +58,10 @@
     const end = {}; await drawAt(data, 1, 8000, end);
     return (await drawAt(data, 1, Math.ceil(end.y) + 130))[0];
   }
-  async function drawAt({ code, at, rows }, zoom, tall, end) {
+  async function drawAt({ code, at, rows, title = TITLE, foot = FOOT }, zoom, tall, end) {
     const W = tall ? 520 : 794 * zoom, H = tall || 1123 * zoom, M = tall ? 34 : 64, LABEL = tall ? 92 : 118, PX = end ? .05 : SCALE;
     const family = getComputedStyle(document.body).fontFamily;
-    const all = '홍익관광견적요청접수증번호일경유지출발도착꼭켜야함문의대표전화' + code + at + rows.map(r => r.k + (r.v || '') + (r.stops || []).map(s => s.role + s.name + (s.time || '') + (s.sub || '')).join('')).join('');
+    const all = '홍익관광견적요청접수증번호일경유지출발도착꼭켜야함문의대표전화' + title + foot + code + at + rows.map(r => r.k + (r.v || '') + (r.stops || []).map(s => s.role + s.name + (s.time || '') + (s.sub || '')).join('')).join('');
     if (document.fonts && document.fonts.load) await Promise.all([500, 700, 800].map(w => document.fonts.load(`${w} 16px ${family}`, all))).catch(() => {});
     const pages = []; let c, y;
     const font = (size, weight = 500) => { c.font = `${weight} ${size}px ${family}`; };
@@ -56,7 +88,7 @@
       c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); pages.push(cv);
       if (first) {
         text('홍익관광', M, 84, 17, 800, BLUE);
-        text('견적 요청 접수증', M, 122, 30, 800, INK);
+        text(title, M, 122, 30, 800, INK);
         text(`접수일 ${at}`, W - M, 122, 14, 500, MUTED, 'right');
         rule(142, INK, 2);
         c.fillStyle = SOFT; c.fillRect(M, 162, W - M * 2, 68);
@@ -105,7 +137,7 @@
     pages.forEach((cv, i) => {
       c = cv.getContext('2d');
       rule(H - (tall ? 112 : 98));
-      wrap('이 문서는 견적 요청이 접수되었음을 알려 드리는 확인용입니다. 금액과 운행 시간은 담당자가 따로 안내해 드립니다.', W - M * 2, 12.5, 500)
+      wrap(foot, W - M * 2, 12.5, 500)
         .forEach((l, n) => text(l, M, H - (tall ? 88 : 74) + n * 18, 12.5, 500, MUTED));
       text('홍익관광 · 대표전화 02-3141-8500', M, H - 52, 13, 700, INK);
       if (pages.length > 1) text(`${i + 1} / ${pages.length}`, W - M, H - 52, 12.5, 500, MUTED, 'right');
@@ -134,7 +166,45 @@
     return new Blob(parts, { type: 'application/pdf' });
   }
 
+  // 문서 모양(HTML, 안쪽 style만 씀)을 A4 한 장 PDF로. 화면의 다른 꾸밈이 섞이지 않게 따로 떼어 그림
+  async function fromHtml(inner) {
+    const W = 760, S = 2.6, css = '<style>*{box-sizing:border-box}table{border-spacing:0}</style>';
+    const host = document.createElement('div'); host.style.cssText = `all:initial;position:fixed;left:-9999px;top:0;width:${W}px`;
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = `<div style="width:${W}px;background:#fff;line-height:1.5;word-break:keep-all;overflow-wrap:break-word">${css}${inner}</div>`;
+    document.body.append(host);
+    try {
+      await Promise.all([...root.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
+      const h = Math.ceil(root.firstElementChild.getBoundingClientRect().height), xml = new XMLSerializer().serializeToString(root.firstElementChild);
+      const img = new Image();
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${W * S}" height="${h * S}" viewBox="0 0 ${W} ${h}"><foreignObject width="${W}" height="${h}">${xml}</foreignObject></svg>`);
+      await img.decode();
+      const cv = document.createElement('canvas'), c = cv.getContext('2d'); cv.width = Math.round(794 * S); cv.height = Math.round(1123 * S);
+      c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+      const k = Math.min(706 / W, 1035 / h);
+      c.drawImage(img, (794 - W * k) / 2 * S, 44 * S, W * k * S, h * k * S);
+      return toPdf([cv]);
+    } finally { host.remove(); }
+  }
+
   const IN_APP = /KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|Line\//i;
+  const IOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  // 카톡·문자로 보낼 짧은 글 (전화번호는 넣지 않음)
+  function shareText({ code, rows, title }) {
+    const v = k => (rows.find(r => r.k === k) || {}).v, sum = v('견적 합계');
+    return [`[홍익관광] ${title || '견적 요청 접수'}`, `접수번호: ${code}`, `일정: ${v('일정')}`, `경로: ${rows.find(r => r.stops).stops.map(s => s.name).join(' → ')}`, `인원: ${v('인원')}`,
+      ...(sum ? [`견적 합계: ${sum}`] : []), '', '견적 확인하기 (접수번호와 전화번호 입력)', new URL('check.html', location.href).href, '문의: 02-3141-8500'].join('\n');
+  }
+  // 저장·보내기 버튼 묶음. 휴대폰에만 카톡·문자, 카카오톡 같은 앱 안에서는 안 되는 PDF·출력을 뺌
+  function actions(box, note, data) {
+    const paper = prepare(data), phone = matchMedia('(pointer: coarse)').matches, inApp = IN_APP.test(navigator.userAgent), first = note.textContent;
+    const list = [['image', '이미지로 저장'], ...(phone ? [['talk', '카톡으로 보내기'], ['sms', '문자로 보내기']] : []), ...(inApp ? [] : [['save', 'PDF로 저장']]), ...(inApp || phone ? [] : [['print', '출력하기']])];
+    box.innerHTML = list.map(([k, t], i) => `<button type="button" class="btn ${i ? 'btn-line' : 'btn-primary'}${k === 'talk' || k === 'sms' ? ' half' : ''}" data-do="${k}">${t}</button>`).join('');
+    box.onclick = async e => {
+      const b = e.target.closest('[data-do]'); if (!b) return;
+      try { note.textContent = (await paper[b.dataset.do]()) || first; } catch (err) { note.textContent = '처리하지 못했습니다. 버튼을 다시 눌러 주세요.'; }
+    };
+  }
   function viewer(blob) {
     const r = new FileReader();
     r.onload = () => {
@@ -155,6 +225,7 @@
       sheet.replaceChildren(...pages.map(cv => { const i = new Image(); i.alt = ''; i.src = cv.toDataURL('image/png'); return i; }));
       return Promise.all([...sheet.children].map(i => i.decode().catch(() => {}))).then(() => pages);
     });
+    const fileName = `홍익관광 ${data.title ? '견적 안내' : '접수증'} ${data.code}`;
     const tall = drawTall(data).then(cv => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('image')), 'image/png')));
     tall.catch(() => {});
     const file = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
@@ -163,8 +234,7 @@
       // 이미지 저장: 아이폰은 공유창의 '이미지 저장'(사진첩), 그 밖에는 바로 내려받기.
       // 카카오톡 같은 앱 안의 창은 내려받기를 막으므로 이미지를 크게 띄워 길게 눌러 저장하게 함
       image: async () => {
-        const blob = await tall, name = `홍익관광 접수증 ${data.code}.png`, ua = navigator.userAgent;
-        const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), inApp = IN_APP.test(ua);
+        const blob = await tall, name = `${fileName}.png`, ios = IOS(), inApp = IN_APP.test(navigator.userAgent);
         if (ios && navigator.canShare) {
           const f = new File([blob], name, { type: 'image/png' });
           if (navigator.canShare({ files: [f] })) {
@@ -173,11 +243,21 @@
         }
         if (inApp || ios) viewer(blob); else file(blob, name);
       },
+      // 카톡으로: 휴대폰 공유 창(여기서 카카오톡을 고름). 공유 창이 없는 곳(카카오톡 안 등)에서는 글을 복사해 줌
+      talk: async () => {
+        const f = new File([await tall], `${fileName}.png`, { type: 'image/png' }), t = shareText(data);
+        const what = navigator.canShare && navigator.canShare({ files: [f] }) ? { files: [f] } : navigator.share ? { text: t } : null;
+        if (what) { try { await navigator.share(what); return ''; } catch (e) { if (e.name === 'AbortError') return ''; } }
+        await navigator.clipboard.writeText(t);
+        return '접수 내용을 복사했습니다. 카카오톡 대화창에 붙여넣어 주세요.';
+      },
+      // 문자로: 문자 앱을 내용이 채워진 채로 엶 (받는 사람은 손님이 고름)
+      sms: async () => { location.href = `sms:${IOS() ? '&' : '?'}body=${encodeURIComponent(shareText(data))}`; return ''; },
       print: () => ready.then(() => window.print()),
       save: () => ready.then(pages => {
-        file(toPdf(pages), `홍익관광 접수증 ${data.code}.pdf`);
+        file(toPdf(pages), `${fileName}.pdf`);
       }),
     };
   }
-  window.HRECEIPT = { html, prepare, toPdf, inApp: IN_APP.test(navigator.userAgent) };
+  window.HRECEIPT = { html, rowsFrom, dayFull, actions, prepare, toPdf, fromHtml };
 })();
