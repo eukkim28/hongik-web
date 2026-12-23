@@ -92,6 +92,18 @@
       </article>`;
     }).join('');
 
+    // 세로로 찍은 사진은 잘리지 않게 전체를 보여 주고, 남는 양옆은 같은 사진을 흐리게 깔아 채움
+    list.querySelectorAll('.v-main').forEach(btn => {
+      const img = btn.querySelector('img');
+      const fit = () => {
+        const tall = img.naturalHeight > img.naturalWidth;
+        btn.classList.toggle('tall', tall);
+        btn.style.setProperty('--bg', tall ? `url("${img.currentSrc || img.src}")` : 'none');
+      };
+      img.addEventListener('load', fit);
+      if (img.complete && img.naturalWidth) fit();
+    });
+
     // 썸네일 → 대표 사진 교체, 대표 사진 → 크게 보기
     list.addEventListener('click', e => {
       const t = e.target.closest('.thumb');

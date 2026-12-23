@@ -394,6 +394,9 @@ p { text-wrap: pretty; }
 .v-main { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-soft); aspect-ratio: 16 / 10.5; cursor: zoom-in; }
 .v-main img { width: 100%; height: 100%; object-fit: cover; transition: transform .5s; }
 .v-main:hover img { transform: scale(1.03); }
+.v-main.tall::before { content: ''; position: absolute; inset: -30px; background: var(--bg) center / cover; filter: blur(22px) brightness(.72); }
+.v-main.tall img { position: relative; object-fit: contain; }
+.v-main.tall .v-zoom { z-index: 1; }
 .v-zoom { position: absolute; right: 14px; bottom: 14px; padding: 7px 14px; border-radius: 999px; background: rgba(7, 15, 34, .72); color: #fff; font-size: 13px; font-weight: 600; backdrop-filter: blur(4px); }
 .v-thumbs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-top: 12px; }
 .thumb { padding: 0; border: 2px solid transparent; border-radius: 10px; overflow: hidden; aspect-ratio: 4 / 3; background: var(--bg-soft); opacity: .7; transition: .15s; }
