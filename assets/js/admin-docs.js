@@ -264,7 +264,7 @@
   A.newDocForClient = (c, type) => { pendingClient = { c, type: TYPES[type] ? type : 'estimate' }; A.openTab('docs'); };
   function docFromQuote(q) {
     const d = blankDoc('estimate');
-    d.client = q.org_name || q.contact_name || ''; d.client_manager = q.org_name ? q.contact_name : ''; d.client_phone = fmtPhone(q.phone); d.quote_id = q.id; d.client_id = q.client_id || null;
+    d.client = q.org_name || q.contact_name || ''; d.client_manager = q.org_name ? [q.org_dept, q.contact_name].filter(Boolean).join(' ') : ''; d.client_phone = fmtPhone(q.phone); d.quote_id = q.id; d.client_id = q.client_id || null;
     const car = q.vehicle_type === '휠체어 리프트' ? '리프트' : (q.vehicle_type || '');
     const route = `${q.origin} → ${q.destination}${q.trip_type === '왕복' ? ' (왕복)' : q.trip_type === '편도' ? ' (편도)' : ''}`;
     const when = md(q.depart_date) + (q.return_date && q.return_date !== q.depart_date ? `~${md(q.return_date)}` : '');

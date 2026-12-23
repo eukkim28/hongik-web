@@ -268,12 +268,25 @@
       m.textContent = msg;
     } else if (m) m.remove();
   }
+  // 연락처: 회사·단체 / 개인 (개인이면 회사·부서 칸을 숨기고 보내지 않음)
+  const isPerson = () => checked('customer_type') === '개인';
+  function syncCustomer() {
+    const person = isPerson();
+    $('orgField').hidden = $('deptField').hidden = person;
+    setLabel('contactLabel', person ? '성함' : '담당자 성함', true);
+    if (person) fieldError($('org_name'), '');
+    fieldError($('contact_name'), '');
+  }
+  form.querySelectorAll('input[name="customer_type"]').forEach(r => r.addEventListener('change', syncCustomer));
+  syncCustomer();
+
   function validate() {
     const errs = [];
     const need = [
       ['depart_date', checked('trip_type') === '정기 운행' ? '운행 시작일을 선택해 주세요' : '출발일을 선택해 주세요'],
       ['passengers', '탑승 인원을 입력해 주세요'],
-      ['contact_name', '담당자 성함을 입력해 주세요'],
+      ...(isPerson() ? [] : [['org_name', '회사·단체명을 입력해 주세요']]),
+      ['contact_name', isPerson() ? '성함을 입력해 주세요' : '담당자 성함을 입력해 주세요'],
     ];
     need.forEach(([id, msg]) => {
       const bad = !$(id).value.trim();
@@ -359,7 +372,8 @@
       wheelchairs: $('wheelchairField').hidden ? '' : val('wheelchairs'),
       vehicle_type: vehicleTypeOut(),
       vehicle_count: val('vehicle_count') || (/^우등 (\d+)대 \+ 대형 (\d+)대$/.exec(vehicleTypeOut()) || []).slice(1).reduce((x, y) => x + +y, 0) || '',
-      org_name: val('org_name'),
+      org_name: isPerson() ? '' : val('org_name'),
+      org_dept: isPerson() ? '' : val('org_dept'),
       contact_name: val('contact_name'),
       phone: val('phone'),
       email: val('email'),
@@ -392,7 +406,8 @@
       ...(hasBack() ? [['돌아오는 편', [p.destination, ...r.return_waypoints.map(w => w.name || w.address), p.origin].join(' → ') + (p.return_time ? ` · ${timeKo(p.return_time)} 출발` : '')]] : []),
       ['인원', `${p.passengers}명` + (p.wheelchairs && +p.wheelchairs > 0 ? ` (휠체어 ${p.wheelchairs}명)` : '')],
       ...(p.vehicle_type ? [['희망 차량', p.vehicle_type + (p.vehicle_count && !p.vehicle_type.includes('대 +') ? ` ${p.vehicle_count}대` : '')]] : []),
-      ['담당자', `${p.contact_name} · ${p.phone}`],
+      ...(p.org_name ? [['회사·단체', [p.org_name, p.org_dept].filter(Boolean).join(' · ')]] : []),
+      [p.org_name ? '담당자' : '성함', `${p.contact_name} · ${p.phone}`],
     ];
     $('doneSummary').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
     document.querySelector('.quote-section').hidden = true;
