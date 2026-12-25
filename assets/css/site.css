@@ -1096,3 +1096,25 @@ p { text-wrap: pretty; }
   .q-addr { flex-wrap: wrap; }
   .q-addr-btn { width: 100%; }
 }
+
+/* 여행상품: 시즌종료 표시 · 분류 · 일정 시간표 (2026-12-25) */
+.trip-img { position: relative; }
+.trip-badge { position: absolute; left: 14px; top: 14px; padding: 6px 12px; border-radius: 999px; background: rgba(10, 22, 48, .88); color: #fff; font-size: 13.5px; font-weight: 700; }
+.trip.is-ended .trip-img img { filter: grayscale(.65); opacity: .85; }
+.travel-selects { display: flex; align-items: center; gap: 10px; }
+.travel-selects select { height: 42px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: #fff; color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; }
+.trip-highlights li b, .trip-highlights li span { display: block; }
+.trip-highlights li span { margin-top: 4px; color: var(--text); font-weight: 500; font-size: 15px; line-height: 1.55; }
+.it-body .it-line { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.it-line li { position: relative; display: grid; grid-template-columns: 58px 1fr; gap: 22px; padding: 0 0 18px; }
+.it-line li:last-child { padding-bottom: 0; }
+.it-line li::before { content: ''; position: absolute; left: 65px; top: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--blue); }
+.it-line li::after { content: ''; position: absolute; left: 69px; top: 22px; bottom: -6px; width: 1px; background: var(--line); }
+.it-line li:last-child::after { display: none; }
+.it-time { color: var(--blue); font-weight: 700; font-variant-numeric: tabular-nums; }
+.it-line strong { color: var(--ink); font-weight: 700; }
+.it-line em { margin-left: 8px; font-style: normal; color: var(--muted); font-size: 14px; }
+.it-line p { margin: 2px 0 0; color: var(--text); font-size: 15.5px; line-height: 1.6; }
+.it-body > b { margin-bottom: 16px !important; }
+@media (max-width: 960px) { .travel-selects { width: 100%; } .travel-selects select { flex: 1; min-width: 0; height: 46px; font-size: 16px; } }
+@media (max-width: 640px) { .it-line li { grid-template-columns: 48px 1fr; gap: 20px; } .it-line li::before { left: 53px; } .it-line li::after { left: 57px; } }

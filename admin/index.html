@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
   <title>관리자 | 홍익관광</title>
-  <link rel="stylesheet" href="../assets/css/site.css?v=55" />
-  <link rel="stylesheet" href="../assets/css/admin.css?v=58" />
+  <link rel="stylesheet" href="../assets/css/site.css?v=57" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=59" />
 </head>
 <body class="admin">
 
@@ -375,9 +375,10 @@
     <!-- 여행상품 -->
     <main class="a-main" data-panel="trips" hidden>
       <div class="a-toolbar">
-        <div><h2 class="a-h2">여행상품</h2><p class="a-sub">공개로 표시한 상품만 홈페이지에 보입니다. 위에 있을수록 먼저 보입니다.</p></div>
+        <div><h2 class="a-h2">여행상품</h2><p class="a-sub">승인한 상품만 홈페이지에 보입니다. 회사 비용·권장 견적·추천 숙소는 관리자만 봅니다.</p></div>
         <div class="a-tools"><a class="a-btn" href="../travel.html" target="_blank" rel="noopener">홈페이지에서 보기 ↗</a><button class="btn btn-primary a-new" data-new="trips">+ 새 여행상품</button></div>
       </div>
+      <div class="chips tc-tabs" id="tripsTabs"></div>
       <div class="c-list" id="tripsList"></div>
     </main>
 
@@ -579,13 +580,19 @@
         <h3>6. 여행상품 관리</h3>
         <ul>
           <li><b>여행상품</b> 탭에서 <b>+ 새 여행상품</b>을 누르거나, 목록의 <b>편집</b>을 누르면 편집 창이 열립니다.</li>
-          <li><b>상품명</b>은 꼭 입력하세요. 나머지(기간, 출발지, 소개, 일정, 포함/불포함, 가격)는 채운 항목만 홈페이지에 나옵니다.</li>
+          <li><b>상품명</b>은 꼭 입력하세요. 나머지(기간, 출발지, 소개, 일정, 포함/불포함)는 채운 항목만 홈페이지에 나옵니다.</li>
           <li><b>이런 곳을 갑니다 · 포함 · 불포함</b>은 <b>한 줄에 하나씩</b> 적습니다.</li>
           <li><b>일정</b>은 <b>+ 일정 추가</b>로 날짜(1일차, 2일차…)를 늘리고, 각 날짜의 세부 일정도 한 줄에 하나씩 적습니다.</li>
-          <li><b>가격</b>을 숫자로 적으면 "○○원~"으로, 비워두면 <b>가격 안내 문구</b>(예: 인원에 따라 견적)가 대신 나옵니다.</li>
+          <li><b>승인 대기</b>: 시즌 코스는 먼저 여기에 들어옵니다. <b>손님 화면 미리보기</b>로 보고 <b>승인하고 공개</b> 또는 <b>버림</b>을 누르세요. 버린 상품은 지워지지 않고 <b>숨김</b>에 남습니다.</li>
+          <li><b>시즌 시작일·종료일</b>을 넣으면 종료일 다음 날부터 홈페이지에 <b>[시즌종료]</b>로 표시됩니다. 상품은 계속 보이고, 목록 뒤쪽으로 갑니다.</li>
+          <li><b>종류</b>가 홈페이지의 분류 탭이 됩니다. 꽃·축제, 바다·섬, 산·자연, 역사·문화, 기차여행 중에서 고르세요.</li>
+          <li><b>회사 비용</b>: 편집 창 아래에서 차량·기사·입장료·식사·숙박 비용을 봅니다. <b>계산 인원</b>을 바꾸면 합계와 1인 비용이 다시 계산됩니다. 기준이 <b>1인</b>이면 인원수, <b>객실</b>이면 2인 1실 객실 수를 곱합니다. 손님에게는 보이지 않습니다.</li>
+          <li><b>권장 견적</b>: <b>전세버스 요금 + 실비(입장료·식사·숙박 등) + 진행비</b>로 계산한 금액입니다. 20명부터 44명까지 인원별 1인 금액과 남는 금액이 표로 나오고, 비슷한 상품의 시세와 비교할 수 있습니다. 실제 금액은 견적서에서 정하세요.</li>
+          <li><b>추천 숙소</b>는 1박 이상 상품에만 나옵니다. 요금은 조사 시점 기준이니 예약 전에 단체 요금을 전화로 확인하세요.</li>
+          <li><b>요금</b>은 금액 대신 안내 문구로만 나오고, 손님은 견적 문의로 연결됩니다.</li>
           <li><b>사진 올리기</b>로 여러 장을 한 번에 올릴 수 있습니다. <b>첫 번째 사진이 대표 사진</b>이고, ← → 버튼으로 순서를 바꿉니다. 큰 사진도 자동으로 줄여서 올라갑니다.</li>
           <li><b>홈페이지에 공개</b>를 체크하고 저장해야 고객에게 보입니다. 공개 전에는 <b>미리보기</b>로 확인하세요(로그인한 상태에서만 보임).</li>
-          <li>목록의 <b>▲ ▼</b>로 보이는 순서를 바꿉니다. 홈 화면에는 맨 위 3개가 나옵니다.</li>
+          <li>목록의 <b>▲ ▼</b>로 보이는 순서를 바꿉니다. 홈 화면에는 하나개 셔틀과 맨 위 상품 2개가 나옵니다. 시즌종료 상품은 뒤로 갑니다.</li>
           <li>지금 들어 있는 <b>[예시]</b> 상품은 화면 확인용입니다. 실제 상품으로 고치거나 삭제하세요.</li>
         </ul>
 
@@ -823,6 +830,6 @@
   <script src="../assets/js/admin-drivers.js?v=59"></script>
   <script src="../assets/js/admin-clients.js?v=41"></script>
   <script src="../assets/js/admin-docs.js?v=49"></script>
-  <script src="../assets/js/admin-content.js?v=41"></script>
+  <script src="../assets/js/admin-content.js?v=42"></script>
 </body>
 </html>

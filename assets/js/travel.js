@@ -7,7 +7,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const won = n => Number(n).toLocaleString('ko-KR') + '원';
   const priceText = p => p.price ? `${won(p.price)}~${p.price_note ? ` <small>${esc(p.price_note)}</small>` : ''}` : esc(p.price_note || '견적 문의');
-  const COLS = 'slug,title,category,duration,departure,season,summary,price,price_note,cover_url,sort_order';
+  const COLS = 'slug,title,category,duration,departure,season,summary,price,price_note,cover_url,sort_order,region,season_start,season_end';
 
   // 하나개 셔틀: 여행상품 맨 앞에 항상 고정 (관리자 상품 목록과 별개, 예약은 셔틀 예약 사이트)
   const PINNED = `
@@ -23,11 +23,11 @@
 
   function card(p) {
     return `
-      <a class="trip reveal" href="trip.html?p=${encodeURIComponent(p.slug)}">
-        <div class="trip-img"><img src="${esc(p.cover_url || 'assets/img/travel-coast.webp')}" alt="${esc(p.title)}" loading="lazy" /></div>
+      <a class="trip reveal${ended(p) ? ' is-ended' : ''}" href="trip.html?p=${encodeURIComponent(p.slug)}">
+        <div class="trip-img"><img src="${esc(p.cover_url || 'assets/img/travel-coast.webp')}" alt="${esc(p.title)}" loading="lazy" />${ended(p) ? '<span class="trip-badge">시즌종료</span>' : ''}</div>
         <div class="trip-body">
-          <span class="trip-meta">${esc([p.category, p.duration].filter(Boolean).join(' · '))}</span>
-          <h3>${esc(p.title)}</h3>
+          <span class="trip-meta">${esc([p.region, p.duration, p.season].filter(Boolean).join(' · '))}</span>
+          <h3>${ended(p) ? '[시즌종료] ' : ''}${esc(p.title)}</h3>
           <p>${esc(p.summary || '')}</p>
           <div class="trip-foot"><span class="trip-price-sm">${priceText(p)}</span><span class="link-arrow">자세히</span></div>
         </div>
@@ -39,29 +39,66 @@
   }
 
   // ---------- 목록 ----------
+  const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // 한국 날짜
+  const ended = p => !!(p.season_end && p.season_end < today());
+  const seasonsOf = p => {
+    if (!p.season_start || !p.season_end) return ['연중'];
+    const name = m => (m >= 3 && m <= 5 ? '봄' : m >= 6 && m <= 8 ? '여름' : m >= 9 && m <= 11 ? '가을' : '겨울');
+    const out = new Set(), d = new Date(p.season_start + 'T00:00:00Z'), e = new Date(p.season_end + 'T00:00:00Z');
+    for (let i = 0; i < 12 && d <= e; i++) { out.add(name(d.getUTCMonth() + 1)); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1); }
+    return [...out];
+  };
+  const daysOf = p => { const m = /(\d+)\s*박/.exec(p.duration || ''); return m ? `${m[1]}박 ${+m[1] + 1}일` : '당일'; };
+  // 시즌이 끝난 상품은 숨기지 않고 [시즌종료]로 표시해 뒤로 보냄
+  const byOpen = rows => [...rows.filter(p => !ended(p)), ...rows.filter(ended)];
+  const PIN_INFO = { category: '바다·섬', duration: '당일' };
+
   async function list() {
     const box = $('travelList');
     const { data, error } = await sb.from('travel_products').select(COLS).eq('published', true)
       .order('sort_order').order('created_at', { ascending: false });
     box.setAttribute('aria-busy', 'false');
-    if (error || !data || !data.length) { box.innerHTML = PINNED; revealNew(box); $('travelCount').textContent = '1개 상품'; return; }
-
-    const cats = [...new Set(data.map(p => p.category).filter(Boolean))];
-    $('travelChips').insertAdjacentHTML('beforeend', cats.map(c => `<button class="chip" data-cat="${esc(c)}" role="tab">${esc(c)}</button>`).join(''));
-    function show(cat) {
-      const rows = cat === 'all' ? data : data.filter(p => p.category === cat);
-      const pin = cat === 'all' || cat === '버스여행'; // 기차여행 등 다른 분류에서는 셔틀을 뺌
+    const all = error || !data ? [] : byOpen(data);
+    const withPin = [PIN_INFO, ...all];
+    const ORDER = ['꽃·축제', '바다·섬', '산·자연', '역사·문화', '기차여행'];
+    const rank = c => (ORDER.indexOf(c) + 1 || 99);
+    const cats = [...new Set(withPin.map(p => p.category).filter(Boolean))].sort((x, y) => rank(x) - rank(y));
+    const cnt = c => withPin.filter(p => p.category === c).length;
+    $('travelChips').innerHTML = `<button class="chip active" data-cat="all" role="tab">전체 ${withPin.length}</button>`
+      + cats.map(c => `<button class="chip" data-cat="${esc(c)}" role="tab">${esc(c)} ${cnt(c)}</button>`).join('');
+    const fill = (id, label, vals) => { $(id).innerHTML = `<option value="">${label}</option>` + vals.map(v => `<option>${esc(v)}</option>`).join(''); };
+    fill('fSeason', '모든 계절', ['봄', '여름', '가을', '겨울', '연중'].filter(v => withPin.some(p => seasonsOf(p).includes(v))));
+    fill('fDays', '모든 기간', [...new Set(withPin.map(daysOf))].sort((x, y) => (x === '당일' ? 0 : parseInt(x, 10)) - (y === '당일' ? 0 : parseInt(y, 10))));
+    const want = new URLSearchParams(location.search).get('cat');
+    let cat = want && cats.includes(want) ? want : 'all';
+    function show() {
+      const se = $('fSeason').value, dy = $('fDays').value;
+      const ok = p => (cat === 'all' || p.category === cat) && (!se || seasonsOf(p).includes(se)) && (!dy || daysOf(p) === dy);
+      const rows = all.filter(ok), pin = ok(PIN_INFO);
       box.innerHTML = (pin ? PINNED : '') + rows.map(card).join('');
       revealNew(box);
-      $('travelCount').textContent = `${rows.length + (pin ? 1 : 0)}개 상품`;
+      const n = rows.length + (pin ? 1 : 0);
+      $('travelCount').textContent = `${n}개 상품`;
+      $('travelEmpty').hidden = n > 0;
       document.querySelectorAll('#travelChips .chip').forEach(b => b.classList.toggle('active', b.dataset.cat === cat));
     }
-    $('travelChips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) show(b.dataset.cat); });
-    const want = new URLSearchParams(location.search).get('cat');
-    show(want && cats.includes(want) ? want : 'all');
+    $('travelChips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) { cat = b.dataset.cat; show(); } });
+    $('fSeason').addEventListener('change', show);
+    $('fDays').addEventListener('change', show);
+    show();
   }
 
   // ---------- 상세 ----------
+  // "09:30 장소: 볼거리 (약 90분)" 꼴의 줄을 시각·장소·설명으로 나눠 보여줌 (꼴이 다르면 그대로)
+  function stop(line) {
+    const m = /^(\d{1,2}:\d{2}(?:\u00b7\d{1,2}:\d{2})*)\s+(.+)$/.exec(line);
+    let rest = m ? m[2] : line, dur = '';
+    const d = /\s*\((약\s*[^)]+)\)\s*$/.exec(rest);
+    if (d) { dur = d[1]; rest = rest.slice(0, d.index); }
+    const i = rest.indexOf(': ');
+    const name = i > 0 ? rest.slice(0, i) : rest, desc = i > 0 ? rest.slice(i + 2) : '';
+    return `<li><span class="it-time">${m ? esc(m[1]).replace(/\u00b7/g, '<br>') : ''}</span><div><strong>${esc(name)}</strong>${dur ? `<em>${esc(dur)}</em>` : ''}${desc ? `<p>${esc(desc)}</p>` : ''}</div></li>`;
+  }
   async function detail() {
     const qs = new URLSearchParams(location.search);
     const slug = qs.get('p') || '';
@@ -77,10 +114,10 @@
     const meta = document.querySelector('meta[name="description"]');
     if (meta && p.summary) meta.content = p.summary;
     $('crumbTitle').textContent = p.title;
-    $('tripTitle').textContent = p.title;
+    $('tripTitle').textContent = (ended(p) ? '[시즌종료] ' : '') + p.title;
     $('tripSummary').textContent = p.summary || '';
     $('tripCover').style.backgroundImage = `url('${p.cover_url || 'assets/img/travel-coast.webp'}')`;
-    $('tripMeta').innerHTML = [p.category, p.duration, p.season].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('');
+    $('tripMeta').innerHTML = [p.region, p.duration, p.season].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('');
 
     const photos = (Array.isArray(p.gallery) && p.gallery.length ? p.gallery : [p.cover_url]).filter(Boolean);
     $('tripGallery').innerHTML = `
@@ -94,14 +131,14 @@
 
     if (p.description) { $('tripDesc').innerHTML = esc(p.description).replace(/\n/g, '<br>'); $('blockDesc').hidden = false; }
     if (p.highlights && p.highlights.length) {
-      $('tripHighlights').innerHTML = p.highlights.map(h => `<li>${esc(h)}</li>`).join('');
+      $('tripHighlights').innerHTML = p.highlights.map(h => { const i = h.indexOf(':'); return i > 0 ? `<li><b>${esc(h.slice(0, i).trim())}</b><span>${esc(h.slice(i + 1).trim())}</span></li>` : `<li>${esc(h)}</li>`; }).join('');
       $('blockHighlights').hidden = false;
     }
     if (Array.isArray(p.itinerary) && p.itinerary.length) {
       $('tripItinerary').innerHTML = p.itinerary.map(d => `
         <div class="it-day">
           <div class="it-label">${esc(d.day)}</div>
-          <div class="it-body"><b>${esc(d.title || '')}</b><ul>${(d.items || []).map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>
+          <div class="it-body"><b>${esc(d.title || '')}</b><ol class="it-line">${(d.items || []).map(stop).join('')}</ol></div>
         </div>`).join('');
       $('blockItinerary').hidden = false;
     }
@@ -111,9 +148,11 @@
       $('blockInc').hidden = false;
     }
 
-    const facts = [['여행 기간', p.duration], ['출발', p.departure], ['추천 시기', p.season], ['최소 인원', p.min_people ? `${p.min_people}명 이상` : '']].filter(r => r[1]);
+    const facts = [['지역', p.region], ['여행 기간', p.duration], ['출발', p.departure], ['추천 시기', p.season], ['최소 인원', p.min_people ? `${p.min_people}명 이상` : '']].filter(r => r[1]);
     $('tripFacts').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
-    $('tripPrice').innerHTML = `<small>예상 금액</small><strong>${priceText(p)}</strong>`;
+    $('tripPrice').innerHTML = ended(p)
+      ? '<small>시즌종료</small><strong>다음 시즌 일정 문의</strong>'
+      : `<small>요금</small><strong>${priceText(p)}</strong>`;
     $('tripQuote').href = `quote.html?service=${encodeURIComponent('관광·여행')}&trip=${encodeURIComponent(p.slug)}&tripTitle=${encodeURIComponent(p.title)}`;
     // 모바일 하단 '견적 문의' 버튼도 이 상품으로 연결
     const mq = document.querySelector('.mobile-bar .m-quote');
@@ -124,9 +163,9 @@
   async function home() {
     const box = document.querySelector('[data-travel-home]');
     const { data, error } = await sb.from('travel_products').select(COLS).eq('published', true)
-      .order('sort_order').order('created_at', { ascending: false }).limit(2);
+      .order('sort_order').order('created_at', { ascending: false });
     if (error || !data || !data.length) return; // 불러오지 못하면 기존 카드 유지
-    box.innerHTML = PINNED + data.map(card).join('');
+    box.innerHTML = PINNED + byOpen(data).slice(0, 2).map(card).join('');
     revealNew(box);
   }
 
