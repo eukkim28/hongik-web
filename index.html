@@ -199,7 +199,7 @@
           <p class="section-desc">많은 인원이 한꺼번에 움직이는 행사는<br class="br-pc" /> 배차와 현장 인력을 따로 준비합니다.<br class="br-pc" /> <span style="white-space:nowrap">배차·운행</span>, <span style="white-space:nowrap">안전·정비</span>, 탑승 지원을 팀별로 나누어 맡습니다.</p>
           <ul class="record-list">
             <li><b>2018</b><span>평창 동계 패럴림픽 특장버스 임차 용역</span></li>
-            <li><b>2012-2019</b><span>고양 국제꽃박람회 셔틀 운행</span></li>
+            <li><b>2012-2019</b><span>고양 국제꽃박람회 공식 셔틀 운행</span></li>
             <li><b>1998-2018</b><span>에버랜드 정기 셔틀버스 운행</span></li>
             <li><b>2014-2016</b><span>무주 태권도원 MOU · 서천 국립생태원 MOU 및 셔틀 운행</span></li>
           </ul>
@@ -238,28 +238,20 @@
           </div>
           <a class="link-arrow reveal" href="travel.html">여행상품 전체 보기</a>
         </div>
-        <!-- 여행상품은 관리자에서 등록 → travel.js 가 최신 3개로 바꿔 그림 (아래는 불러오기 실패 시 기본 카드) -->
+        <!-- 여행상품은 관리자에서 등록 → travel.js 가 하나개 셔틀(고정) + 상품 2개로 바꿔 그림 (아래는 불러오기 실패 시 기본 카드) -->
         <div class="travel-grid" data-travel-home>
+          <a class="trip reveal" href="https://hongiktour.vercel.app/" target="_blank" rel="noopener">
+            <div class="trip-img"><img src="assets/img/fleet-sunset-7573.webp" alt="해 질 녘 해안도로를 달리는 홍익관광 버스" loading="lazy" /></div>
+            <div class="trip-body"><span class="trip-meta">셔틀버스 · 당일 왕복</span><h3>하나개 해수욕장 셔틀버스</h3><p>합정과 고속터미널에서 출발하는 왕복 셔틀입니다. 좌석은 온라인으로 예약합니다.</p></div>
+          </a>
           <a class="trip reveal" href="quote.html?service=관광·여행">
             <div class="trip-img"><img src="assets/img/travel-coast.webp" alt="동해안 해안도로" loading="lazy" /></div>
             <div class="trip-body"><span class="trip-meta">버스여행 · 1박 2일</span><h3>동해안 해안도로 일주</h3><p>바다를 따라 이어지는 동해안 대표 코스</p></div>
           </a>
           <a class="trip reveal" href="quote.html?service=관광·여행">
-            <div class="trip-img"><img src="assets/img/svc-tour-autumn.webp" alt="가을 단풍 산길" loading="lazy" /></div>
-            <div class="trip-body"><span class="trip-meta">단풍 시즌 · 당일</span><h3>설악 가을 단풍 투어</h3><p>단풍철 설악산을 둘러보는 당일 일정</p></div>
-          </a>
-          <a class="trip reveal" href="quote.html?service=관광·여행">
             <div class="trip-img"><img src="assets/img/travel-ktx-boarding-v2.webp" alt="기차역 앞에서 홍익관광 버스에 오르는 여행객" loading="lazy" /></div>
-            <div class="trip-body"><span class="trip-meta">KTX·SRT 연계</span><h3>테마 기차여행</h3><p>KTX·SRT와 버스를 이어 타는 여행</p></div>
+            <div class="trip-body"><span class="trip-meta">KTX·SRT 연계</span><h3>테마 기차여행</h3><p>기차와 버스를 연계한 코레일·SR 제휴 여행</p></div>
           </a>
-        </div>
-        <div class="hanagae-banner reveal" style="margin-top:40px">
-          <div>
-            <small>온라인 예약</small>
-            <h3>하나개 해수욕장 셔틀버스</h3>
-            <p>합정과 고속터미널에서 출발하는 왕복 셔틀입니다. 좌석은 온라인으로 예약합니다.</p>
-          </div>
-          <a class="btn" href="https://hongiktour.vercel.app/" target="_blank" rel="noopener">셔틀 예약하기</a>
         </div>
       </div>
     </section>
@@ -352,7 +344,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="assets/js/config.js?v=55"></script>
-  <script src="assets/js/travel.js?v=55"></script>
+  <script src="assets/js/travel.js?v=56"></script>
   <script src="assets/js/fleet.js?v=55"></script>
   <script src="assets/js/site.js?v=55"></script>
 </body>

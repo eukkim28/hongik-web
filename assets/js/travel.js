@@ -9,6 +9,18 @@
   const priceText = p => p.price ? `${won(p.price)}~${p.price_note ? ` <small>${esc(p.price_note)}</small>` : ''}` : esc(p.price_note || '견적 문의');
   const COLS = 'slug,title,category,duration,departure,season,summary,price,price_note,cover_url,sort_order';
 
+  // 하나개 셔틀: 여행상품 맨 앞에 항상 고정 (관리자 상품 목록과 별개, 예약은 셔틀 예약 사이트)
+  const PINNED = `
+      <a class="trip reveal" href="https://hongiktour.vercel.app/" target="_blank" rel="noopener">
+        <div class="trip-img"><img src="assets/img/fleet-sunset-7573.webp" alt="해 질 녘 해안도로를 달리는 홍익관광 버스" loading="lazy" /></div>
+        <div class="trip-body">
+          <span class="trip-meta">셔틀버스 · 당일 왕복</span>
+          <h3>하나개 해수욕장 셔틀버스</h3>
+          <p>합정과 고속터미널에서 출발하는 왕복 셔틀입니다. 좌석은 온라인으로 예약합니다.</p>
+          <div class="trip-foot"><span class="trip-price-sm">1인 왕복 15,000원</span><span class="link-arrow">예약하기</span></div>
+        </div>
+      </a>`;
+
   function card(p) {
     return `
       <a class="trip reveal" href="trip.html?p=${encodeURIComponent(p.slug)}">
@@ -32,15 +44,16 @@
     const { data, error } = await sb.from('travel_products').select(COLS).eq('published', true)
       .order('sort_order').order('created_at', { ascending: false });
     box.setAttribute('aria-busy', 'false');
-    if (error || !data || !data.length) { box.innerHTML = ''; $('travelEmpty').hidden = false; return; }
+    if (error || !data || !data.length) { box.innerHTML = PINNED; revealNew(box); $('travelCount').textContent = '1개 상품'; return; }
 
     const cats = [...new Set(data.map(p => p.category).filter(Boolean))];
     $('travelChips').insertAdjacentHTML('beforeend', cats.map(c => `<button class="chip" data-cat="${esc(c)}" role="tab">${esc(c)}</button>`).join(''));
     function show(cat) {
       const rows = cat === 'all' ? data : data.filter(p => p.category === cat);
-      box.innerHTML = rows.map(card).join('');
+      const pin = cat === 'all' || cat === '버스여행'; // 기차여행 등 다른 분류에서는 셔틀을 뺌
+      box.innerHTML = (pin ? PINNED : '') + rows.map(card).join('');
       revealNew(box);
-      $('travelCount').textContent = `${rows.length}개 상품`;
+      $('travelCount').textContent = `${rows.length + (pin ? 1 : 0)}개 상품`;
       document.querySelectorAll('#travelChips .chip').forEach(b => b.classList.toggle('active', b.dataset.cat === cat));
     }
     $('travelChips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) show(b.dataset.cat); });
@@ -107,13 +120,13 @@
     if (mq) mq.href = $('tripQuote').href;
   }
 
-  // ---------- 홈 미리보기 (최대 3개) ----------
+  // ---------- 홈 미리보기 (하나개 고정 + 상품 2개) ----------
   async function home() {
     const box = document.querySelector('[data-travel-home]');
     const { data, error } = await sb.from('travel_products').select(COLS).eq('published', true)
-      .order('sort_order').order('created_at', { ascending: false }).limit(3);
+      .order('sort_order').order('created_at', { ascending: false }).limit(2);
     if (error || !data || !data.length) return; // 불러오지 못하면 기존 카드 유지
-    box.innerHTML = data.map(card).join('');
+    box.innerHTML = PINNED + data.map(card).join('');
     revealNew(box);
   }
 
