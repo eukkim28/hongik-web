@@ -358,8 +358,8 @@ p { text-wrap: pretty; }
   .mobile-bar a + a { border-left: 1px solid var(--line); }
   .mobile-bar .m-quote { background: var(--blue); color: #fff; }
   .mobile-bar svg { width: 18px; height: 18px; }
-  .topbar .hanagae b { display: none; }
 }
+@media (max-width: 340px) { .topbar .hanagae b { display: none; } }
 
 /* =========================================================
    차량 안내 페이지 (fleet.html)
