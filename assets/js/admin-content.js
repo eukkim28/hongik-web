@@ -39,19 +39,22 @@
   // ---------- 여행상품 회사 비용 (travel_costs — 관리자만 읽을 수 있는 표) ----------
   let costs = {}, tripView = null; // 상품 id → 비용 / 목록 보기(pending·open·hidden·all)
   const wonK = n => Math.round(n).toLocaleString('ko-KR') + '원';
-  const UNITS = { pax: '1인', room: '객실', fixed: '전체' };
+  const UNITS = { pax: '1인', room: '객실', fixed: '버스 1대' };
+  const SEATS = 44; // 대형버스 한 대에 타는 손님 수. 넘으면 버스를 한 대 더 계산
+  const busesFor = pax => Math.max(1, Math.ceil(pax / SEATS));
   const blankCost = () => ({ base_pax: 40, items: [
     { g: '차량', name: '유류비', unit: 'fixed', price: null, qty: 1, note: '' }, { g: '차량', name: '통행료·주차료', unit: 'fixed', price: null, qty: 1, note: '' },
     { g: '인력', name: '기사 일당', unit: 'fixed', price: null, qty: 1, note: '' }, { g: '입장', name: '입장료', unit: 'pax', price: null, qty: 1, note: '' },
     { g: '식사', name: '식사', unit: 'pax', price: null, qty: 1, note: '' }], lodging: [], why: '', notes: [], sources: [], pricing: { bus_price: null, margin_pct: 15, market: [] } });
-  const itemSum = (it, pax) => (it.price == null || it.price === '' ? null : Number(it.price) * (Number(it.qty) || 0) * (it.unit === 'pax' ? pax : it.unit === 'room' ? Math.ceil(pax / 2) : 1));
+  const itemSum = (it, pax) => (it.price == null || it.price === '' ? null : Number(it.price) * (Number(it.qty) || 0) * (it.unit === 'pax' ? pax : it.unit === 'room' ? Math.ceil(pax / 2) : busesFor(pax)));
   function costTotal(c) {
     const pax = Math.max(1, Number(c.base_pax) || 40); let sum = 0, missing = 0;
     (c.items || []).forEach(it => { const v = itemSum(it, pax); if (v == null) missing++; else sum += v; });
     return { sum, missing, per: sum / pax, pax };
   }
   // 권장 견적 = 전세버스 요금(차량·기사 비용 대신) + 실비(입장·식사·숙박·교통 등) × (1 + 진행비 %)
-  // 1인 금액은 1,000원 단위로 올림
+  // 1인 금액은 1,000원 단위로 올림. 44명을 넘으면 버스 대수만큼 전세버스 요금과 '버스 1대' 비용을 곱함
+  // floor = 진행비를 뺀 최저 총액 (이보다 낮추면 밑짐)
   function quoteOf(c, paxIn) {
     const pr = c.pricing || {}, pax = Math.max(1, Number(paxIn || c.base_pax) || 40);
     if (pr.bus_price == null || pr.bus_price === '') return null;
@@ -61,14 +64,23 @@
       if (v == null) { missAll++; if (!own) missReal++; return; }
       cost += v; if (!own) real += v;
     });
-    const per = Math.ceil((Number(pr.bus_price) + real * (1 + (Number(pr.margin_pct) || 0) / 100)) / pax / 1000) * 1000;
-    return { pax, per, total: per * pax, cost, profit: per * pax - cost, missReal, missAll };
+    const buses = busesFor(pax), bus = Number(pr.bus_price) * buses;
+    const per = Math.ceil((bus + real * (1 + (Number(pr.margin_pct) || 0) / 100)) / pax / 1000) * 1000;
+    const floor = Math.min(per * pax, Math.ceil((bus + real) / 10000) * 10000);
+    return { pax, buses, per, total: per * pax, floor, cost, profit: per * pax - cost, missReal, missAll };
+  }
+  // 시세는 여행 기간이 같은 상품끼리만 비교 (같은 기간이 없으면 전부)
+  function marketOf(c, duration) {
+    const all = ((c.pricing || {}).market || []).filter(m => m.per_person_krw), k = s => String(s || '').replace(/\s/g, '');
+    const same = all.filter(m => k(m.duration) === k(duration)), use = same.length ? same : all, v = use.map(m => m.per_person_krw);
+    return { all, n: use.length, lo: v.length ? Math.min(...v) : null, hi: v.length ? Math.max(...v) : null };
   }
   // 목록 한 줄 요약: 1인 회사 비용 · 1인 권장 견적 · 시세
   function costChips(r) {
     const c = costs[r.id]; if (!c || !(c.items || []).length) return '';
-    const t = costTotal(c), q = quoteOf(c), mk = ((c.pricing || {}).market || []).map(m => m.per_person_krw).filter(Boolean);
-    return `<div class="tc-line"><span>${t.pax}명 기준 1인</span><span>회사 비용 <b>${wonK(t.per)}</b>${t.missing ? ` <small>(미확인 ${t.missing}개 제외)</small>` : ''}</span>${q ? `<span>권장 견적 <b class="is-quote">${wonK(q.per)}</b></span>` : ''}${mk.length ? `<span>비슷한 상품 ${wonK(Math.min(...mk))} ~ ${wonK(Math.max(...mk))}</span>` : ''}</div>`;
+    const t = costTotal(c), q = quoteOf(c), mk = marketOf(c, r.duration);
+    return `<div class="tc-line"><span>${t.pax}명 기준 1인</span><span>회사 비용 <b>${wonK(t.per)}</b>${t.missing ? ` <small>(미확인 ${t.missing}개 제외)</small>` : ''}</span>${q ? `<span>권장 견적 <b class="is-quote">${wonK(q.per)}</b></span>` : ''}${mk.n ? `<span>비슷한 상품 ${wonK(mk.lo)} ~ ${wonK(mk.hi)}</span>` : ''}</div>${q ? `
+      <div class="tc-line is-group"><span>${t.pax}명 단체 총액</span><span>회사 비용 <b>${wonK(t.sum)}</b></span><span>견적서에 넣을 금액 <b class="is-quote">${wonK(q.total)}</b></span><span>최저 <b>${wonK(q.floor)}</b></span></div>` : ''}`;
   }
   const tripState = r => (r.review_status === 'pending' ? 'pending' : r.published ? 'open' : 'hidden');
   const isEnded = r => !!(r.season_end && r.season_end < new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10));
@@ -166,7 +178,7 @@
 
   function tripForm(r) {
     return `
-      <nav class="tc-jump" aria-label="바로가기"><button type="button" class="a-btn" data-jump="itinBox">일정</button><button type="button" class="a-btn" data-jump="tcBox">회사 비용</button><button type="button" class="a-btn" data-jump="tcQuote">권장 견적</button><button type="button" class="a-btn" data-jump="tcLodging">추천 숙소</button></nav>
+      <nav class="tc-jump" aria-label="바로가기"><button type="button" class="a-btn" data-jump="itinBox">일정</button><button type="button" class="a-btn" data-jump="tcBox">회사 비용</button><button type="button" class="a-btn" data-jump="tcQuote">권장 견적·단체 총액</button><button type="button" class="a-btn" data-jump="phGrid">사진</button><button type="button" class="a-btn" data-jump="tcLodging">추천 숙소</button></nav>
       ${field('상품명 <em>*</em>', input('f_title', r.title, 'maxlength="80" required placeholder="예: 동해안 해안도로 일주"'))}
       <div class="e-grid">
         ${field('종류', input('f_category', r.category, 'list="tripCats" maxlength="20"') + '<datalist id="tripCats"><option>꽃·축제</option><option>바다·섬</option><option>산·자연</option><option>역사·문화</option><option>기차여행</option></datalist>', '홈페이지 분류 탭 이름')}
@@ -189,7 +201,7 @@
         ${field('요금 안내 문구', input('f_price_note', r.price_note, 'maxlength="40" placeholder="예: 인원·일정에 따라 견적"'), '금액은 견적서로')}
         ${field('최소 인원', input('f_min_people', r.min_people, 'type="number" min="1" placeholder="명"'))}
       </div>
-      ${photoBlock()}
+      ${photoBlock(true)}
       ${costBlock()}
       <p class="e-url">주소: <code>trip.html?p=${esc(r.slug)}</code></p>`;
   }
@@ -200,9 +212,10 @@
         <div id="tcItems" class="tc-items"></div>
         <button type="button" class="a-btn" id="tcAdd">+ 비용 항목 추가</button>
         <div class="tc-quote" id="tcQuote">
-          <h3>권장 견적 <small>손님에게 받을 금액입니다. 인원과 조건을 바꾸면 다시 계산됩니다.</small></h3>
+          <h3>권장 견적 <small>손님에게 받을 금액입니다. 인원과 조건을 바꾸면 다시 계산됩니다. 부가세는 따로 더하지 않았습니다.</small></h3>
+          <label class="tq-pax">견적 인원 <input id="tqPax" type="number" min="1" max="500" /> 명</label>
           <div class="tc-qin">
-            <label>전세버스 요금 (기사·유류비 포함, 원)<input id="tqBus" type="number" min="0" step="10000" placeholder="미입력" /></label>
+            <label>전세버스 1대 요금 (기사·유류비 포함, 원)<input id="tqBus" type="number" min="0" step="10000" placeholder="미입력" /></label>
             <label>실비에 붙이는 진행비 (%)<input id="tqMargin" type="number" min="0" max="100" step="1" /></label>
           </div>
           <div id="tqOut" aria-live="polite"></div>
@@ -212,17 +225,31 @@
       </section>`;
   function renderQuote() {
     const c = ed.cost, pr = c.pricing, q = quoteOf(c);
+    if (document.activeElement !== $('tqPax')) $('tqPax').value = c.base_pax;
+    if (document.activeElement !== $('tcPax')) $('tcPax').value = c.base_pax;
     if (!q) { $('tqOut').innerHTML = '<p class="tc-warn">전세버스 요금을 넣으면 권장 견적이 계산됩니다.</p>'; return; }
-    const sizes = [...new Set([20, 30, 35, 40, 44, q.pax])].sort((a, b) => a - b).filter(n => n <= 44 || n === q.pax);
-    const mk = (pr.market || []).filter(m => m.per_person_krw);
-    const lo = Math.min(...mk.map(m => m.per_person_krw)), hi = Math.max(...mk.map(m => m.per_person_krw));
+    const sizes = [...new Set([20, 30, 40, 44, 60, 80, 88, q.pax])].sort((a, b) => a - b);
+    const M = marketOf(c, $('f_duration').value), mk = M.all, lo = M.lo, hi = M.hi;
+    // 시세와 견줘 총액을 어떻게 넣을지 한 줄로 안내
+    const top = M.n ? hi * q.pax : null;
+    const tip = !M.n ? '비슷한 상품 시세가 없어 비용으로만 계산했습니다.'
+      : q.per > hi ? `비슷한 상품(1인 ${wonK(hi)}까지)보다 비쌉니다. ${top >= q.floor ? `시세에 맞추려면 총액을 ${wonK(top)}까지 낮출 수 있습니다.` : `시세에 맞춘 총액 ${wonK(top)}은 최저 총액보다 낮아 밑집니다. 숙소나 식사를 바꿔 비용부터 줄여야 합니다.`}`
+      : q.per < lo ? `비슷한 상품(1인 ${wonK(lo)}부터)보다 쌉니다. 총액을 ${wonK(lo * q.pax)}까지 올려 넣어도 시세 안입니다.`
+      : `비슷한 상품 가격 안에 있습니다. 가장 비싼 상품에 맞추면 ${wonK(top)}입니다.`;
     $('tqOut').innerHTML = `
-      <div class="tq-main"><div><small>1인</small><b>${wonK(q.per)}</b></div><div><small>${q.pax}명 합계</small><b>${wonK(q.total)}</b></div><div><small>비용을 뺀 금액</small><b class="${q.profit < 0 ? 'is-loss' : ''}">${wonK(q.profit)}</b></div></div>
+      <h4>${q.pax}명 단체 총액 <small>버스 ${q.buses}대</small></h4>
+      <div class="tq-main is-group">
+        <div><small>회사 총비용</small><b>${wonK(q.cost)}</b></div>
+        <div class="is-main"><small>견적서에 넣을 금액</small><b>${wonK(q.total)}</b><small>1인 ${wonK(q.per)}</small></div>
+        <div><small>깎아 줄 수 있는 최저 금액</small><b>${wonK(q.floor)}</b><small>${wonK(q.total - q.floor)}까지 할인 가능</small></div>
+        <div><small>비용을 뺀 금액</small><b class="${q.profit < 0 ? 'is-loss' : ''}">${wonK(q.profit)}</b></div>
+      </div>
+      <p class="tq-tip">${M.n ? `<b>시세로 보면 ${wonK(lo * q.pax)} ~ ${wonK(top)}</b> ` : ''}${tip}</p>
       ${q.missAll ? `<p class="tc-warn">비용 ${q.missAll}개가 미확인이라 실제로 남는 금액은 이보다 적습니다.${q.missReal ? ` 그중 실비 ${q.missReal}개는 견적에도 빠져 있습니다.` : ''}</p>` : ''}
-      ${q.pax > 44 ? '<p class="tc-warn">44명을 넘으면 버스가 더 필요합니다. 버스 대수에 맞게 전세버스 요금을 고쳐 주세요.</p>' : ''}
-      <table class="tq-table"><thead><tr><th>인원</th><th>1인 견적</th><th>총 견적</th><th>비용을 뺀 금액</th></tr></thead><tbody>${sizes.map(n => { const x = quoteOf(c, n); return `<tr${n === q.pax ? ' class="on"' : ''}><td>${n}명</td><td>${wonK(x.per)}</td><td>${wonK(x.total)}</td><td>${wonK(x.profit)}</td></tr>`; }).join('')}</tbody></table>
+      <h4>인원별 단체 견적</h4>
+      <div class="tq-scroll"><table class="tq-table"><thead><tr><th>인원</th><th>버스</th><th>회사 총비용</th><th>넣을 총액</th><th>1인</th><th>최저 총액</th><th>비용을 뺀 금액</th></tr></thead><tbody>${sizes.map(n => { const x = quoteOf(c, n); return `<tr${n === q.pax ? ' class="on"' : ''}><td>${n}명</td><td>${x.buses}대</td><td>${wonK(x.cost)}</td><td><b>${wonK(x.total)}</b></td><td>${wonK(x.per)}</td><td>${wonK(x.floor)}</td><td>${wonK(x.profit)}</td></tr>`; }).join('')}</tbody></table></div>
       ${pr.bus_note ? `<p class="tc-basis">전세버스 요금 근거: ${esc(pr.bus_note)}</p>` : ''}
-      ${mk.length ? `<h4>비슷한 상품 시세 ${lo === hi ? wonK(lo) : `${wonK(lo)} ~ ${wonK(hi)}`}</h4><ul>${mk.map(m => `<li>${esc(m.name)} · ${esc(m.duration || '')} · <b>${wonK(m.per_person_krw)}</b> <small>${esc(m.includes_note || '')}</small> ${/^https?:\/\//.test(m.source || '') ? `<a href="${esc(m.source)}" target="_blank" rel="noopener">출처 ↗</a>` : ''}</li>`).join('')}</ul>` : ''}`;
+      ${mk.length ? `<h4>비슷한 상품 시세 (1인) ${lo === hi ? wonK(lo) : `${wonK(lo)} ~ ${wonK(hi)}`}</h4><ul>${mk.map(m => `<li>${esc(m.name)} · ${esc(m.duration || '')} · <b>${wonK(m.per_person_krw)}</b> <small>${esc(m.includes_note || '')}</small> ${/^https?:\/\//.test(m.source || '') ? `<a href="${esc(m.source)}" target="_blank" rel="noopener">출처 ↗</a>` : ''}</li>`).join('')}</ul>` : ''}`;
   }
   function renderCost() {
     const c = ed.cost;
@@ -262,7 +289,7 @@
     renderCost();
     $('editorBody').querySelector('.tc-jump').addEventListener('click', e => { const b = e.target.closest('[data-jump]'); if (b) $(b.dataset.jump).scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     $('tcBox').addEventListener('input', e => {
-      if (e.target.id === 'tcPax') { ed.cost.base_pax = parseInt(e.target.value, 10) || 40; ed.costDirty = true; return sumCost(); }
+      if (e.target.id === 'tcPax' || e.target.id === 'tqPax') { ed.cost.base_pax = parseInt(e.target.value, 10) || 40; ed.costDirty = true; return sumCost(); }
       if (e.target.id === 'tqBus' || e.target.id === 'tqMargin') {
         const v = e.target.value;
         if (e.target.id === 'tqBus') ed.cost.pricing.bus_price = v === '' ? null : Math.max(0, Number(v)); else ed.cost.pricing.margin_pct = Math.min(100, Math.max(0, Number(v) || 0));
@@ -291,8 +318,8 @@
       ${field('특징', area('f_points', (r.points || []).join('\n'), 3, '한 줄에 하나씩'), '한 줄에 하나씩')}
       ${photoBlock()}`;
   }
-  const photoBlock = () => `
-      <div class="e-field"><span>사진 <small>첫 번째가 대표 사진 · ← → 로 순서 변경</small></span>
+  const photoBlock = trips => `
+      <div class="e-field"><span>사진 <small>첫 번째가 대표 사진 · ← → 로 순서 변경${trips ? '<br>사진 아래에 장소 이름을 적으면 이름이 같은 방문지와 일정 옆에 그 사진이 나옵니다. 이름이 여러 개면 쉼표로 나눕니다.' : ''}</small></span>
         <div class="ph-grid" id="phGrid"></div>
         <label class="a-btn ph-up"><input type="file" id="phFile" accept="image/*" multiple hidden />📷 사진 올리기</label>
         <p class="e-hint" id="phStatus"></p>
@@ -302,7 +329,7 @@
     const K = KINDS[kind];
     const r = row ? JSON.parse(JSON.stringify(row)) : K.blank();
     const photos = kind === 'trips'
-      ? ((r.gallery && r.gallery.length ? r.gallery : (r.cover_url ? [r.cover_url] : [])).map(src => ({ src, alt: r.title || '' })))
+      ? ((r.gallery && r.gallery.length ? r.gallery : (r.cover_url ? [r.cover_url] : [])).map(src => { const i = (r.photo_info || []).find(x => x.src === src) || {}; return { src, alt: i.place || '', info: i }; }))
       : (r.photos || []).map(p => ({ src: p.src, alt: p.alt || '' }));
     ed = { kind, row, r, photos, removed: [], costDirty: false };
     if (kind === 'trips') ed.cost = JSON.parse(JSON.stringify((row && costs[row.id]) || blankCost()));
@@ -368,7 +395,8 @@
     $('phGrid').innerHTML = ed.photos.map((p, i) => `
       <div class="ph" data-i="${i}">
         <div class="ph-img"><img src="${esc(view(p.src))}" alt="" />${i === 0 ? '<span class="ph-badge">대표</span>' : ''}</div>
-        <input class="ph-alt" value="${esc(p.alt)}" maxlength="80" placeholder="사진 설명" />
+        <input class="ph-alt" value="${esc(p.alt)}" maxlength="80" placeholder="${ed.kind === 'trips' ? '어디 사진인가요? 예: 불국사' : '사진 설명'}" />
+        ${p.info && p.info.credit ? `<small class="ph-credit">사진: ${esc(p.info.credit)} · ${esc(p.info.license || '')}</small>` : ''}
         <div class="ph-btns">
           <button type="button" class="a-btn sm" data-ph="-1" ${i === 0 ? 'disabled' : ''} aria-label="앞으로">←</button>
           <button type="button" class="a-btn sm" data-ph="1" ${i === ed.photos.length - 1 ? 'disabled' : ''} aria-label="뒤로">→</button>
@@ -410,7 +438,7 @@
       st.textContent = `사진 올리는 중… (${n + 1}/${files.length})`;
       try {
         const blob = await shrink(files[n]);
-        const altBase = (ed.kind === 'trips' ? $('f_title').value : $('f_name').value).trim();
+        const altBase = ed.kind === 'trips' ? '' : $('f_name').value.trim();
         if (DEMO) { ed.photos.push({ src: URL.createObjectURL(blob), alt: altBase }); continue; }
         const path = `${KINDS[ed.kind].folder}/${ed.r.slug}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.webp`;
         const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000' });
@@ -446,7 +474,7 @@
         includes: lines($('f_includes').value), excludes: lines($('f_excludes').value),
         price: null, price_note: $('f_price_note').value.trim() || null,
         min_people: minp ? parseInt(minp, 10) : null,
-        gallery: ed.photos.map(p => p.src), cover_url: ed.photos[0] ? ed.photos[0].src : null,
+        gallery: ed.photos.map(p => p.src), photo_info: ed.photos.map(p => ({ ...(p.info || {}), src: p.src, place: p.alt || '' })), cover_url: ed.photos[0] ? ed.photos[0].src : null,
         published: $('ePublished').checked,
         // 승인 대기 상품에 '홈페이지에 공개'를 체크하고 저장하면 승인한 것으로 처리
         review_status: $('ePublished').checked ? 'approved' : (r.review_status || 'approved'),

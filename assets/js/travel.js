@@ -90,14 +90,41 @@
 
   // ---------- 상세 ----------
   // "09:30 장소: 볼거리 (약 90분)" 꼴의 줄을 시각·장소·설명으로 나눠 보여줌 (꼴이 다르면 그대로)
-  function stop(line) {
+  // 사진 이름표(place)가 방문지·일정 이름에 들어 있으면 그 사진을 붙임. 같은 묶음 안에서는 한 번만 쓰고, 안 쓴 사진을 먼저 고름
+  const flat = s => String(s || '').replace(/[\s·,.()'"’‘]/g, '');
+  const NO_PHOTO = /휴게소|출발$|도착$/;
+  function photoPicker(p) {
+    const rows = (p.photo_info || []).filter(x => x.src && x.place).map(x => ({ ...x, keys: x.place.split(',').map(flat).filter(Boolean) }));
+    const seen = new Set();
+    // names: 이 구역의 방문지 이름 전부. 이름이 딱 맞는 곳이 따로 있는 사진은 설명 글에서 먼저 써 버리지 않는다
+    return (names) => {
+      const mine = new Set(), all = (names || []).map(flat);
+      const kept = new Set(rows.filter(x => all.some(n => x.keys.some(k => n.includes(k)))).map(x => x.src));
+      return (name, desc) => {
+        for (const [by, text] of [['name', flat(name)], ['desc', flat(desc)]]) {
+          const hit = rows.map(x => ({ x, n: Math.max(0, ...x.keys.filter(k => text.includes(k)).map(k => k.length)) })).filter(h => h.n && !mine.has(h.x.src) && !(by === 'desc' && kept.has(h.x.src)));
+          if (!hit.length) continue;
+          const best = Math.max(...hit.map(h => h.n)), same = hit.filter(h => h.n === best);
+          const pick = (same.find(h => !seen.has(h.x.src)) || same[0]).x;
+          mine.add(pick.src); seen.add(pick.src);
+          return pick;
+        }
+        return null;
+      };
+    };
+  }
+  // 사진 속 장소가 방문지 이름과 다르면(예: 케이블카 일정에 호수 사진) 무엇을 찍은 사진인지 적는다
+  const cap = (x, name) => { const t = x.place.split(',')[0].trim(); return flat(name).includes(flat(t)) || flat(t).includes(flat(name)) ? '' : `<figcaption>${esc(t)}</figcaption>`; };
+  const img = (x, alt) => `<img src="${esc(x.src)}" alt="${esc(alt)}" loading="lazy" decoding="async" />`;
+  function stop(line, pick) {
     const m = /^(\d{1,2}:\d{2}(?:\u00b7\d{1,2}:\d{2})*)\s+(.+)$/.exec(line);
     let rest = m ? m[2] : line, dur = '';
     const d = /\s*\((약\s*[^)]+)\)\s*$/.exec(rest);
     if (d) { dur = d[1]; rest = rest.slice(0, d.index); }
     const i = rest.indexOf(': ');
     const name = i > 0 ? rest.slice(0, i) : rest, desc = i > 0 ? rest.slice(i + 2) : '';
-    return `<li><span class="it-time">${m ? esc(m[1]).replace(/\u00b7/g, '<br>') : ''}</span><div><strong>${esc(name)}</strong>${dur ? `<em>${esc(dur)}</em>` : ''}${desc ? `<p>${esc(desc)}</p>` : ''}</div></li>`;
+    const ph = pick && !NO_PHOTO.test(name) ? pick(name, desc) : null;
+    return `<li${ph ? ' class="has-ph"' : ''}><span class="it-time">${m ? esc(m[1]).replace(/\u00b7/g, '<br>') : ''}</span><div><strong>${esc(name)}</strong>${dur ? `<em>${esc(dur)}</em>` : ''}${desc ? `<p>${esc(desc)}</p>` : ''}</div>${ph ? `<figure class="it-ph">${img(ph, ph.place.split(',')[0].trim())}${cap(ph, name)}</figure>` : ''}</li>`;
   }
   async function detail() {
     const qs = new URLSearchParams(location.search);
@@ -114,31 +141,46 @@
     const meta = document.querySelector('meta[name="description"]');
     if (meta && p.summary) meta.content = p.summary;
     $('crumbTitle').textContent = p.title;
-    $('tripTitle').textContent = (ended(p) ? '[시즌종료] ' : '') + p.title;
+    // 제목은 쌍점(:) 뒤에서 먼저 줄을 바꾸고, '1박 2일'은 한 덩어리로 둔다
+    $('tripTitle').innerHTML = ((ended(p) ? '[시즌종료] ' : '') + p.title).split(/(?<=:)\s+/).map(s => `<span class="t-part">${esc(s).replace(/(\d+박)\s+(\d+일)/g, '$1&nbsp;$2')}</span>`).join(' ');
     $('tripSummary').textContent = p.summary || '';
     $('tripCover').style.backgroundImage = `url('${p.cover_url || 'assets/img/travel-coast.webp'}')`;
     $('tripMeta').innerHTML = [p.region, p.duration, p.season].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('');
 
-    const photos = (Array.isArray(p.gallery) && p.gallery.length ? p.gallery : [p.cover_url]).filter(Boolean);
+    // 위쪽 큰 배경이 대표 사진이므로 아래 사진은 다른 장소부터 최대 6장 (사진이 한 장뿐이면 그 사진)
+    const every = (Array.isArray(p.gallery) && p.gallery.length ? p.gallery : [p.cover_url]).filter(Boolean);
+    const placeOf = src => ((p.photo_info || []).find(x => x.src === src) || {}).place || src;
+    const shown = new Set([placeOf(every[0])]);
+    const rest = every.slice(1).filter(src => { const k = placeOf(src); if (shown.has(k)) return false; shown.add(k); return true; }).slice(0, 6);
+    const photos = rest.length ? rest : every.slice(0, 1);
+    const altOf = src => { const k = placeOf(src); return k === src ? p.title : k.split(',')[0]; };
     $('tripGallery').innerHTML = `
-      <div class="tg-main"><img id="tgMain" src="${esc(photos[0])}" alt="${esc(p.title)}" /></div>
-      ${photos.length > 1 ? `<div class="v-thumbs">${photos.map((src, i) => `<button class="thumb${i ? '' : ' active'}" data-src="${esc(src)}" aria-label="사진 ${i + 1}"><img src="${esc(src)}" alt="" /></button>`).join('')}</div>` : ''}`;
+      <div class="tg-main"><img id="tgMain" src="${esc(photos[0])}" alt="${esc(altOf(photos[0]))}" /></div>
+      ${photos.length > 1 ? `<div class="v-thumbs">${photos.map((src, i) => `<button class="thumb${i ? '' : ' active'}" data-src="${esc(src)}" aria-label="사진 ${i + 1}: ${esc(altOf(src))}"><img src="${esc(src)}" alt="" /></button>`).join('')}</div>` : ''}`;
     $('tripGallery').addEventListener('click', e => {
       const t = e.target.closest('.thumb'); if (!t) return;
-      $('tgMain').src = t.dataset.src;
+      $('tgMain').src = t.dataset.src; $('tgMain').alt = altOf(t.dataset.src);
       $('tripGallery').querySelectorAll('.thumb').forEach(b => b.classList.toggle('active', b === t));
     });
 
     if (p.description) { $('tripDesc').innerHTML = esc(p.description).replace(/\n/g, '<br>'); $('blockDesc').hidden = false; }
+    const pickFor = photoPicker(p);
     if (p.highlights && p.highlights.length) {
-      $('tripHighlights').innerHTML = p.highlights.map(h => { const i = h.indexOf(':'); return i > 0 ? `<li><b>${esc(h.slice(0, i).trim())}</b><span>${esc(h.slice(i + 1).trim())}</span></li>` : `<li>${esc(h)}</li>`; }).join('');
+      const pick = pickFor(p.highlights.map(h => h.split(':')[0]));
+      $('tripHighlights').innerHTML = p.highlights.map(h => { const i = h.indexOf(':'); const name = i > 0 ? h.slice(0, i).trim() : h, desc = i > 0 ? h.slice(i + 1).trim() : '', ph = pick(name, desc);
+        return `<li${ph ? ' class="has-ph"' : ''}>${ph ? `<figure>${img(ph, ph.place.split(',')[0].trim())}${cap(ph, name)}</figure>` : ''}<div><b>${esc(name)}</b>${desc ? `<span>${esc(desc)}</span>` : ''}</div></li>`; }).join('');
+      const cards = $('tripHighlights').querySelectorAll('.has-ph');
+      if (cards.length % 2) cards[cards.length - 1].classList.add('is-wide');   // 홀수로 남는 카드는 가로로 길게
+      const plain = $('tripHighlights').querySelectorAll('li:not(.has-ph)');
+      if (cards.length && plain.length % 2) plain[plain.length - 1].classList.add('is-full');
       $('blockHighlights').hidden = false;
     }
     if (Array.isArray(p.itinerary) && p.itinerary.length) {
+      const pick = pickFor(p.itinerary.flatMap(d => d.items || []).map(l => l.replace(/^[\d:\u00b7]+\s+/, '').split(': ')[0]).filter(n => !NO_PHOTO.test(n)));
       $('tripItinerary').innerHTML = p.itinerary.map(d => `
         <div class="it-day">
           <div class="it-label">${esc(d.day)}</div>
-          <div class="it-body"><b>${esc(d.title || '')}</b><ol class="it-line">${(d.items || []).map(stop).join('')}</ol></div>
+          <div class="it-body"><b>${esc(d.title || '')}</b><ol class="it-line">${(d.items || []).map(l => stop(l, pick)).join('')}</ol></div>
         </div>`).join('');
       $('blockItinerary').hidden = false;
     }
@@ -146,6 +188,13 @@
       $('tripIncludes').innerHTML = (p.includes || []).map(i => `<li>${esc(i)}</li>`).join('') || '<li>-</li>';
       $('tripExcludes').innerHTML = (p.excludes || []).map(i => `<li>${esc(i)}</li>`).join('') || '<li>-</li>';
       $('blockInc').hidden = false;
+    }
+
+    const cr = (p.photo_info || []).filter(x => x.credit);
+    if (cr.length) {
+      const a = (u, s) => (/^https:\/\//.test(u || '') ? `<a href="${esc(u)}" target="_blank" rel="noopener">${s}</a>` : s);
+      $('tripCredits').innerHTML = `<summary>사진 출처</summary><p>여행지 사진은 계절과 날씨에 따라 실제 모습과 다를 수 있습니다. 크기와 비율을 조정해 실었습니다.</p><ul>${cr.map(x => `<li>${esc((x.place || '').split(',')[0])} · ${a(x.source, esc(x.credit))} · ${a(x.license_url, esc(x.license || ''))}</li>`).join('')}</ul>`;
+      $('tripCredits').hidden = false;
     }
 
     const facts = [['지역', p.region], ['여행 기간', p.duration], ['출발', p.departure], ['추천 시기', p.season], ['최소 인원', p.min_people ? `${p.min_people}명 이상` : '']].filter(r => r[1]);

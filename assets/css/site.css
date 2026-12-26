@@ -1118,3 +1118,39 @@ p { text-wrap: pretty; }
 .it-body > b { margin-bottom: 16px !important; }
 @media (max-width: 960px) { .travel-selects { width: 100%; } .travel-selects select { flex: 1; min-width: 0; height: 46px; font-size: 16px; } }
 @media (max-width: 640px) { .it-line li { grid-template-columns: 48px 1fr; gap: 20px; } .it-line li::before { left: 53px; } .it-line li::after { left: 57px; } }
+
+/* 여행상품 상세: 방문지·일정 사진 (2026-12-26) */
+.trip-hero .container { padding: 120px 0 72px; }
+.trip-hero::after { background: linear-gradient(180deg, rgba(10, 22, 48, .30) 0%, rgba(10, 22, 48, .42) 45%, rgba(10, 22, 48, .86) 100%); }
+.trip-hero h1, .trip-hero p { text-shadow: 0 1px 14px rgba(10, 22, 48, .45); }
+.trip-hero p { color: #fff; }
+.trip-highlights:has(.has-ph) { grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.trip-highlights li.has-ph { padding: 0; overflow: hidden; background: #fff; border: 1px solid var(--line); }
+.trip-highlights li.has-ph > div { padding: 16px 18px 20px; }
+.trip-highlights figure, .it-ph { margin: 0; overflow: hidden; background: var(--bg-soft); }
+.trip-highlights figure { aspect-ratio: 3 / 2; }
+.trip-highlights figure img, .it-ph img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.trip-highlights li.has-ph b { color: var(--ink); font-size: 18px; }
+.it-line li.has-ph { grid-template-columns: 58px minmax(0, 1fr) 260px; padding-bottom: 22px; }
+.it-ph { aspect-ratio: 3 / 2; border-radius: 12px; }
+.trip-highlights figure, .it-ph { position: relative; }
+.trip-highlights figcaption, .it-ph figcaption { position: absolute; left: 10px; bottom: 10px; padding: 3px 9px; border-radius: 999px; background: rgba(10, 22, 48, .72); color: #fff; font-size: 13px; font-weight: 600; line-height: 1.5; }
+.trip-highlights:has(.has-ph) li:not(.has-ph) { order: 1; }
+.trip-highlights li.is-full { grid-column: 1 / -1; }
+.trip-hero .crumbs, .trip-hero .crumbs a, .trip-hero .breadcrumb, .trip-hero .breadcrumb a { color: rgba(255, 255, 255, .92); text-shadow: 0 1px 8px rgba(10, 22, 48, .7); }
+.trip-hero h1 .t-part { display: inline-block; }
+@media (min-width: 641px) {
+  .trip-highlights li.is-wide { grid-column: 1 / -1; display: grid; grid-template-columns: calc(50% - 8px) 1fr; align-items: center; }
+  .trip-highlights li.is-wide > div { padding: 20px 28px; }
+}
+.trip-credits { font-size: 14px; color: var(--muted); }
+.trip-credits summary { cursor: pointer; font-weight: 600; }
+.trip-credits p { margin: 10px 0; }
+.trip-credits ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.trip-credits a { text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 640px) {
+  .trip-hero .container { padding: 96px 0 44px; }
+  .trip-highlights:has(.has-ph) { grid-template-columns: 1fr; }
+  .it-line li.has-ph { grid-template-columns: 48px minmax(0, 1fr); }
+  .it-line li.has-ph .it-ph { grid-column: 2; margin-top: -10px; }
+}

@@ -1018,3 +1018,28 @@ body:has(.q-follow:not([hidden])) .toast { bottom: 96px; }
 .tc-jump { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0; background: #fff; }
 #editorBody [id] { scroll-margin-top: 70px; }
 #editorBody .e-grid { align-items: end; }
+
+/* 여행상품: 단체 총액 · 사진 장소 (2026-12-26) */
+.tq-pax { font-size: 15px; font-weight: 700; color: var(--ink); }
+.tq-pax input { width: 90px; margin: 0 4px; }
+.tc-box .tc-quote h4 { margin: 4px 0 0; }
+.tc-box h4 small { margin-left: 6px; font-size: 14px; font-weight: 500; color: var(--muted); }
+.tq-main.is-group { grid-template-columns: repeat(2, 1fr); }
+.tq-main .is-main { background: var(--blue); }
+.tq-main .is-main b, .tq-main .is-main small { color: #fff; }
+.tc-box .tq-tip { padding: 12px 14px; border-radius: 12px; background: #fff; color: var(--text); }
+.tq-tip b { display: block; color: var(--ink); }
+.tq-scroll { overflow-x: auto; border-radius: 12px; }
+.tq-scroll .tq-table { min-width: 640px; }
+.tq-table td, .tq-table th { white-space: nowrap; }
+.tc-line.is-group { margin-top: 2px; }
+.ph-credit { display: block; margin-top: 4px; font-size: 12.5px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+@media (max-width: 640px) { .tq-main.is-group { grid-template-columns: 1fr; } #editorBody #tcQuote, #editorBody #tcBox, #editorBody #itinBox, #editorBody #tcLodging, #editorBody #phGrid { scroll-margin-top: 130px; } }
+/* 휴대폰: 여행상품 목록은 글이 좁게 끊기지 않게 정보가 전체 폭을 쓴다 */
+@media (max-width: 640px) {
+  #tripsList .c-item { grid-template-columns: 96px 1fr auto; gap: 12px; align-items: center; }
+  #tripsList .c-item .pill { display: inline-block; justify-self: start; grid-column: 2; grid-row: 1; }
+  #tripsList .c-item .c-order { grid-column: 3; grid-row: 1; }
+  #tripsList .c-item .c-info { grid-column: 1 / -1; grid-row: 2; }
+  #tripsList .c-item > .a-btn, #tripsList .c-item .c-review { grid-column: 1 / -1; }
+}
