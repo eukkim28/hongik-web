@@ -70,8 +70,8 @@
             <li><a href="services.html#charter">기업 전세버스</a></li>
             <li><a href="services.html#commute">통근·통학 셔틀</a></li>
             <li><a href="services.html#vip">VIP 의전·행사</a></li>
-            <li><a href="services.html#tour">관광·여행</a></li>
             <li><a href="fleet.html?type=lift">휠체어 리프트 버스</a></li>
+            <li><a href="services.html#tour">관광·여행</a></li>
           </ul>
         </div>
         <div>
