@@ -33,7 +33,9 @@
   // (차량 필터는 fleet.js 에서 처리)
 
   // 카카오톡 채널 링크 (채널 개설 후 주소 입력)
+  // 주소가 비어 있으면 모든 카카오톡 버튼을 숨김 (site.css 의 html:not(.has-kakao))
   const KAKAO_URL = '';
+  if (KAKAO_URL) document.documentElement.classList.add('has-kakao');
   document.querySelectorAll('[data-kakao]').forEach(a => {
     if (KAKAO_URL) { a.href = KAKAO_URL; a.target = '_blank'; a.rel = 'noopener'; }
     else a.addEventListener('click', e => { e.preventDefault(); alert('카카오톡 채널 준비 중입니다. 02-3141-8500으로 연락 주세요.'); });

@@ -44,6 +44,8 @@ button { font: inherit; cursor: pointer; }
 h1, h2, h3 { text-wrap: balance; }
 p { text-wrap: pretty; }
 .br-pc { display: inline; }
+.br-m { display: none; }
+@media (max-width: 960px) { .br-m { display: inline; } }
 @media (max-width: 960px) { .br-pc { display: none; } }
 
 .container { width: min(var(--container), 100% - 64px); margin-inline: auto; }
@@ -1156,4 +1158,18 @@ p { text-wrap: pretty; }
   .trip-highlights:has(.has-ph) { grid-template-columns: 1fr; }
   .it-line li.has-ph { grid-template-columns: 48px minmax(0, 1fr); }
   .it-line li.has-ph .it-ph { grid-column: 2; margin-top: -10px; }
+}
+
+/* 카카오톡 채널 주소가 없을 때는 버튼 숨김 (site.js KAKAO_URL) */
+html:not(.has-kakao) [data-kakao] { display: none !important; }
+html:not(.has-kakao) .mobile-bar { grid-template-columns: 1fr 1.6fr; }
+/* 여행상품이 하나뿐일 때는 가로로 넓은 카드 */
+.filter-bar[hidden] { display: none; }
+@media (min-width: 761px) {
+  .travel-grid:has(> .trip:only-child) { grid-template-columns: 1fr; }
+  .travel-grid > .trip:only-child { flex-direction: row; }
+  .travel-grid > .trip:only-child .trip-img { flex: 0 0 48%; aspect-ratio: 16 / 9; }
+  .travel-grid > .trip:only-child .trip-body { padding: 40px 44px; justify-content: center; }
+  .travel-grid > .trip:only-child .trip-foot { margin-top: 28px; }
+  .travel-grid > .trip:only-child h3 { font-size: 26px; }
 }

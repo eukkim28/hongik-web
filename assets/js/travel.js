@@ -16,7 +16,7 @@
         <div class="trip-body">
           <span class="trip-meta">셔틀버스 · 당일 왕복</span>
           <h3>하나개 해수욕장 셔틀버스</h3>
-          <p>합정과 고속터미널에서 출발하는 왕복 셔틀입니다. 좌석은 온라인으로 예약합니다.</p>
+          <p>고속터미널과 합정에서 출발하는 왕복 셔틀입니다. 좌석은 온라인으로 예약합니다.</p>
           <div class="trip-foot"><span class="trip-price-sm">1인 왕복 15,000원</span><span class="link-arrow">예약하기</span></div>
         </div>
       </a>`;
@@ -64,6 +64,7 @@
     const rank = c => (ORDER.indexOf(c) + 1 || 99);
     const cats = [...new Set(withPin.map(p => p.category).filter(Boolean))].sort((x, y) => rank(x) - rank(y));
     const cnt = c => withPin.filter(p => p.category === c).length;
+    $('filterBar').hidden = withPin.length < 2; // 상품이 하나뿐이면 고를 것이 없으므로 숨김
     $('travelChips').innerHTML = `<button class="chip active" data-cat="all" role="tab">전체 ${withPin.length}</button>`
       + cats.map(c => `<button class="chip" data-cat="${esc(c)}" role="tab">${esc(c)} ${cnt(c)}</button>`).join('');
     const fill = (id, label, vals) => { $(id).innerHTML = `<option value="">${label}</option>` + vals.map(v => `<option>${esc(v)}</option>`).join(''); };
@@ -213,7 +214,7 @@
     const box = document.querySelector('[data-travel-home]');
     const { data, error } = await sb.from('travel_products').select(COLS).eq('published', true)
       .order('sort_order').order('created_at', { ascending: false });
-    if (error || !data || !data.length) return; // 불러오지 못하면 기존 카드 유지
+    if (error || !data) return; // 불러오지 못하면 기존 카드 유지
     box.innerHTML = PINNED + byOpen(data).slice(0, 2).map(card).join('');
     revealNew(box);
   }
