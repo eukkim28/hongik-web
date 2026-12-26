@@ -12,9 +12,9 @@ window.FLEET = [
     specs: [['좌석', '28석'], ['차종', '기아 그랜버드'], ['추천 용도', '기업 의전 · VIP 이동 · 워크숍 · 장거리']],
     points: ['좌석 간격이 넓은 우등(리무진) 좌석', '선팅 유리', '기업 의전과 장거리 이동에 맞는 28석 구성'],
     photos: [
-      { src: 'assets/img/premium-studio-left.webp', alt: '우등·리무진 버스 옆모습 (2024년식 그랜버드)' },
-      { src: 'assets/img/premium-studio-front.webp', alt: '우등·리무진 버스 앞모습' },
-      { src: 'assets/img/premium-studio-rear.webp', alt: '우등·리무진 버스 뒷모습' },
+      { src: 'assets/img/premium-studio-left-v2.webp', alt: '우등·리무진 버스 옆모습 (2024년식 그랜버드)' },
+      { src: 'assets/img/premium-studio-front-v2.webp', alt: '우등·리무진 버스 앞모습' },
+      { src: 'assets/img/premium-studio-rear-v2.webp', alt: '우등·리무진 버스 뒷모습' },
       { src: 'assets/img/bus-5010-interior.webp', alt: '우등·리무진 버스 실내 (28석)' },
       { src: 'assets/img/interior-premium.webp', alt: '우등·리무진 버스 실내 좌석' }
     ]
@@ -28,9 +28,9 @@ window.FLEET = [
     specs: [['좌석', '44석'], ['차종', '기아 그랜버드'], ['추천 용도', '단체 관광 · 행사 수송 · 통근 셔틀']],
     points: ['대규모 행사 시 여러 대 동시 배차', '통근·통학 정기 운행', '넉넉한 짐칸'],
     photos: [
-      { src: 'assets/img/large-sunset.webp', alt: '해 질 녘 산길을 달리는 홍익관광 대형 버스' },
-      { src: 'assets/img/large-studio.webp', alt: '대형 전세버스 앞면과 측면' },
-      { src: 'assets/img/large-garage.webp', alt: '차고지에 나란히 선 홍익관광 버스' }
+      { src: 'assets/img/large-sunset-v2.webp', alt: '해 질 녘 산길을 달리는 홍익관광 대형 버스' },
+      { src: 'assets/img/large-studio-v2.webp', alt: '대형 전세버스 앞면과 측면' },
+      { src: 'assets/img/large-garage-v2.webp', alt: '차고지에 나란히 선 홍익관광 버스' }
     ]
   },
   {

@@ -12,7 +12,7 @@
   // 하나개 셔틀: 여행상품 맨 앞에 항상 고정 (관리자 상품 목록과 별개, 예약은 셔틀 예약 사이트)
   const PINNED = `
       <a class="trip reveal" href="https://hongiktour.vercel.app/" target="_blank" rel="noopener">
-        <div class="trip-img"><img src="assets/img/fleet-sunset.webp" alt="해 질 녘 해안도로를 달리는 홍익관광 버스" loading="lazy" /></div>
+        <div class="trip-img"><img src="assets/img/fleet-sunset-v2.webp" alt="해 질 녘 해안도로를 달리는 홍익관광 버스" loading="lazy" /></div>
         <div class="trip-body">
           <span class="trip-meta">셔틀버스 · 당일 왕복</span>
           <h3>하나개 해수욕장 셔틀버스</h3>
@@ -24,7 +24,7 @@
   function card(p) {
     return `
       <a class="trip reveal${ended(p) ? ' is-ended' : ''}" href="trip.html?p=${encodeURIComponent(p.slug)}">
-        <div class="trip-img"><img src="${esc(p.cover_url || 'assets/img/travel-coast.webp')}" alt="${esc(p.title)}" loading="lazy" />${ended(p) ? '<span class="trip-badge">시즌종료</span>' : ''}</div>
+        <div class="trip-img"><img src="${esc(p.cover_url || 'assets/img/travel-coast-v2.webp')}" alt="${esc(p.title)}" loading="lazy" />${ended(p) ? '<span class="trip-badge">시즌종료</span>' : ''}</div>
         <div class="trip-body">
           <span class="trip-meta">${esc([p.region, p.duration, p.season].filter(Boolean).join(' · '))}</span>
           <h3>${ended(p) ? '[시즌종료] ' : ''}${esc(p.title)}</h3>
@@ -144,7 +144,7 @@
     // 제목은 쌍점(:) 뒤에서 먼저 줄을 바꾸고, '1박 2일'은 한 덩어리로 둔다
     $('tripTitle').innerHTML = ((ended(p) ? '[시즌종료] ' : '') + p.title).split(/(?<=:)\s+/).map(s => `<span class="t-part">${esc(s).replace(/(\d+박)\s+(\d+일)/g, '$1&nbsp;$2')}</span>`).join(' ');
     $('tripSummary').textContent = p.summary || '';
-    $('tripCover').style.backgroundImage = `url('${p.cover_url || 'assets/img/travel-coast.webp'}')`;
+    $('tripCover').style.backgroundImage = `url('${p.cover_url || 'assets/img/travel-coast-v2.webp'}')`;
     $('tripMeta').innerHTML = [p.region, p.duration, p.season].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('');
 
     // 위쪽 큰 배경이 대표 사진이므로 아래 사진은 다른 장소부터 최대 6장 (사진이 한 장뿐이면 그 사진)

@@ -124,7 +124,7 @@ p { text-wrap: pretty; }
 
 /* ---------- Hero ---------- */
 .hero { position: relative; min-height: min(820px, calc(100vh - var(--header-h) - 40px)); display: flex; flex-direction: column; color: #fff; overflow: hidden; background: var(--navy-950); }
-.hero-bg { position: absolute; inset: 0 0 0 30%; background: url('../img/hero-city-night.webp') right center / cover no-repeat; transform: scale(1.03); animation: heroZoom 14s ease-out forwards; }
+.hero-bg { position: absolute; inset: 0 0 0 30%; background: url('../img/hero-city-night-v2.webp') right center / cover no-repeat; transform: scale(1.03); animation: heroZoom 14s ease-out forwards; }
 @keyframes heroZoom { to { transform: scale(1); } }
 .hero::before { content: ''; position: absolute; inset: 0; z-index: 1;
   background: linear-gradient(90deg, rgba(7, 15, 34, 1) 0%, rgba(7, 15, 34, .96) 30%, rgba(7, 15, 34, .35) 46%, rgba(7, 15, 34, 0) 62%),
@@ -157,7 +157,7 @@ p { text-wrap: pretty; }
 
 /* ---------- Event feature ---------- */
 .feature { position: relative; color: #fff; background: var(--navy-900); overflow: hidden; }
-.feature-img { position: absolute; inset: 0 0 0 38%; background: url('../img/svc-event.webp') center / cover; }
+.feature-img { position: absolute; inset: 0 0 0 38%; background: url('../img/svc-event-v2.webp') center / cover; }
 .feature-img::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, var(--navy-900) 0%, rgba(10, 22, 48, .4) 30%, rgba(10, 22, 48, 0) 60%); }
 .feature .container { position: relative; padding: 120px 0; }
 .feature-copy { max-width: 500px; }
@@ -205,7 +205,7 @@ p { text-wrap: pretty; }
 
 /* ---------- Why / Company band ---------- */
 .band { position: relative; color: #fff; overflow: hidden; }
-.band-bg { position: absolute; inset: 0; background: url('../img/company-garage.webp') center 60% / cover; }
+.band-bg { position: absolute; inset: 0; background: url('../img/company-garage-v2.webp') center 60% / cover; }
 .band::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(7, 15, 34, .78), rgba(7, 15, 34, .9)); }
 .band .container { position: relative; z-index: 2; padding: 120px 0; }
 .band .section-title { color: #fff; }
@@ -365,8 +365,8 @@ p { text-wrap: pretty; }
    차량 안내 페이지 (fleet.html)
    ========================================================= */
 .page-hero { position: relative; color: #fff; background: var(--navy-900); overflow: hidden; }
-.page-hero-bg { position: absolute; inset: 0; background: url('../img/company-garage.webp') center 65% / cover; opacity: .38; }
-.page-hero-bg.fleet-hero-bg { background-image: url('../img/fleet-sunset.webp'); background-position: center 62%; opacity: .62; }
+.page-hero-bg { position: absolute; inset: 0; background: url('../img/company-garage-v2.webp') center 65% / cover; opacity: .38; }
+.page-hero-bg.fleet-hero-bg { background-image: url('../img/fleet-sunset-v2.webp'); background-position: center 62%; opacity: .62; }
 .page-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10, 22, 48, .95) 0%, rgba(10, 22, 48, .55) 100%); }
 .page-hero .container { position: relative; z-index: 1; padding: 72px 0 80px; }
 .page-hero h1 { margin: 14px 0 12px; font-size: clamp(34px, 4vw, 52px); font-weight: 800; letter-spacing: -.03em; line-height: 1.2; }
