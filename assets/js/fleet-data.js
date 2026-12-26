@@ -42,7 +42,7 @@ window.FLEET = [
     specs: [['좌석', '24석'], ['차종', '현대 카운티 · 레스타'], ['추천 용도', '소규모 모임 · 임직원 이동 · 학교 통학']],
     points: ['24명 이하 단체에 맞는 크기', '대형버스가 들어가기 어려운 길에 적합', '통근·통학 셔틀 운행'],
     photos: [
-      { src: 'assets/img/lift-gen-mid-rear.webp', alt: '홍익관광 중형 버스 옆모습과 뒷모습' }
+      { src: 'assets/img/mid-studio.webp', alt: '홍익관광 중형 버스 앞면과 측면' }
     ]
   },
   {
