@@ -366,7 +366,7 @@ p { text-wrap: pretty; }
    ========================================================= */
 .page-hero { position: relative; color: #fff; background: var(--navy-900); overflow: hidden; }
 .page-hero-bg { position: absolute; inset: 0; background: url('../img/company-garage.webp') center 65% / cover; opacity: .38; }
-.page-hero-bg.fleet-hero-bg { background-image: url('../img/fleet-sunset-7573.webp'); background-position: center 62%; opacity: .62; }
+.page-hero-bg.fleet-hero-bg { background-image: url('../img/fleet-sunset.webp'); background-position: center 62%; opacity: .62; }
 .page-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10, 22, 48, .95) 0%, rgba(10, 22, 48, .55) 100%); }
 .page-hero .container { position: relative; z-index: 1; padding: 72px 0 80px; }
 .page-hero h1 { margin: 14px 0 12px; font-size: clamp(34px, 4vw, 52px); font-weight: 800; letter-spacing: -.03em; line-height: 1.2; }
