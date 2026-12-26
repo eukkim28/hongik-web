@@ -394,6 +394,9 @@ p { text-wrap: pretty; }
 .v-main { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-soft); aspect-ratio: 16 / 10.5; cursor: zoom-in; }
 .v-main img { width: 100%; height: 100%; object-fit: cover; transition: transform .5s; }
 .v-main:hover img { transform: scale(1.03); }
+.v-nophoto { display: grid; place-content: center; gap: 6px; text-align: center; cursor: default; background: linear-gradient(160deg, #EEF2FA, #DDE5F4); color: var(--navy, #0A1630); }
+.v-nophoto b { font-size: 22px; }
+.v-nophoto span { font-size: 15px; color: #51607C; }
 .v-main.tall::before { content: ''; position: absolute; inset: -30px; background: var(--bg) center / cover; filter: blur(22px) brightness(.72); }
 .v-main.tall img { position: relative; object-fit: contain; }
 .v-main.tall .v-zoom { z-index: 1; }

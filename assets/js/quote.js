@@ -30,7 +30,7 @@
 
   // 차량 안내 페이지에서 넘어온 경우 미리 선택 (?vehicle=lift-mid 등)
   const params = new URLSearchParams(location.search);
-  const VEHICLE = { premium: '우등·리무진', limousine: '우등·리무진', standard: '대형' };
+  const VEHICLE = { premium: '우등·리무진', limousine: '우등·리무진', standard: '대형', mid: '중형' };
   const v = params.get('vehicle') || '';
   const vtype = params.get('vtype') || (v.startsWith('lift') ? 'lift' : v);
   if (vtype === 'lift') {
@@ -242,7 +242,7 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('addrModal').hidden) closeAddr(); });
 
   // 인원 → 필요 대수 안내: 우등만 · 대형만 · 우등+대형 조합 (누르면 희망 차량·대수에 들어감)
-  const SEAT = { premium: 28, standard: 44 }, COMBO = '우등+대형 조합';
+  const SEAT = { premium: 28, standard: 44, mid: 24 }, COMBO = '우등+대형 조합';
   // 둘 다 1대 이상 쓰면서 대수가 가장 적은 조합. 대수가 같으면 남는 좌석이 가장 적은 쪽
   function comboFor(n) {
     for (let total = 2; ; total++) {
@@ -268,6 +268,8 @@
       { type: '우등·리무진', title: '우등·리무진', seat: '28인승', count: Math.ceil(n / SEAT.premium) },
       { type: '대형', title: '대형', seat: '44인승', count: Math.ceil(n / SEAT.standard) },
     ].map(x => ({ ...x, text: `${x.count}대` }));
+    // 중형은 한 대로 되는 인원이거나 손님이 직접 고른 경우에만
+    if (n <= SEAT.mid || $('vehicle_type').value === '중형') { const c = Math.ceil(n / SEAT.mid); list.push({ type: '중형', title: '중형', seat: '24인승', count: c, text: `${c}대` }); }
     if (n > SEAT.standard || $('vehicle_type').value === COMBO) { const c = curCombo(n); list.push({ type: COMBO, title: '우등 + 대형', seat: '조합', count: c.p + c.s, text: comboText(c) }); }
     return list;
   }

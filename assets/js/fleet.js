@@ -2,7 +2,7 @@
 // 데이터: Supabase fleet_vehicles (관리자 페이지에서 편집). 불러오지 못하면 fleet-data.js / 기존 카드 사용.
 (function () {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const TYPES = ['all', 'premium', 'standard', 'lift'];
+  const TYPES = ['all', 'premium', 'standard', 'mid', 'lift'];
   const ALIAS = { limousine: 'premium' }; // 우등·리무진은 같은 차량 → 예전 주소(?type=limousine)도 우등·리무진으로
 
   async function loadFleet() {
@@ -18,7 +18,7 @@
     }
     return window.FLEET || null;
   }
-  const photosOf = v => (v.photos.length ? v.photos : [{ src: 'assets/img/fleet-standard.webp', alt: v.name }]);
+  const photosOf = v => v.photos;
   const quoteHref = v => `quote.html?vehicle=${encodeURIComponent(v.id)}&vtype=${v.type}`;
 
   // ================= 홈 차량 카드 =================
@@ -26,7 +26,8 @@
     const chips = document.querySelectorAll('.chip[data-filter]');
     const fleet = await loadFleet();
     if (fleet && window.HONGIK_SB) {
-      grid.innerHTML = fleet.map(v => {
+      // 홈에는 사진이 있는 차량만, 중형은 차량 안내에서만 보여 줌
+      grid.innerHTML = fleet.filter(v => v.type !== 'mid' && v.photos.length).map(v => {
         const p = photosOf(v)[0];
         const specs = v.specs.slice(0, 2).map(([k, val]) => `<span>${esc(k)} <b>${esc(val)}</b></span>`).join('');
         return `
@@ -72,10 +73,10 @@
       return `
       <article class="vehicle" id="${esc(v.id)}" data-type="${v.type}">
         <div class="v-gallery">
-          <button class="v-main" data-v="${i}" data-p="0" aria-label="사진 크게 보기">
+          ${main ? `<button class="v-main" data-v="${i}" data-p="0" aria-label="사진 크게 보기">
             <img src="${esc(main.src)}" alt="${esc(main.alt)}" loading="${i < 2 ? 'eager' : 'lazy'}" />
             <span class="v-zoom">⤢ 크게 보기 · 사진 ${photos.length}장</span>
-          </button>
+          </button>` : `<div class="v-main v-nophoto"><b>${esc(v.name)}</b><span>사진을 준비하고 있습니다</span></div>`}
           ${photos.length > 1 ? `<div class="v-thumbs">${thumbs}</div>` : ''}
         </div>
         <div class="v-info">
@@ -93,7 +94,7 @@
     }).join('');
 
     // 세로로 찍은 사진은 잘리지 않게 전체를 보여 주고, 남는 양옆은 같은 사진을 흐리게 깔아 채움
-    list.querySelectorAll('.v-main').forEach(btn => {
+    list.querySelectorAll('button.v-main').forEach(btn => {
       const img = btn.querySelector('img');
       const fit = () => {
         const tall = img.naturalHeight > img.naturalWidth;
@@ -117,7 +118,7 @@
         card.querySelectorAll('.thumb').forEach(b => b.classList.toggle('active', b === t));
         return;
       }
-      const m = e.target.closest('.v-main');
+      const m = e.target.closest('button.v-main');
       if (m) openLightbox(+m.dataset.v, +m.dataset.p);
     });
 

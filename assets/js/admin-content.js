@@ -33,7 +33,7 @@
       preview: r => `../fleet.html#${encodeURIComponent(r.slug)}`,
     },
   };
-  const TYPE_TAG = { premium: '우등·리무진', standard: '대형', lift: '휠체어 리프트' };
+  const TYPE_TAG = { premium: '우등·리무진', standard: '대형', mid: '중형', lift: '휠체어 리프트' };
   const data = { trips: [], fleet: [] };
 
   // ---------- 여행상품 회사 비용 (travel_costs — 관리자만 읽을 수 있는 표) ----------

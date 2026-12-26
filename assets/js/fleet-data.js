@@ -1,5 +1,5 @@
 // 차량 안내 데이터 — 차량 추가·수정은 여기서 (추후 관리자 페이지로 이전)
-// type: premium(우등·리무진 — 같은 차량) | standard | lift
+// type: premium(우등·리무진 — 같은 차량) | standard | mid(중형) | lift
 // photos: { src, alt } — 첫 번째 사진이 대표 사진
 // TODO: 좌석 수·대수·편의사항은 실제 차량 기준으로 확인 필요
 window.FLEET = [
@@ -10,13 +10,13 @@ window.FLEET = [
     name: '우등·리무진 버스',
     summary: '넓은 좌석 간격과 선팅 유리를 갖춘 우등(리무진) 버스입니다. 기업 의전, 임원 이동, 워크숍과 장거리 일정에 운행합니다.',
     specs: [['좌석', '28석'], ['차종', '기아 그랜버드'], ['추천 용도', '기업 의전 · VIP 이동 · 워크숍 · 장거리']],
-    points: ['좌석 간격이 넓은 우등(리무진) 좌석', '선팅 유리', '정장 차림의 전문 기사 배정'],
+    points: ['좌석 간격이 넓은 우등(리무진) 좌석', '선팅 유리', '기업 의전과 장거리 이동에 맞는 28석 구성'],
     photos: [
       { src: 'assets/img/bus-5010-studio-left.webp', alt: '우등·리무진 버스 옆모습 (2024년식 그랜버드)' },
       { src: 'assets/img/bus-5010-studio-front.webp', alt: '우등·리무진 버스 앞모습' },
+      { src: 'assets/img/bus-5010-studio-rear.webp', alt: '우등·리무진 버스 뒷모습' },
       { src: 'assets/img/bus-5010-interior.webp', alt: '우등·리무진 버스 실내 (28석)' },
-      { src: 'assets/img/interior-premium.webp', alt: '우등·리무진 버스 실내 좌석' },
-      { src: 'assets/img/bus-5010-studio-rear.webp', alt: '우등·리무진 버스 뒷모습' }
+      { src: 'assets/img/interior-premium.webp', alt: '우등·리무진 버스 실내 좌석' }
     ]
   },
   {
@@ -34,13 +34,25 @@ window.FLEET = [
     ]
   },
   {
+    id: 'mid',
+    type: 'mid',
+    tag: '중형',
+    name: '중형 버스',
+    summary: '소규모 단체와 짧은 거리 이동에 운행하는 24인승 버스입니다.',
+    specs: [['좌석', '24석'], ['차종', '현대 카운티 · 레스타'], ['추천 용도', '소규모 모임 · 임직원 이동 · 학교 통학']],
+    points: ['24명 이하 단체에 맞는 크기', '대형버스가 들어가기 어려운 길에 적합', '통근·통학 셔틀 운행'],
+    photos: [
+      { src: 'assets/img/lift-gen-mid-rear.webp', alt: '홍익관광 중형 버스 옆모습과 뒷모습' }
+    ]
+  },
+  {
     id: 'lift-premium',
     type: 'lift',
     tag: '휠체어 리프트',
     name: '우등 리프트 버스',
     summary: '우등 좌석과 휠체어 고정 공간을 함께 갖춘 차량입니다. BRAUN UVL 리프트로 휠체어에 앉은 채 탑승합니다.',
     specs: [['휠체어석', '6석'], ['일반 좌석', '16석 / 28석 (차량별)'], ['리프트', 'BRAUN UVL'], ['추천 용도', '복지관 · 기관 행사 · 장거리']],
-    points: ['전동 휠체어 탑승 가능', '휠체어 고정 장치 장착', '요청 시 승·하차 지원 인력 동행'],
+    points: ['전동 휠체어 탑승 가능', '휠체어 고정 장치 장착', '승·하차 지원은 상담 시 확인'],
     photos: [
       { src: 'assets/img/lift-gen-premium-front.webp', alt: '우등 리프트 버스 외관' },
       { src: 'assets/img/lift-gen-premium-boarding-v2.webp', alt: '가운데 문 리프트로 휠체어 이용객이 탑승하는 모습' },
