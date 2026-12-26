@@ -7,8 +7,8 @@
     email: 'hongiktour@gmail.com',
     hanagaeUrl: 'https://hongiktour.vercel.app/',
     menu: [
-      { key: 'fleet', label: '차량 안내', href: 'fleet.html' },
       { key: 'services', label: '서비스', href: 'services.html' },
+      { key: 'fleet', label: '차량 안내', href: 'fleet.html' },
       { key: 'travel', label: '여행상품', href: 'travel.html' },
       { key: 'about', label: '회사소개', href: 'about.html' },
       { key: 'quote', label: '견적 문의', href: 'quote.html' },
