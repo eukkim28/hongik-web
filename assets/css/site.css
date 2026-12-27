@@ -1017,7 +1017,7 @@ p { text-wrap: pretty; }
   .svc-detail.sd-flip .sd-img { order: 0; }
 }
 
-/* 자주 묻는 질문 (services.html#faq) — 왼쪽 안내·연락 카드 + 오른쪽 질문 카드 */
+/* 자주 묻는 질문 (faq.html) — 왼쪽 안내·연락 카드 + 오른쪽 질문 카드 */
 .faq-layout { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 72px; align-items: start; }
 .faq-intro { position: sticky; top: calc(var(--header-h) + 96px); }
 .faq-intro .section-title { margin: 0; }
@@ -1180,3 +1180,17 @@ html:not(.has-kakao) .mobile-bar { grid-template-columns: 1fr 1.6fr; }
   .fleet-grid .car.last-odd .car-img { flex: 0 0 50%; aspect-ratio: 16 / 10; }
   .fleet-grid .car.last-odd .car-body { justify-content: center; }
 }
+
+/* 자주 묻는 질문 페이지: 주제별 묶음 */
+.faq-group { display: grid; gap: 12px; scroll-margin-top: calc(var(--header-h) + 90px); }
+.faq-group + .faq-group { margin-top: 44px; }
+.faq-group h2 { margin: 0 0 6px; font-size: 26px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); }
+.faq-more { margin-top: 36px; }
+.side-faq { display: grid; gap: 4px; margin-top: 16px; padding: 20px 24px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: #fff; transition: border-color .2s; }
+.side-faq:hover { border-color: var(--blue); }
+.side-faq b { color: var(--blue); font-size: 16.5px; }
+.side-faq span { color: var(--muted); font-size: 14.5px; line-height: 1.6; }
+@media (max-width: 1240px) { .nav { gap: 24px; } }
+@media (max-width: 1100px) { .nav { gap: 18px; } .nav a { font-size: 15px; white-space: nowrap; } }
+@media (max-width: 960px) { .nav.open { gap: 0; } .nav.open a { font-size: 17px; } }
+@media (max-width: 640px) { .faq-group h2 { font-size: 22px; } .faq-group + .faq-group { margin-top: 36px; } }

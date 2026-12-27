@@ -53,7 +53,7 @@
           if (on) a.parentElement.scrollLeft = a.offsetLeft - 16;
         });
       });
-    }, { rootMargin: '-45% 0px -50% 0px' });
+    }, { rootMargin: document.body.dataset.page === 'faq' ? '-26% 0px -72% 0px' : '-45% 0px -50% 0px' });
     jumps.forEach(a => { const s = document.querySelector(a.getAttribute('href')); if (s) spy.observe(s); });
   }
 

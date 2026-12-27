@@ -1,5 +1,5 @@
 // 공통 머리말·꼬리말 — 메뉴, 연락처, 회사 정보는 여기 한 곳만 고치면 모든 페이지에 반영됩니다.
-// 각 페이지: <body data-page="home|fleet|services|about|quote"> + <div id="layout-top"></div> ... <div id="layout-bottom"></div>
+// 각 페이지: <body data-page="home|fleet|services|about|quote|faq"> + <div id="layout-top"></div> ... <div id="layout-bottom"></div>
 (function () {
   const SITE = {
     tel: '02-3141-8500',
@@ -12,6 +12,7 @@
       { key: 'travel', label: '여행상품', href: 'travel.html' },
       { key: 'about', label: '회사소개', href: 'about.html' },
       { key: 'quote', label: '견적 문의', href: 'quote.html' },
+      { key: 'faq', label: '자주 묻는 질문', href: 'faq.html' },
     ],
     offices: [
       { name: '서울 사무소', addr: '서울시 마포구 서강로 137', detail: '신촌 코업레지던스 15층 1501호' },
@@ -82,6 +83,7 @@
             <li><a href="about.html">회사소개</a></li>
             <li><a href="quote.html">견적 문의</a></li>
             <li><a href="check.html">견적 확인하기</a></li>
+            <li><a href="faq.html">자주 묻는 질문</a></li>
             <li><a href="${SITE.hanagaeUrl}" target="_blank" rel="noopener">하나개 셔틀 예약</a></li>
           </ul>
         </div>
