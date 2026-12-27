@@ -45,13 +45,16 @@
     function apply(type) {
       chips.forEach(c => c.classList.toggle('active', c.dataset.filter === type));
       let n = 0;
+      const firstLift = grid.querySelector('.car[data-type="lift"]');
       grid.querySelectorAll('.car[data-type]').forEach(car => {
-        // '전체'에서는 리프트 차량을 숨겨 프리미엄 차량이 먼저 보이게 함
-        const show = type === 'all' ? car.dataset.type !== 'lift' : car.dataset.type === type;
+        // '전체'에서는 리프트 차량 중 첫 번째(우등 리프트)만 보여 3대가 나란히 나오게 함
+        const show = type === 'all' ? car.dataset.type !== 'lift' || car === firstLift : car.dataset.type === type;
         car.hidden = !show;
         if (show) { car.classList.add('in'); n++; }
       });
       grid.classList.toggle('cols-2', n === 2);
+      const shown = [...grid.querySelectorAll('.car[data-type]')].filter(c => !c.hidden);
+      grid.querySelectorAll('.car').forEach(c => c.classList.toggle('last-odd', n > 1 && n % 2 === 1 && c === shown[n - 1]));
     }
     chips.forEach(c => c.addEventListener('click', () => apply(c.dataset.filter)));
     apply('all');

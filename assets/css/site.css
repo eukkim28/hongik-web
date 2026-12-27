@@ -185,7 +185,7 @@ p { text-wrap: pretty; }
 .car-img img { width: 100%; height: 100%; object-fit: cover; }
 .car-body { padding: 24px 26px 26px; display: flex; flex-direction: column; flex: 1; }
 .car-tag { align-self: flex-start; font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 6px; background: var(--blue-soft); color: var(--blue); }
-.car-tag.lift { background: var(--blue-soft); color: var(--blue); }
+.car-tag.lift { display: block; background: var(--blue-soft); color: var(--blue); }
 .car h3 { margin: 12px 0 4px; font-size: 21px; color: var(--ink); font-weight: 800; letter-spacing: -.02em; }
 .car p { margin: 0 0 18px; color: var(--muted); font-size: 15.5px; }
 .car-specs { display: flex; gap: 18px; margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line); font-size: 15px; color: var(--text); }
@@ -1172,4 +1172,11 @@ html:not(.has-kakao) .mobile-bar { grid-template-columns: 1fr 1.6fr; }
   .travel-grid > .trip:only-child .trip-body { padding: 40px 44px; justify-content: center; }
   .travel-grid > .trip:only-child .trip-foot { margin-top: 28px; }
   .travel-grid > .trip:only-child h3 { font-size: 26px; }
+}
+
+/* 태블릿 2열에서 차량이 홀수면 마지막 카드를 가로로 길게 */
+@media (min-width: 641px) and (max-width: 960px) {
+  .fleet-grid .car.last-odd { grid-column: 1 / -1; flex-direction: row; }
+  .fleet-grid .car.last-odd .car-img { flex: 0 0 50%; aspect-ratio: 16 / 10; }
+  .fleet-grid .car.last-odd .car-body { justify-content: center; }
 }
