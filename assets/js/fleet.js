@@ -85,7 +85,7 @@
         <div class="v-info">
           <span class="car-tag${v.type === 'lift' ? ' lift' : ''}">${esc(v.tag)}</span>
           <h2>${esc(v.name)}</h2>
-          <p class="v-summary">${esc(v.summary)}</p>
+          <p class="v-summary">${esc(v.summary).replace(/\. (?=\S)/g, '.<br class="br-pc"> ')}</p>
           <dl class="v-specs">${specs}</dl>
           <ul class="v-points">${points}</ul>
           <div class="v-actions">
