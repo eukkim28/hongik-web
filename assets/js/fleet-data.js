@@ -54,8 +54,8 @@ window.FLEET = [
     specs: [['휠체어석', '6석'], ['일반 좌석', '16석 / 28석 (차량별)'], ['리프트', 'BRAUN UVL'], ['추천 용도', '복지관 · 기관 행사 · 장거리']],
     points: ['전동 휠체어 탑승 가능', '휠체어 고정 장치 장착', '승·하차 지원은 상담 시 확인'],
     photos: [
-      { src: 'assets/img/lift-gen-premium-front.webp', alt: '우등 리프트 버스 외관' },
-      { src: 'assets/img/lift-gen-premium-boarding-v2.webp', alt: '가운데 문 리프트로 휠체어 이용객이 탑승하는 모습' },
+      { src: 'assets/img/lift-gen-premium-front-v3.webp', alt: '우등 리프트 버스 외관' },
+      { src: 'assets/img/lift-gen-boarding-v4.webp', alt: '휠체어 이용객이 리프트에 올라타고 기사가 돕는 모습' },
       { src: 'assets/img/lift-premium-interior-28.webp', alt: '우등 리프트 버스 실내 (휠체어 6석 + 좌석 28석)' },
       { src: 'assets/img/lift-premium-interior-16.webp', alt: '우등 리프트 버스 실내 (휠체어 6석 + 좌석 16석)' },
       { src: 'assets/img/interior-vip.webp', alt: '우등 리프트 버스 좌석' }
@@ -70,8 +70,8 @@ window.FLEET = [
     specs: [['휠체어석', '6석'], ['일반 좌석', '28석 (총 34석)'], ['리프트', 'BRAUN UVL'], ['추천 용도', '기관 단체 이동 · 학교 · 복지관']],
     points: ['넓은 휠체어 전용 공간', '보호자·인솔자 동반 탑승', '단체 이동에 맞는 대형 차체'],
     photos: [
-      { src: 'assets/img/lift-gen-large-deployed.webp', alt: '리프트를 바닥까지 내린 대형 리프트 버스' },
-      { src: 'assets/img/lift-gen-large-rising-v4.webp', alt: '리프트가 휠체어 이용객을 태우고 올라가는 모습' },
+      { src: 'assets/img/lift-gen-boarding-v4.webp', alt: '휠체어 이용객이 리프트에 올라타고 기사가 돕는 모습' },
+      { src: 'assets/img/lift-gen-large-rising-v5.webp', alt: '리프트가 휠체어 이용객을 태우고 올라가는 모습' },
       { src: 'assets/img/lift-interior-34.webp', alt: '대형 리프트 버스 실내 (휠체어 6석 + 좌석 28석)' },
       { src: 'assets/img/lift-wheelchair-space.webp', alt: '휠체어 고정 공간' },
       { src: 'assets/img/lift-in-use.webp', alt: '휠체어 이용객이 탑승한 실내' }
