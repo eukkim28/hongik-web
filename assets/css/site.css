@@ -1220,3 +1220,14 @@ html:not(.has-kakao) .mobile-bar { grid-template-columns: 1fr 1.6fr; }
   .aw { padding: 22px 24px; }
   .aw b { font-size: 21px; }
 }
+
+/* 견적 확인하기: 화살표 강조 (2026-12-27) */
+.go-arrow { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: #fff; color: var(--blue); font-style: normal; font-weight: 800; font-size: 19px; line-height: 1; animation: goNudge 1.6s ease-in-out infinite; }
+.hero-check .go-arrow { margin-left: 10px; vertical-align: middle; }
+.quote-side .side-faq { margin-top: 0; }
+.side-check { grid-template-columns: 1fr auto; column-gap: 14px; align-items: center; border: 2px solid var(--blue); }
+.side-check b, .side-check span { grid-column: 1; }
+.side-check b { font-size: 18px; }
+.side-check .go-arrow { grid-column: 2; grid-row: 1 / span 2; width: 42px; height: 42px; font-size: 22px; background: var(--blue); color: #fff; }
+@keyframes goNudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(6px); } }
+@media (prefers-reduced-motion: reduce) { .go-arrow { animation: none; } }
