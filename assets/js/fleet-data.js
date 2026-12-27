@@ -26,7 +26,7 @@ window.FLEET = [
     name: '대형 전세버스',
     summary: '단체 관광, 행사 수송, 통근 셔틀에 운행하는 44인승 대형 버스입니다.',
     specs: [['좌석', '44석'], ['차종', '기아 그랜버드'], ['추천 용도', '단체 관광 · 행사 수송 · 통근 셔틀']],
-    points: ['대규모 행사 시 여러 대 동시 배차', '통근·통학 정기 운행', '넉넉한 짐칸'],
+    points: ['통근·통학 정기 운행', '넉넉한 짐칸'],
     photos: [
       { src: 'assets/img/large-sunset-v2.webp', alt: '해 질 녘 산길을 달리는 홍익관광 대형 버스' },
       { src: 'assets/img/large-studio-v2.webp', alt: '대형 전세버스 앞면과 측면' },
