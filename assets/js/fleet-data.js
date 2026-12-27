@@ -28,9 +28,9 @@ window.FLEET = [
     specs: [['좌석', '44석'], ['차종', '기아 그랜버드'], ['추천 용도', '단체 관광 · 행사 수송 · 통근 셔틀']],
     points: ['회사 전체가 함께하는 워크숍과 야유회', '동창회와 산악회의 단체 여행', '축제와 행사장을 오가는 셔틀'],
     photos: [
-      { src: 'assets/img/large-sunset-v2.webp', alt: '해 질 녘 산길을 달리는 홍익관광 대형 버스' },
+      { src: 'assets/img/large-sunset-v2.webp', alt: '해 질 녘 산길을 달리는 홍익관광복지재단 대형 버스' },
       { src: 'assets/img/large-studio-v2.webp', alt: '대형 전세버스 앞면과 측면' },
-      { src: 'assets/img/large-garage-v2.webp', alt: '차고지에 나란히 선 홍익관광 버스' },
+      { src: 'assets/img/large-garage-v2.webp', alt: '차고지에 나란히 선 홍익관광복지재단 버스' },
       { src: 'assets/img/large-interior-v2.webp', alt: '대형 전세버스 실내 좌석' }
     ]
   },
@@ -43,7 +43,7 @@ window.FLEET = [
     specs: [['좌석', '24석'], ['차종', '현대 카운티 · 레스타'], ['추천 용도', '소규모 모임 · 임직원 이동 · 학교 통학']],
     points: ['역과 공항에서 행사장까지 이동', '부서 워크숍과 가족 모임', '직원 통근과 학생 통학'],
     photos: [
-      { src: 'assets/img/mid-studio.webp', alt: '홍익관광 중형 버스 앞면과 측면' }
+      { src: 'assets/img/mid-studio.webp', alt: '홍익관광복지재단 중형 버스 앞면과 측면' }
     ]
   },
   {

@@ -421,7 +421,7 @@
     const tmp = document.createElement('div'); tmp.innerHTML = listTableHTML();
     const cellsOf = tr => [...tr.children].map(c => `<${c.tagName.toLowerCase()}${c.colSpan > 1 ? ` colspan="${c.colSpan}"` : ''}>${esc(c.textContent.trim())}</${c.tagName.toLowerCase()}>`).join('');
     const html = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><style>td,th{border:1px solid #999;padding:4px 6px;mso-number-format:"\\@";}th{background:#EEF0F3;}</style></head><body><table>
-      <tr><td colspan="13" style="font-size:16px;font-weight:bold;border:none;">${esc(`홍익관광 거래처 목록 (${filterLabel()} · ${today()})`)}</td></tr>
+      <tr><td colspan="13" style="font-size:16px;font-weight:bold;border:none;">${esc(`홍익관광복지재단 거래처 목록 (${filterLabel()} · ${today()})`)}</td></tr>
       ${[...tmp.querySelectorAll('tr')].map(tr => `<tr>${cellsOf(tr)}</tr>`).join('')}</table></body></html>`;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' }));

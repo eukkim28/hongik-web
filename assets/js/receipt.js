@@ -61,7 +61,7 @@
   async function drawAt({ code, at, rows, title = TITLE, foot = FOOT }, zoom, tall, end) {
     const W = tall ? 520 : 794 * zoom, H = tall || 1123 * zoom, M = tall ? 34 : 64, LABEL = tall ? 92 : 118, PX = end ? .05 : SCALE;
     const family = getComputedStyle(document.body).fontFamily;
-    const all = '홍익관광견적요청접수증번호일경유지출발도착꼭켜야함문의대표전화' + title + foot + code + at + rows.map(r => r.k + (r.v || '') + (r.stops || []).map(s => s.role + s.name + (s.time || '') + (s.sub || '')).join('')).join('');
+    const all = '홍익관광복지재단견적요청접수증번호일경유지출발도착꼭켜야함문의대표전화' + title + foot + code + at + rows.map(r => r.k + (r.v || '') + (r.stops || []).map(s => s.role + s.name + (s.time || '') + (s.sub || '')).join('')).join('');
     if (document.fonts && document.fonts.load) await Promise.all([500, 700, 800].map(w => document.fonts.load(`${w} 16px ${family}`, all))).catch(() => {});
     const pages = []; let c, y;
     const font = (size, weight = 500) => { c.font = `${weight} ${size}px ${family}`; };
@@ -87,7 +87,7 @@
       c = cv.getContext('2d'); c.scale(PX / zoom, PX / zoom); c.textBaseline = 'alphabetic';
       c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); pages.push(cv);
       if (first) {
-        text('홍익관광', M, 84, 17, 800, BLUE);
+        text('홍익관광복지재단', M, 84, 17, 800, BLUE);
         text(title, M, 122, 30, 800, INK);
         text(`접수일 ${at}`, W - M, 122, 14, 500, MUTED, 'right');
         rule(142, INK, 2);
@@ -139,7 +139,7 @@
       rule(H - (tall ? 112 : 98));
       wrap(foot, W - M * 2, 12.5, 500)
         .forEach((l, n) => text(l, M, H - (tall ? 88 : 74) + n * 18, 12.5, 500, MUTED));
-      text('홍익관광 · 대표전화 02-3141-8500', M, H - 52, 13, 700, INK);
+      text('홍익관광복지재단 · 대표전화 02-3141-8500', M, H - 52, 13, 700, INK);
       if (pages.length > 1) text(`${i + 1} / ${pages.length}`, W - M, H - 52, 12.5, 500, MUTED, 'right');
     });
     return pages;
@@ -202,7 +202,7 @@
   // 카톡·문자로 보낼 짧은 글 (전화번호는 넣지 않음)
   function shareText({ code, rows, title }) {
     const v = k => (rows.find(r => r.k === k) || {}).v, sum = v('견적 합계');
-    return [`[홍익관광] ${title || '견적 요청 접수'}`, `접수번호: ${code}`, `일정: ${v('일정')}`, `경로: ${rows.find(r => r.stops).stops.map(s => s.name).join(' → ')}`, `인원: ${v('인원')}`,
+    return [`[홍익관광복지재단] ${title || '견적 요청 접수'}`, `접수번호: ${code}`, `일정: ${v('일정')}`, `경로: ${rows.find(r => r.stops).stops.map(s => s.name).join(' → ')}`, `인원: ${v('인원')}`,
       ...(sum ? [`견적 합계: ${sum}`] : []), '', '견적 확인하기 (접수번호와 전화번호 입력)', new URL('check.html', location.href).href, '문의: 02-3141-8500'].join('\n');
   }
   // 저장·보내기 버튼 묶음. 휴대폰에만 카톡·문자, 카카오톡 같은 앱 안에서는 안 되는 PDF·출력을 뺌
@@ -235,7 +235,7 @@
       sheet.replaceChildren(...pages.map(cv => { const i = new Image(); i.alt = ''; i.src = cv.toDataURL('image/png'); return i; }));
       return Promise.all([...sheet.children].map(i => i.decode().catch(() => {}))).then(() => pages);
     });
-    const fileName = `홍익관광 ${data.title ? '견적 안내' : '접수증'} ${data.code}`;
+    const fileName = `홍익관광복지재단 ${data.title ? '견적 안내' : '접수증'} ${data.code}`;
     const tall = drawTall(data).then(cv => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('image')), 'image/png')));
     tall.catch(() => {});
     const file = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };

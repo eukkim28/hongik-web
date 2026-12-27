@@ -229,7 +229,7 @@
       document.body.appendChild(tmp); table = tmp.querySelector('table');
     }
     if (!table) { alert('먼저 등록해 주세요.'); return; }
-    const title = sub === 'vehicles' ? `홍익관광 버스 현황표 (${today()})` : `홍익관광 기사 관리표 (${$('gaMonth').textContent})`;
+    const title = sub === 'vehicles' ? `홍익관광복지재단 버스 현황표 (${today()})` : `홍익관광복지재단 기사 관리표 (${$('gaMonth').textContent})`;
     const cellsOf = tr => [...tr.children].map(c => `<${c.tagName.toLowerCase()}${c.colSpan > 1 ? ` colspan="${c.colSpan}"` : ''}>${esc(c.innerText.replace(/\s*\n+\s*/g, ' / ').trim())}</${c.tagName.toLowerCase()}>`).join('');
     const html = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><style>td,th{border:1px solid #999;padding:4px 6px;mso-number-format:"\\@";}th{background:#EEF0F3;}</style></head><body><table>
       <tr><td colspan="15" style="font-size:16px;font-weight:bold;border:none;">${esc(title)}</td></tr>

@@ -268,12 +268,12 @@
     const uniq = f => [...new Set(it.map(f).filter(Boolean))].join(', ');
     const cars = it.map(i => [i.car, i.qty ? `${i.qty}대` : ''].filter(Boolean).join(' ')).filter(Boolean).join(', ');
     return {
-      subject: `[홍익관광] ${d.client} ${t}${uniq(i => i.d) ? ` (${uniq(i => i.d)} 운행)` : ''}`,
-      body: [`${who}님, 안녕하세요.`, '홍익관광입니다.', '', d.type === 'estimate' ? '문의해 주신 운행의 견적서를 첨부해 보내 드립니다.' : `${t}를 첨부해 보내 드립니다.`, '',
+      subject: `[홍익관광복지재단] ${d.client} ${t}${uniq(i => i.d) ? ` (${uniq(i => i.d)} 운행)` : ''}`,
+      body: [`${who}님, 안녕하세요.`, '홍익관광복지재단입니다.', '', d.type === 'estimate' ? '문의해 주신 운행의 견적서를 첨부해 보내 드립니다.' : `${t}를 첨부해 보내 드립니다.`, '',
         uniq(i => i.d) ? `■ 운행일: ${uniq(i => i.d)}` : '', uniq(i => i.dest) ? `■ 구간: ${uniq(i => i.dest)}` : '', cars ? `■ 차량: ${cars}` : '', `■ 합계: ${comma(total(d))}원`,
         q && q.ref_code ? `■ 접수번호: ${q.ref_code}` : '', '',
         d.type === 'estimate' ? '내용을 확인하시고 진행 여부를 알려 주시면 차량을 준비하겠습니다.\n일정이나 인원이 바뀌었거나 궁금하신 점이 있으시면 이 메일에 회신하시거나 02-3141-8500으로 연락 주세요.' : '궁금하신 점이 있으시면 이 메일에 회신하시거나 02-3141-8500으로 연락 주세요.',
-        '', '감사합니다.', '', '홍익관광 드림', '대표전화 02-3141-8500', OUR_MAIL].filter((l, i, a) => l || a[i - 1]).join('\n'),
+        '', '감사합니다.', '', '홍익관광복지재단 드림', '대표전화 02-3141-8500', OUR_MAIL].filter((l, i, a) => l || a[i - 1]).join('\n'),
     };
   }
   const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
@@ -288,7 +288,7 @@
       if (d.quote_id && !DEMO) { const r = await sb.from('quote_requests').select('email,ref_code').eq('id', d.quote_id).maybeSingle(); q = r.data; }
       blob = await window.HRECEIPT.fromHtml(docHTML(d));
     } catch (e) { if (w) w.close(); toast('PDF를 만들지 못했습니다. 인쇄 · PDF 버튼으로 저장해 주세요.'); return; }
-    const { subject, body } = mailText(d, q), to = (q && q.email) || '', filename = `홍익관광 ${TYPES[d.type].name} ${d.client} ${d.doc_date}.pdf`.replace(/[\\/:*?"<>|]/g, ' ');
+    const { subject, body } = mailText(d, q), to = (q && q.email) || '', filename = `홍익관광복지재단 ${TYPES[d.type].name} ${d.client} ${d.doc_date}.pdf`.replace(/[\\/:*?"<>|]/g, ' ');
     const user = encodeURIComponent(OUR_MAIL);
     if (mailCfg && mailCfg.url && !DEMO) {
       try {

@@ -146,7 +146,7 @@
     document.querySelectorAll('[data-count]').forEach(b => { b.textContent = counts[b.dataset.count] || 0; });
     $('newBadge').textContent = counts.new; $('newBadge').hidden = !counts.new;
     $('newBadgeG').textContent = counts.new; $('newBadgeG').hidden = !counts.new;
-    document.title = (counts.new ? `(${counts.new}) ` : '') + '관리자 | 홍익관광';
+    document.title = (counts.new ? `(${counts.new}) ` : '') + '관리자 | 홍익관광복지재단';
 
     const term = $('search').value.trim().toLowerCase();
     const digits = term.replace(/\D/g, '');
@@ -192,7 +192,7 @@
     $('dContact').innerHTML = `
       <a class="c-btn" href="tel:${tel}">📞 ${fmtPhone(q.phone)}</a>
       <a class="c-btn" href="sms:${tel}">💬 문자</a>
-      ${q.email ? `<a class="c-btn" href="mailto:${esc(q.email)}?subject=${encodeURIComponent('[홍익관광] 견적 안내 ' + q.ref_code)}">✉️ 메일</a>` : ''}
+      ${q.email ? `<a class="c-btn" href="mailto:${esc(q.email)}?subject=${encodeURIComponent('[홍익관광복지재단] 견적 안내 ' + q.ref_code)}">✉️ 메일</a>` : ''}
       ${q.client_id && window.HADMIN.openClient ? '<button type="button" class="c-btn" id="dClient">🤝 거래처 보기</button>' : ''}`;
     if ($('dClient')) $('dClient').addEventListener('click', () => { const id = q.client_id; closeDrawer(); window.HADMIN.openClient(id); });
     paintInfo();
@@ -290,7 +290,7 @@
       const moved = x.wish && (x.by ? x.t.value > x.wish : x.t.value !== x.wish);
       return [...head, `- ${x.name}: ${ko(x.t.value)} ${x.act}${x.act === '도착' ? ' 예정' : ''}${moved ? ` (요청하신 시간 ${ko(x.wish)}에서 조정)` : ''}`];
     });
-    const text = [`[홍익관광] 운행 시간 안내 (${q.ref_code})`, `일정: ${fmtDay(q)}`, ...lines, '', '당일 도로 상황에 따라 시간이 달라질 수 있습니다.', '문의: 02-3141-8500'].join('\n');
+    const text = [`[홍익관광복지재단] 운행 시간 안내 (${q.ref_code})`, `일정: ${fmtDay(q)}`, ...lines, '', '당일 도로 상황에 따라 시간이 달라질 수 있습니다.', '문의: 02-3141-8500'].join('\n');
     try { await navigator.clipboard.writeText(text); toast('손님께 보낼 안내 문구를 복사했습니다.'); }
     catch { toast('복사하지 못했습니다. 다시 눌러 주세요.'); }
   }
@@ -346,7 +346,7 @@
   }
   async function copyGuide() {
     const q = current;
-    const text = [`[홍익관광] ${q.org_name || q.contact_name} 견적서가 준비되었습니다.`, '', '아래 주소에서 접수번호와 전화번호를 넣으시면 확인하실 수 있습니다.', new URL('../check.html', location.href).href, `접수번호: ${q.ref_code}`, '', '문의: 02-3141-8500'].join('\n');
+    const text = [`[홍익관광복지재단] ${q.org_name || q.contact_name} 견적서가 준비되었습니다.`, '', '아래 주소에서 접수번호와 전화번호를 넣으시면 확인하실 수 있습니다.', new URL('../check.html', location.href).href, `접수번호: ${q.ref_code}`, '', '문의: 02-3141-8500'].join('\n');
     try { await navigator.clipboard.writeText(text); toast('안내 글을 복사했습니다. 문자나 카톡에 붙여넣으세요.'); } catch { toast('복사하지 못했습니다. 다시 눌러 주세요.'); }
   }
   const DOC_NAME = { estimate: '견적서', invoice: '청구서', statement: '거래명세서', receipt: '입금표' };

@@ -119,7 +119,7 @@
     });
     const head = ['번호', '기사', '차량', '출발', '출발지 → 행선지', '구분', '업체 · 연락처', '꼭 볼 것'];
     return `<style>${css}</style><div class="w"><h1>${md(date)} (${dow(date)}) 배차표<span>버스 ${units.length}대</span></h1><table><colgroup>${cols.filter(Boolean).map(c => `<col style="width:${c}%"/>`).join('')}</colgroup>
-      <tr>${head.filter((_, i) => cols[i]).map(h => `<th>${h}</th>`).join('')}</tr>${body}</table><p>홍익관광 02-3141-8500</p></div>`;
+      <tr>${head.filter((_, i) => cols[i]).map(h => `<th>${h}</th>`).join('')}</tr>${body}</table><p>홍익관광복지재단 02-3141-8500</p></div>`;
   }
   const td = (cls, body, span) => `<td class="${cls}"${span > 1 ? ` rowspan="${span}"` : ''}>${body}</td>`;
   // 기사별로 묶고, 같은 일을 가는 버스가 이어지면 시간·장소를 한 칸으로 합친 표 몸통. line = 버스마다 따로 보여 줄 칸
@@ -183,7 +183,7 @@
     const w = [...cols.slice(0, 7), 100 - cols.reduce((a, b) => a + b, 0), cols[7]].filter(Boolean);
     const head = ['번호', '기사', '차량', '출발', '출발지 → 행선지', '구분', '업체 · 담당자', '비고', ...(money ? ['금액'] : [])];
     return `<style>${css}</style><div class="w"><h1>${md(date)} (${dow(date)}) 배차표 · 운영팀<span>버스 ${units.length}대 · 운행 ${units.reduce((a, u) => a + u.runs.length, 0)}건</span></h1><table><colgroup>${w.map(c => `<col style="width:${c}%"/>`).join('')}</colgroup>
-      <tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${body}</table><p>홍익관광 02-3141-8500${money ? ' · 금액이 들어 있습니다. 기사님께 보내지 마세요.' : ''}</p></div>`;
+      <tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${body}</table><p>홍익관광복지재단 02-3141-8500${money ? ' · 금액이 들어 있습니다. 기사님께 보내지 마세요.' : ''}</p></div>`;
   }
   // 한 장에 들어가는 가장 큰 글자를 찾음. 가로로 너무 작아지면 세로로
   function fitSheet(units, date, opt = {}) {
@@ -220,7 +220,7 @@
       return `${u.runs.length > 1 ? `<h2>${n + 1}번째 운행${x.gubun ? ` · ${esc(x.gubun)}` : ''}${u.cars.length > 1 && x.car ? ` · 차량 ${esc(x.car)}` : ''}</h2>` : ''}${stops}
         ${tips.length ? `<div class="tip">${tips.map(esc).join('<br/>')}</div>` : ''}${who || x.phone || x.inc ? `<div class="tel">${esc(who)}${x.inc ? `${who ? '<br/>' : ''}포함: ${esc(x.inc)}` : ''}${x.phone ? `<b>${esc(x.phone)}</b>` : ''}</div>` : ''}`;
     };
-    return `<style>${css}</style><div class="w"><header><p>${md(date)} (${dow(date)}) 운행 안내${u.runs.length > 1 ? ` · 운행 ${u.runs.length}건` : ''}</p><b>${u.driver ? esc(u.driver) + ' 기사님' : '기사 미정'}${u.cars.length === 1 ? ` · ${esc(u.cars[0])}` : ''}</b></header><main>${u.runs.map(one).join('')}</main><footer>홍익관광 02-3141-8500</footer></div>`;
+    return `<style>${css}</style><div class="w"><header><p>${md(date)} (${dow(date)}) 운행 안내${u.runs.length > 1 ? ` · 운행 ${u.runs.length}건` : ''}</p><b>${u.driver ? esc(u.driver) + ' 기사님' : '기사 미정'}${u.cars.length === 1 ? ` · ${esc(u.cars[0])}` : ''}</b></header><main>${u.runs.map(one).join('')}</main><footer>홍익관광복지재단 02-3141-8500</footer></div>`;
   }
 
   // ---------- 보내기 전에 알려 줄 것 ----------
@@ -247,7 +247,7 @@
   const box = $('drSend');
   const png = cv => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('image')), 'image/png'));
   const title = () => pick === OPS ? '배차표 운영팀용' : pick ? `${(units.find(u => u.key === pick) || {}).driver || '기사 미정'} 기사님 운행 안내` : '배차표 기사님용';
-  const fileName = () => `홍익관광 ${title()} ${date}`;
+  const fileName = () => `홍익관광복지재단 ${title()} ${date}`;
 
   async function open(first = '') {
     if (!D.rows().length) { toast('먼저 배차를 추가해 주세요.'); return; }

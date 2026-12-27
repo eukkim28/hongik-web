@@ -12,7 +12,7 @@
   // 하나개 셔틀: 여행상품 맨 앞에 항상 고정 (관리자 상품 목록과 별개, 예약은 셔틀 예약 사이트)
   const PINNED = `
       <a class="trip reveal" href="https://hongiktour.vercel.app/" target="_blank" rel="noopener">
-        <div class="trip-img"><img src="assets/img/fleet-sunset-v2.webp" alt="해 질 녘 해안도로를 달리는 홍익관광 버스" loading="lazy" /></div>
+        <div class="trip-img"><img src="assets/img/fleet-sunset-v2.webp" alt="해 질 녘 해안도로를 달리는 홍익관광복지재단 버스" loading="lazy" /></div>
         <div class="trip-body">
           <span class="trip-meta">셔틀버스 · 당일 왕복</span>
           <h3>하나개 해수욕장 셔틀버스</h3>
@@ -136,9 +136,9 @@
     const { data: p } = await q.maybeSingle();
     if (p && !p.published) document.body.insertAdjacentHTML('afterbegin', '<div class="preview-banner">미리보기 · 아직 공개되지 않은 상품입니다</div>');
     $('tripMain').setAttribute('aria-busy', 'false');
-    if (!p) { $('tripMain').hidden = true; $('tripMissing').hidden = false; document.title = '여행상품을 찾을 수 없습니다 | 홍익관광'; return; }
+    if (!p) { $('tripMain').hidden = true; $('tripMissing').hidden = false; document.title = '여행상품을 찾을 수 없습니다 | 홍익관광복지재단'; return; }
 
-    document.title = `${p.title} | 홍익관광 여행상품`;
+    document.title = `${p.title} | 홍익관광복지재단 여행상품`;
     const meta = document.querySelector('meta[name="description"]');
     if (meta && p.summary) meta.content = p.summary;
     $('crumbTitle').textContent = p.title;
