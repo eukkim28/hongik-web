@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>관리자 | 홍익관광복지재단</title>
   <link rel="stylesheet" href="../assets/css/site.css?v=68" />
-  <link rel="stylesheet" href="../assets/css/admin.css?v=61" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=62" />
 </head>
 <body class="admin">
 
@@ -88,8 +88,10 @@
     <main class="a-main a-wide dp td" data-panel="today" id="tdPanel" hidden>
       <h1 class="bz-head"><span id="tdDate">오늘</span> 할 일 <small id="tdLoading" class="muted" hidden>불러오는 중…</small></h1>
       <div class="td-cards" id="tdCards"></div>
-      <div class="td-grid" id="tdBody"></div>
-      <p class="td-idle" id="tdIdle"></p>
+      <div class="td-split">
+        <nav class="td-tabs" id="tdTabs" role="tablist" aria-label="할 일 종류"></nav>
+        <section class="td-sec" id="tdBody" role="tabpanel"></section>
+      </div>
     </main>
 
     <!-- 비즈니스 대시보드 -->
@@ -496,7 +498,8 @@
 
         <h3>☀️ 오늘 할 일 — 아침에 가장 먼저 보는 화면</h3>
         <ul>
-          <li>맨 위 네 칸은 <b>새 견적 문의 · 오늘 운행 · 연락할 고객 · 결제일 지난 돈</b>입니다. 누르면 아래 목록으로 내려갑니다.</li>
+          <li>맨 위 네 칸은 <b>새 견적 문의 · 오늘 운행 · 연락할 고객 · 결제일 지난 돈</b>입니다. 누르면 아래에 그 목록이 열립니다.</li>
+          <li>왼쪽에서 <b>새 견적 문의 · 연락할 고객 · 오늘 운행 · 내일 운행 · 결제일 지난 돈 · 입력이 빠진 배차 · 오늘 쉬는 버스</b>를 고르면 오른쪽에 전체 목록이 나옵니다. 이름 옆 숫자가 남은 건수입니다. 휴대폰에서는 왼쪽 메뉴가 위에 나옵니다.</li>
           <li>목록을 누르면 바로 그 문의, 고객, 배차표가 열립니다.</li>
           <li><b>연락할 고객</b>에는 다시 연락하기로 한 곳, 오래 조용한 VIP 고객, 작년 이맘때 이용했는데 올해는 문의가 없는 곳이 나옵니다. 연락한 뒤 고객 창에 <b>상담 기록</b>을 남기면 목록에서 빠집니다.</li>
           <li><b>입력이 빠진 배차</b>는 최근 45일 배차 중 버스나 금액이 비어 있는 것입니다. 채워야 대시보드의 버스별 매출이 정확해집니다.</li>
@@ -892,7 +895,7 @@
   <script src="../assets/js/config.js?v=41"></script>
   <script src="../assets/js/time-input.js?v=56"></script>
   <script src="../assets/js/receipt.js?v=57"></script>
-  <script src="../assets/js/admin.js?v=61"></script>
+  <script src="../assets/js/admin.js?v=62"></script>
   <script src="../assets/js/admin-garage.js?v=44"></script>
   <script src="../assets/js/admin-logs.js?v=41"></script>
   <script src="../assets/js/admin-biz.js?v=61"></script>
@@ -900,7 +903,7 @@
   <script src="../assets/js/admin-drivers.js?v=60"></script>
   <script src="../assets/js/admin-clients.js?v=61"></script>
   <script src="../assets/js/admin-vip.js?v=61"></script>
-  <script src="../assets/js/admin-today.js?v=61"></script>
+  <script src="../assets/js/admin-today.js?v=62"></script>
   <script src="../assets/js/admin-docs.js?v=50"></script>
   <script src="../assets/js/admin-content.js?v=45"></script>
 </body>

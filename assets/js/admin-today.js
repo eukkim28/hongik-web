@@ -18,7 +18,9 @@
   const ago = s => { const h = Math.floor((Date.now() - new Date(s)) / 36e5); return h < 1 ? '방금 전' : h < 24 ? `${h}시간 전` : `${Math.floor(h / 24)}일 전`; };
   let open = false, tok = 0;
 
-  const sec = (id, icon, title, n, body, foot = '') => `<section class="td-sec" id="td-${id}"><h2>${icon} ${title} <b class="${n ? 'on' : ''}">${n}</b></h2>${n ? `<div class="td-list">${body}</div>` : `<p class="td-none">${foot || '없습니다.'}</p>`}</section>`;
+  const URGENT = ['quotes', 'calls', 'pay', 'miss'];   // 처리해야 끝나는 일(숫자를 파랗게)
+  let cur = '', secs = [];   // 왼쪽에서 고른 목록
+  const sec = (id, icon, title, n, body, foot = '', unit = '건', sub = '') => ({ id, icon, title, n, body, foot, unit, sub });
   const row = (attr, left, main, sub, right = '') => `<button type="button" class="td-row" ${attr}><span class="td-l">${left}</span><span class="td-m"><b>${main}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="td-r">${right}</span></button>`;
 
   async function run() {
@@ -63,23 +65,31 @@
     $('tdCards').innerHTML = [['quotes', '새 견적 문의', `${fresh.length}건`, fresh.length], ['runs', '오늘 운행', `${now.length}건`, 0], ['calls', '연락할 고객', `${calls}곳`, calls], ['pay', '결제일 지난 돈', over.length ? `${won(over.reduce((a, x) => a + x.amount, 0))}원` : '없음', over.length]]
       .map(([k, l, v, hot]) => `<button type="button" class="td-card${hot ? ' hot' : ''}" data-jump="${k}"><span>${l}</span><strong>${v}</strong></button>`).join('');
     const runRow = d => r => row(`data-day="${d}"`, esc((r.t2 || r.t1 || '').replace(/^0/, '') || '시간 미정'), esc(route(r)), esc([r.client, kind(r) ? A.kindName(kind(r)) : ''].filter(Boolean).join(' · ')), `${r.driver ? esc(r.driver) : '<b class="bad">기사 미정</b>'}<small>${r.car ? esc(r.car) : '<b class="bad">버스 미정</b>'}</small>`);
-    const more = (n, s) => (n > 8 ? `<p class="td-more">외 ${n - 8}건은 ${s}에서 볼 수 있습니다.</p>` : '');
-    $('tdBody').innerHTML =
-      sec('quotes', '📝', '새 견적 문의', fresh.length, fresh.slice(0, 8).map(q => row(`data-quote="${q.id}"`, ago(q.created_at), esc(q.org_name || q.contact_name || '-'), esc([q.service, [q.origin, q.destination].filter(Boolean).join(' → '), q.depart_date ? md(q.depart_date) + ' 출발' : ''].filter(Boolean).join(' · ')), '열기 ›')).join('') + more(fresh.length, '견적 문의'), `새 문의가 없습니다.${wait.length ? ` 연락한 뒤 견적을 아직 안 보낸 문의가 ${wait.length}건 있습니다.` : ''}`)
-      + sec('calls', '📞', '연락할 고객', calls,
-        al.todo.slice(0, 8).map(x => row(`data-cl="${x.id}"`, x.late ? `<b class="bad">${x.late}일 지남</b>` : '오늘', esc(x.name), esc(x.body || '다시 연락하기로 한 날입니다'), '열기 ›')).join('')
-        + care.slice(0, 8).map(x => row(`data-cl="${x.c.id}"`, A.vipBadge(x.s.grade), esc(x.c.name), x.s.quiet === null ? '아직 연락 기록이 없습니다' : `마지막 거래·연락 후 ${x.s.quiet}일 (기준 ${x.s.care.limit}일)`, '열기 ›')).join('')
-        + re.slice(0, 8).map(x => row(`data-cl="${x.id}"`, '다시 영업', esc(x.name), `작년 ${md(x.date)} 이용, 올해는 아직 문의가 없습니다`, '열기 ›')).join(''), '오늘 연락할 고객이 없습니다.')
-      + sec('runs', '🚌', '오늘 운행', now.length, now.map(runRow(t)).join(''), '오늘 운행이 없습니다.')
-      + sec('next', '🌙', `내일 운행 <small>${md(tm)}</small>`, next.length, next.map(runRow(tm)).join(''), '내일 운행이 없습니다.')
-      + sec('pay', '💸', '결제일 지난 돈', over.length, over.slice(0, 8).map(x => row(x.id ? `data-cl="${x.id}"` : `data-day="${x.date}"`, `결제일 ${md(x.due)}`, esc(x.name), `${md(x.date)} 운행`, `<b class="bad">${won(x.amount)}원</b>`)).join('') + more(over.length, '거래처'), '결제일이 지난 돈이 없습니다.')
-      + sec('miss', '✏️', '입력이 빠진 배차', miss.length, miss.slice(0, 8).map(m => row(`data-day="${m.d}"`, md(m.d), esc(m.r.client || '-'), esc(route(m.r)), `<b class="warn">${m.t}</b>`)).join('') + more(miss.length, '배차표'), '빠진 입력이 없습니다.');
-    $('tdIdle').innerHTML = veh.length ? `<b>오늘 쉬는 버스 ${idle.length}대</b> ${idle.map(v => `<span>${esc(v.short_no)} <small>${esc(v.vtype)}</small></span>`).join('') || '모두 운행합니다.'}` : '';
+    secs = [
+      sec('quotes', '📝', '새 견적 문의', fresh.length, fresh.map(q => row(`data-quote="${q.id}"`, ago(q.created_at), esc(q.org_name || q.contact_name || '-'), esc([q.service, [q.origin, q.destination].filter(Boolean).join(' → '), q.depart_date ? md(q.depart_date) + ' 출발' : ''].filter(Boolean).join(' · ')), '열기 ›')).join(''), `새 문의가 없습니다.${wait.length ? ` 연락한 뒤 견적을 아직 안 보낸 문의가 ${wait.length}건 있습니다.` : ''}`),
+      sec('calls', '📞', '연락할 고객', calls,
+        al.todo.map(x => row(`data-cl="${x.id}"`, x.late ? `<b class="bad">${x.late}일 지남</b>` : '오늘', esc(x.name), esc(x.body || '다시 연락하기로 한 날입니다'), '열기 ›')).join('')
+        + care.map(x => row(`data-cl="${x.c.id}"`, A.vipBadge(x.s.grade), esc(x.c.name), x.s.quiet === null ? '아직 연락 기록이 없습니다' : `마지막 거래·연락 후 ${x.s.quiet}일 (기준 ${x.s.care.limit}일)`, '열기 ›')).join('')
+        + re.map(x => row(`data-cl="${x.id}"`, '다시 영업', esc(x.name), `작년 ${md(x.date)} 이용, 올해는 아직 문의가 없습니다`, '열기 ›')).join(''), '오늘 연락할 고객이 없습니다.', '곳'),
+      sec('runs', '🚌', '오늘 운행', now.length, now.map(runRow(t)).join(''), '오늘 운행이 없습니다.', '건', md(t)),
+      sec('next', '🌙', '내일 운행', next.length, next.map(runRow(tm)).join(''), '내일 운행이 없습니다.', '건', md(tm)),
+      sec('pay', '💸', '결제일 지난 돈', over.length, over.map(x => row(x.id ? `data-cl="${x.id}"` : `data-day="${x.date}"`, `결제일 ${md(x.due)}`, esc(x.name), `${md(x.date)} 운행`, `<b class="bad">${won(x.amount)}원</b>`)).join(''), '결제일이 지난 돈이 없습니다.'),
+      sec('miss', '✏️', '입력이 빠진 배차', miss.length, miss.map(m => row(`data-day="${m.d}"`, md(m.d), esc(m.r.client || '-'), esc(route(m.r)), `<b class="warn">${m.t}</b>`)).join(''), '빠진 입력이 없습니다.', '건', '최근 45일'),
+      sec('idle', '🅿️', '오늘 쉬는 버스', idle.length, `<div class="td-buses">${idle.map(v => `<span><b>${esc(v.short_no)}</b> ${esc(v.vtype)}</span>`).join('')}</div>`, '모든 버스가 운행합니다.', '대', md(t)),
+    ];
+    if (!secs.some(x => x.id === cur)) cur = (secs.find(x => x.n && URGENT.includes(x.id)) || secs.find(x => x.n) || secs[0]).id;
+    pick(cur);
+  }
+  function pick(id) {
+    const x = secs.find(k => k.id === id); if (!x) return; cur = id;
+    $('tdTabs').innerHTML = secs.map(k => `<button type="button" role="tab" data-sec="${k.id}" aria-selected="${k.id === id}" class="${k.id === id ? 'on' : ''}"><span>${k.icon} ${k.title}</span><b class="${k.n ? (URGENT.includes(k.id) ? 'hot' : 'has') : ''}">${k.n}</b></button>`).join('');
+    document.querySelectorAll('#tdCards [data-jump]').forEach(b => b.classList.toggle('on', b.dataset.jump === id));
+    $('tdBody').innerHTML = `<h2>${x.icon} ${x.title} <b>${x.n}${x.unit}</b>${x.sub ? ` <small>${x.sub}</small>` : ''}</h2>${x.n ? `<div class="td-list">${x.body}</div>` : `<p class="td-none">${x.foot}</p>`}`;
   }
 
   $('tdPanel').addEventListener('click', e => {
     const q = s => e.target.closest(s); let b;
-    if ((b = q('[data-jump]'))) { const el = $('td-' + b.dataset.jump); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    if ((b = q('[data-sec], [data-jump]'))) { const top = b.dataset.jump && innerWidth < 860; pick(b.dataset.sec || b.dataset.jump); if (top) $('tdTabs').scrollIntoView({ behavior: 'smooth', block: 'center' }); const t = b.dataset.sec && document.querySelector('#tdTabs .on'); if (t) t.focus({ preventScroll: true }); return; }
     if ((b = q('[data-quote]'))) return A.openQuote(b.dataset.quote);
     if ((b = q('[data-cl]'))) return A.showClient(b.dataset.cl);
     if ((b = q('[data-day]'))) { A.dispatchDate(b.dataset.day); A.openTab('dispatch'); }
