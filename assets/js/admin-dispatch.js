@@ -172,6 +172,10 @@
   // ---------- 편집 창 ----------
   const chipGroup = (name, opts, val) => `<div class="dp-chips" data-group="${name}">${opts.map(o => `<button type="button" class="dp-chip${val === o ? ' on' : ''}" data-val="${o}">${o}</button>`).join('')}</div>`;
   let times = {};                    // 시간 입력칸 { t1, t2 }
+  // 세부 종류: 안 고르면 업체 이름과 구간으로 자동
+  const subChips = r => { const k = r.kind || '전세', auto = A.subOf({ ...r, sub: '' }, k, A.findClient ? A.findClient(r) : null, false), list = A.SUBS[k] || [];
+    return `<div class="dp-lab">세부 종류 <small>안 고르면 자동으로 나뉩니다${auto && auto !== '미분류' ? ` (지금은 <b>${esc(auto)}</b>)` : ''}</small><div class="dp-chips dp-subs" data-group="sub">${list.map(x => `<button type="button" class="dp-chip${r.sub === x ? ' on' : ''}" data-val="${x}">${x}</button>`).join('')}</div></div>`; };
+  const redoSubs = () => { const on = g => { const b = $('dpeBody').querySelector(`[data-group="${g}"] .dp-chip.on`); return b ? b.dataset.val : ''; }, v = k => ($('dpe_' + k) || {}).value || ''; $('dpeSubs').innerHTML = subChips({ kind: on('kind') || '전세', sub: on('sub'), client: v('client'), origin: v('origin'), dest: v('dest'), commute: v('commute'), note: v('note'), period: v('period') }); };
   function openEditor(i, pre, at = -1) {
     editing = i; insertAt = at;
     const r = i >= 0 ? { ...rows()[i] } : Object.assign(Object.fromEntries(FIELDS.map(f => [f, ['s', 'd', 'j', 'paid'].includes(f) ? false : ''])), pre || {});
@@ -183,7 +187,8 @@
     $('dpeBody').innerHTML = `
       <fieldset class="dp-set"><legend>운행 종류</legend>
         <div class="dp-chips dp-kinds" data-group="kind">${A.KINDS.map(([k, n]) => `<button type="button" class="dp-chip${(r.kind || '전세') === k ? ' on' : ''}" data-val="${k}">${n}</button>`).join('')}</div>
-        <p class="e-hint">하나개 셔틀을 운행하는 버스는 "하나개"를 고르면 그날 하나개 예약 매출이 이 버스 실적으로 잡힙니다(금액 칸은 비워 두세요).</p>
+        <div id="dpeSubs">${subChips(r)}</div>
+        <p class="e-hint">하나개 셔틀을 운행하는 버스는 "하나개 셔틀"을 고르면 그날 하나개 예약 매출이 이 버스 실적으로 잡힙니다(금액 칸은 비워 두세요).</p>
       </fieldset>
       <fieldset class="dp-set"><legend>① 기사 · 차량</legend>
         <div class="dp-two">
@@ -255,7 +260,7 @@
     const chip = e.target.closest('.dp-chip');
     if (chip) {
       if (chip.dataset.flag) chip.classList.toggle('on');
-      else { const was = chip.classList.contains('on'); chip.parentElement.querySelectorAll('.dp-chip').forEach(c => c.classList.remove('on')); if (!was) chip.classList.add('on'); }
+      else { const was = chip.classList.contains('on'); chip.parentElement.querySelectorAll('.dp-chip').forEach(c => c.classList.remove('on')); if (!was) chip.classList.add('on'); if (chip.parentElement.dataset.group === 'kind') redoSubs(); }
       return;
     }
     if (e.target.id === 'dpeDelete') {
@@ -274,6 +279,7 @@
     if (id === 'dpe_car') autoVtype(e.target.value.trim());
     if (id === 'dpe_client') { const c = clientList().find(x => x.name === e.target.value.trim());
       if (c) { if (c.manager && !$('dpe_manager').value) $('dpe_manager').value = c.manager; if (c.phone && !$('dpe_phone').value) $('dpe_phone').value = fmtPhone(c.phone); } }
+    if (['dpe_client', 'dpe_origin', 'dpe_dest', 'dpe_commute', 'dpe_period'].includes(id)) redoSubs();
     if (id === 'dpe_phone') e.target.value = fmtPhone(e.target.value);
     if (id === 'dpe_payday') e.target.value = fmtPayday(e.target.value);
     if (id === 'dpe_amount') { const t = e.target.value.trim(); if (/^[\d,]+$/.test(t) && digits(t)) e.target.value = Number(digits(t)).toLocaleString('ko-KR'); }
@@ -300,6 +306,7 @@
     const r = { driver: v('driver'), car: v('car'), t1: times.t1.value, commute: v('commute'), t2: times.t2.value, origin: v('origin'), dest: v('dest'),
       kind: pick('kind') || '전세', gubun: pick('gubun'), vtype: pick('vtype'), s: flag('s'), d: flag('d'), j: flag('j'), period: v('period'), paid: flag('paid'),
       client: v('client'), manager: v('manager'), phone: fmtPhone(v('phone')), amount: v('amount'), payday: fmtPayday(v('payday')), note: v('note'), tip: v('tip') };
+    if (pick('sub')) r.sub = pick('sub');
     if (old.ref) r.ref = old.ref;
     if (old.src) r.src = old.src;
     // 거래처에 연결 (같은 업체면 그대로, 바뀌었으면 찾거나 새로 만듦)

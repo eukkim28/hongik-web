@@ -309,6 +309,9 @@
     return { cfg: vipCfg, list: clients.filter(c => c.active !== false).map(c => ({ c, s: stats(c), p: primaryOf(c.id), person: c.kind === '개인·기타' })) };
   };
   A.clientKey = clientKey;
+  // 배차 줄 → 거래처 찾기 (대시보드 세부 장르용)
+  A.clientFinder = async () => { await ensureLoaded(); const id = new Map(clients.map(c => [c.id, c])), nm = new Map(clients.map(c => [clientKey(c.name), c])); return r => id.get(r.cid) || nm.get(clientKey(r.client)) || null; };
+  A.findClient = r => clients.find(c => c.id === r.cid) || (r.client ? clients.find(c => clientKey(c.name) === clientKey(r.client)) : null) || null;
   A.saveVip = async cfg => {
     if (!okCfg(cfg)) return '숫자를 확인해 주세요.';
     if (!DEMO) { const { error } = await sb.from('biz_settings').update({ vip: cfg }).eq('id', 1); if (error) return error.message; }
@@ -366,6 +369,9 @@
       <div class="cl-ct-grid"><input class="ct-name" value="${esc(p.name || '')}" placeholder="이름" /><input class="ct-title" value="${esc(p.title || '')}" placeholder="부서·직책 (예: 총무팀 과장)" />
       <input class="ct-phone" value="${esc(fmtPhone(p.phone))}" placeholder="010-0000-0000" inputmode="tel" /><input class="ct-email" value="${esc(p.email || '')}" placeholder="이메일 (선택)" inputmode="email" /></div>
       <div class="cl-ct-acts"><label class="a-check"><input type="radio" name="ct_primary" ${p.is_primary ? 'checked' : ''} /> 대표 담당</label><button type="button" class="a-btn ct-del">✕ 빼기</button></div></div>`;
+  // 세부 종류: 안 고르면 이름으로 자동 판단
+  const segChips = r => { const list = A.SEGS[r.kind] || []; if (!list.length) return ''; const auto = A.segOf({ kind: r.kind, name: r.name || '' });
+    return `<div class="dp-lab">세부 종류 <small>대시보드의 장르별 매출이 이 기준으로 나뉩니다</small><div class="dp-chips dp-subs" data-group="segment">${[['', `자동${auto[0] === r.kind && auto[1] ? ` (${auto[1]})` : ''}`], ...list.map(x => [x, x])].map(([v, l]) => `<button type="button" class="dp-chip${(list.includes(r.segment) ? r.segment : '') === v ? ' on' : ''}" data-val="${v}">${l}</button>`).join('')}</div></div>`; };
   function openEditor(c) {
     edit = { row: c || null };
     const r = c || { kind: '기업', active: true };
@@ -375,6 +381,7 @@
       <fieldset class="dp-set"><legend>업체 정보</legend>
         <label>업체 이름${inp('ce_name', r.name, '예: (주)한빛테크')}</label>
         <div class="dp-lab">업체 종류<div class="dp-chips" data-group="kind">${KINDS.map(k => `<button type="button" class="dp-chip${r.kind === k ? ' on' : ''}" data-val="${k}">${k}</button>`).join('')}</div></div>
+        <div id="ceSeg">${segChips(r)}</div>
         <div class="dp-two"><label>사업자번호 <small>(청구서용)</small>${inp('ce_biz', r.biz_no, '000-00-00000', 'inputmode="numeric"')}</label><label>대표자${inp('ce_ceo', r.ceo, '')}</label></div>
         <div class="dp-two"><label>대표 전화${inp('ce_phone', fmtPhone(r.phone), '02-000-0000', 'inputmode="tel"')}</label><label>이메일${inp('ce_email', r.email, '', 'inputmode="email"')}</label></div>
         <label>주소${inp('ce_addr', r.address, '')}</label>
@@ -396,7 +403,7 @@
   });
   $('ceBody').addEventListener('click', async e => {
     const chip = e.target.closest('.dp-chip');
-    if (chip) { chip.parentElement.querySelectorAll('.dp-chip').forEach(x => x.classList.toggle('on', x === chip)); return; }
+    if (chip) { chip.parentElement.querySelectorAll('.dp-chip').forEach(x => x.classList.toggle('on', x === chip)); if (chip.parentElement.dataset.group === 'kind') $('ceSeg').innerHTML = segChips({ kind: chip.dataset.val, name: $('ce_name').value }); return; }
     if (e.target.id === 'ce_addct') { $('ce_contacts').insertAdjacentHTML('beforeend', contactRow({ is_primary: !$('ce_contacts').children.length })); $('ce_contacts').lastElementChild.querySelector('input').focus(); return; }
     if (e.target.closest('.ct-del')) { e.target.closest('.cl-ct').remove(); return; }
     if (e.target.id === 'ceDelete' && edit && edit.row) {
@@ -412,7 +419,8 @@
     const v = id => $(id).value.trim();
     const name = v('ce_name'); if (!name) { toast('업체 이름을 입력해 주세요.'); return; }
     const on = $('ceBody').querySelector('[data-group="kind"] .dp-chip.on');
-    const rec = { name, kind: on ? on.dataset.val : '기업', biz_no: v('ce_biz') || null, ceo: v('ce_ceo') || null, phone: digits(v('ce_phone')) ? fmtPhone(v('ce_phone')) : null,
+    const sg = $('ceBody').querySelector('[data-group="segment"] .dp-chip.on');
+    const rec = { name, kind: on ? on.dataset.val : '기업', segment: (sg && sg.dataset.val) || null, biz_no: v('ce_biz') || null, ceo: v('ce_ceo') || null, phone: digits(v('ce_phone')) ? fmtPhone(v('ce_phone')) : null,
       email: v('ce_email') || null, address: v('ce_addr') || null, memo: v('ce_memo') || null, active: $('ce_active').checked, updated_at: new Date().toISOString() };
     const cts = [...$('ce_contacts').querySelectorAll('.cl-ct')].map((el, i) => ({ id: el.dataset.cid || null, name: el.querySelector('.ct-name').value.trim() || null, title: el.querySelector('.ct-title').value.trim() || null,
       phone: digits(el.querySelector('.ct-phone').value) ? fmtPhone(el.querySelector('.ct-phone').value) : null, email: el.querySelector('.ct-email').value.trim() || null,
@@ -497,6 +505,7 @@
       { id: 'c2', name: '(예시) 마포복지관', kind: '복지관·장애인단체', phone: '02-3123-4567', created_at: d(-200) + 'T00:00:00', active: true },
       { id: 'c3', name: '(예시) 파주정밀', kind: '기업', created_at: d(-500) + 'T00:00:00', active: true },
       { id: 'c4', name: '(예시) 서울초등학교', kind: '학교', created_at: d(-5) + 'T00:00:00', active: true },
+      { id: 'c7', name: '(예시) 가온그룹', kind: '기업', segment: '대기업', created_at: d(-300) + 'T00:00:00', active: true },
       { id: 'c5', name: '(예시) 한빛테크 주식회사', kind: '기업', created_at: d(-3) + 'T00:00:00', active: true },
     ];
     contacts = [
