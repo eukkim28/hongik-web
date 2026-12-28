@@ -1134,10 +1134,10 @@ button.bz-r:focus-visible, .td-row:focus-visible, .vp-g:focus-visible, .td-card:
 .bz-rk { grid-template-columns: 178px 1fr 112px 52px 100px 58px 104px; }
 .bz-rk.sb { padding-top: 8px; padding-bottom: 8px; font-size: 16.5px; } .bz-rk.sb > :first-child { padding-left: 22px; } .bz-rk.sb .bz-b { height: 11px; } .bz-rk.sb .bz-b > i { background: #8FA8EE; } .bz-rk.sb b.n { font-weight: 600; }
 .cv { display: inline-block; width: 9px; height: 9px; margin: 0 12px 2px 3px; border: solid var(--blue); border-width: 0 2.5px 2.5px 0; transform: rotate(-45deg); } .cv.on { transform: translateY(-2px) rotate(45deg); }
-.bz-open { margin: 2px 8px 12px; padding: 6px 14px; border-radius: 12px; border: 1px solid #D9E1F2; background: #F7F9FE; } #bzRuns > .bz-open { margin: 0; border: 0; background: none; }
+.bz-open { margin: 2px 8px 12px; padding: 6px 14px; border-radius: 12px; border: 1px solid #D9E1F2; background: #F7F9FE; } #bzRuns > .bz-open, #bzUtilRuns > .bz-open { margin: 0; border: 0; background: none; }
 .bz-ln { display: grid; grid-template-columns: 100px 90px minmax(0, 1fr) 90px 136px auto; gap: 14px; align-items: center; padding: 9px 0; font-size: 16.5px; border-top: 1px solid #E6EBF6; } .bz-ln:first-child { border-top: 0; } .bz-ln.c { grid-template-columns: minmax(0, 1fr) 120px 70px 170px; } .bz-ln small { display: block; font-size: 15.5px; color: var(--muted); } .bz-ln .n { text-align: right; white-space: nowrap; } .bz-ln .a-btn { font-size: 15.5px; white-space: nowrap; }
 .bz-oh { display: flex; align-items: baseline; gap: 14px; padding: 10px 0 8px; font-size: 17px; color: var(--ink); border-bottom: 1px solid #D9E1F2; } .bz-oh span { font-size: 16px; color: var(--muted); } .bz-oh b:last-child { margin-left: auto; }
-.st { display: inline-block; margin-left: 4px; padding: 1px 9px; border-radius: 8px; background: #EEF0F3; color: #475467; font-style: normal; font-size: 14.5px; font-weight: 700; } .st.on { background: #DFE8FF; color: #173A9E; }
+.st { display: inline-block; margin-left: 4px; padding: 1px 9px; border-radius: 8px; background: #EEF0F3; color: #475467; font-style: normal; font-size: 14.5px; font-weight: 700; line-height: 1.5; } .st.on { background: #DFE8FF; color: #173A9E; }
 .dp-subs .dp-chip { flex: none; min-width: 0; height: 44px; padding: 0 14px; font-size: 16px; }
 .bz-rb { grid-template-columns: 180px 1fr 110px 110px 150px 100px; }
 .bz-rc { grid-template-columns: 270px 1fr 112px 56px 64px 110px; }

@@ -177,6 +177,7 @@
 
   // ---------- 화면 상태 ----------
   let view = 'sales';   // sales 매출 · util 가동률 · cost 비용·이익
+  let uSel = {}, uSide = 'car';
   const NONE = { kind: null, sub: null, car: null, client: null };
   let sel = { ...NONE }, side = 'kind', opened = new Set(), folded = new Set(), trendMode = 'month', showLast = true, busBy = 'rev', busGrp = '', showIdle = false, last = null;
   const NOBUS = '미지정';
@@ -227,8 +228,8 @@
     last = { cur, prev, data };
     document.querySelectorAll('#bzViews [data-view]').forEach(b => { const on = b.dataset.view === view; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     document.querySelectorAll('#bzDash [data-v]').forEach(el => { el.hidden = el.dataset.v !== view; });
-    $('bzTrendSec').hidden = view === 'cost'; $('bzPath').hidden = view !== 'sales' || !isSel(); $('bzSide').hidden = view !== 'sales'; $('bzSplit').classList.toggle('solo', view !== 'sales');
-    $('bzTrendT').textContent = view === 'util' ? '가동률 추이' : '매출 추이';
+    $('bzTrendSec').hidden = view === 'cost'; $('bzPath').hidden = view === 'sales' ? !isSel() : view !== 'util' || !uSel.t; $('bzSide').hidden = view === 'cost'; $('bzSplit').classList.toggle('solo', view === 'cost');
+    $('bzTrendT').textContent = view === 'util' ? (uSel.t === 'drv' ? '운행한 날 비율 추이' : '가동률 추이') : '매출 추이';
     if (view === 'util') return renderUtil(cur, prev, data);
     if (view === 'cost') return renderCost(cur, prev);
     renderSide(cur);
@@ -318,11 +319,11 @@
   function trendData() {
     const { data } = last, y = +anchor.slice(0, 4), t = today(), mo = anchor.slice(5, 7);
     const all = expand(data, d => d >= `${y - 1}-01-01` && d <= `${y}-12-31`)[view === 'util' ? 'all' : 'parts'], first = all.map(x => x.date).sort()[0] || null;
-    const util = view === 'util', act = new Set(data.vehicles.filter(v => v.active).map(v => v.short_no));
+    const util = view === 'util', act = new Set(data.vehicles.filter(v => v.active && uBus(v)).map(v => v.short_no)), drv = uSel.t === 'drv', per = drv ? 1 : act.size;
     const mine = util ? [] : all.filter(hit), mk = (yy, n, key, sum) => Array.from({ length: n }, (_, i) => { const k = key(yy, i); return !first || k < first.slice(0, k.length) || k > t.slice(0, k.length) ? null : sum(k); });
     if (util) {   // 가동률 = 나간 버스 수(날마다) ÷ (버스 대수 × 날수), 오늘까지만
-      const out = {}, seen = new Set(); all.forEach(x => { const k = carKey(x); if (!act.has(k) || x.date > t || seen.has(k + x.date)) return; seen.add(k + x.date); [x.date, x.date.slice(0, 7)].forEach(d => { out[d] = (out[d] || 0) + 1; }); });
-      const share = (k, n) => (act.size && n ? Math.round((out[k] || 0) / (act.size * n) * 1000) / 10 : 0);
+      const out = {}, seen = new Set(); all.forEach(x => { const k = drv ? drvOf(x) : carKey(x); if ((drv ? k !== uSel.k : !act.has(k)) || x.date > t || seen.has(k + x.date)) return; seen.add(k + x.date); [x.date, x.date.slice(0, 7)].forEach(d => { out[d] = (out[d] || 0) + 1; }); });
+      const share = (k, n) => (per && n ? Math.round((out[k] || 0) / (per * n) * 1000) / 10 : 0);
       if (trendMode === 'month') { const f = yy => mk(yy, 12, (a, i) => `${a}-${pad(i + 1)}`, k => { const e = endOfMonth(k + '-01'); return share(k, +(e > t ? t : e).slice(8)); }); return { labels: Array.from({ length: 12 }, (_, i) => `${i + 1}월`), a: f(y), b: f(y - 1), an: `${y}년`, bn: `${y - 1}년` }; }
       const n = +endOfMonth(`${y}-${mo}-01`).slice(8), f = yy => mk(yy, n, (a, i) => `${a}-${mo}-${pad(i + 1)}`, k => share(k, 1));
       return { labels: Array.from({ length: n }, (_, i) => `${i + 1}일`), a: f(y), b: f(y - 1), an: `${y}년 ${+mo}월`, bn: `${y - 1}년 ${+mo}월` };
@@ -400,35 +401,50 @@
   }
 
   // ---------- 가동률 탭 ----------
-  function utilOf(cur, data) {   // 오늘까지 지난 날만 센다
-    const t = today(), end = cur.r.to > t ? t : cur.r.to, days = cur.r.from > t ? 0 : daysBetween(cur.r.from, end), act = data.vehicles.filter(v => v.active);
-    const xs = cur.all.filter(x => !x.orphan && x.date <= end), on = {}; xs.forEach(x => { const k = carKey(x); if (k) (on[k] = on[k] || {})[x.date] = (((on[k] || {})[x.date]) || 0) + 1; });
+  // 가동률 화면에서 고른 것: car 버스 · grp 차급 · drv 기사
+  const drvOf = x => (x.driver || '').trim();
+  const uBus = (v, s = uSel) => s.t === 'car' ? v.short_no === s.k : s.t === 'grp' ? grpName(v) === s.k : true;
+  function utilOf(cur, data, s = uSel) {   // 오늘까지 지난 날만 센다
+    const t = today(), end = cur.r.to > t ? t : cur.r.to, days = cur.r.from > t ? 0 : daysBetween(cur.r.from, end), act = data.vehicles.filter(v => v.active && uBus(v, s)), mine = new Set(act.map(v => v.short_no));
+    const xs = cur.all.filter(x => !x.orphan && x.date <= end && (!s.t || (s.t === 'drv' ? drvOf(x) === s.k : mine.has(carKey(x))))), on = {}; xs.forEach(x => { const k = carKey(x); if (k) (on[k] = on[k] || {})[x.date] = (((on[k] || {})[x.date]) || 0) + 1; });
     const list = act.map(v => { const d = on[v.short_no] || {}, n = Object.keys(d).length; return { v, d, n, runs: Object.values(d).reduce((a, b) => a + b, 0), util: days ? Math.round(n / days * 1000) / 10 : 0 }; });
-    const out = list.reduce((a, b) => a + b.n, 0);
-    return { days, end, act, xs, list, out, util: days && act.length ? Math.round(out / (act.length * days) * 1000) / 10 : null, used: list.filter(b => b.n).length };
+    const drv = s.t === 'drv', out = drv ? new Set(xs.map(x => x.date)).size : list.reduce((a, b) => a + b.n, 0), base = drv ? days : act.length * days;
+    return { days, end, act, xs, list, out, util: base ? Math.round(out / base * 1000) / 10 : null, used: list.filter(b => b.n).length };
+  }
+  const drivers = xs => { const m = {}; xs.forEach(x => { const k = drvOf(x); if (!k) return; const o = m[k] = m[k] || { k, d: new Set(), n: 0 }; o.d.add(x.date); o.n++; }); return Object.values(m).sort((a, b) => b.d.size - a.d.size || b.n - a.n); };
+  function renderUtilSide(cur) {
+    const u = utilOf(cur, last.data, {}), it = (t, k, name, val, cls = '') => { const on = uSel.t === t && uSel.k === k; return `<button type="button" class="${on ? 'on ' : ''}${cls}" ${on ? 'aria-current="true"' : ''} data-pick="${t || 'all'}" data-a="${esc(k || '')}"><span>${name}</span><b>${val}</b></button>`; }, pc = v => (v === null ? '-' : v + '%');
+    let list = '';
+    if (uSide === 'car') list = [...u.list].sort((a, b) => b.n - a.n || b.runs - a.runs || a.v.short_no.localeCompare(b.v.short_no)).map(b => it('car', b.v.short_no, `${esc(b.v.short_no)} <small>${esc(grpName(b.v))}</small>`, pc(b.util))).join('');
+    if (uSide === 'grp') list = [...new Set(u.act.map(grpName))].map(k => ({ k, o: utilOf(cur, last.data, { t: 'grp', k }) })).sort((a, b) => b.o.util - a.o.util).map(({ k, o }) => it('grp', k, `${esc(k)} <small>${o.act.length}대</small>`, pc(o.util))).join('');
+    if (uSide === 'drv') { const g = drivers(u.xs).map(o => [o.k, o.d.size]); if (uSel.t === 'drv' && !g.some(o => o[0] === uSel.k)) g.push([uSel.k, 0]); list = g.map(([k, n]) => it('drv', k, esc(k), `${n}일`)).join('') || '<p class="bz-note">기사가 입력된 배차가 없습니다.</p>'; }
+    $('bzSide').innerHTML = `${it(undefined, undefined, '🚌 전체 버스', pc(u.util), 'all')}<div class="bs-seg" role="tablist" aria-label="나눠 보기">${[['car', '버스별'], ['grp', '차급별'], ['drv', '기사별']].map(([k, n]) => `<button type="button" role="tab" data-side="${k}" aria-selected="${uSide === k}" class="${uSide === k ? 'on' : ''}">${n}</button>`).join('')}</div><div class="bs-list">${list}</div>`;
   }
   function renderUtil(cur, prev, data) {
-    const u = utilOf(cur, data), p = utilOf(prev, data), t = today();
-    $('bzHead').innerHTML = u.util === null ? `${esc(cur.r.label)}은 아직 시작하지 않았습니다.` : `${esc(cur.r.label)} 가동률은 <b>${u.util}%</b>입니다. ${u.act.length}대 중 <b>${u.used}대</b>가 운행했습니다.`;
-    $('bzRange').textContent = `가동률 = 버스가 나간 날 ÷ 전체 날수 · ${cur.r.from} ~ ${u.end}${cur.r.to > t && u.days ? ' (오늘까지)' : ''} · 비교 ${prev.r.label}`;
-    $('bzCards').innerHTML = [
-      card('가동률', u.util === null ? '-' : u.util + '%', p.util === null ? '' : `${esc(prev.r.label)} ${p.util}%`, u.util === null || p.util === null ? '' : points(u.util, p.util)),
-      card('운행한 버스', `${u.used}대`, `등록 버스 ${u.act.length}대`),
-      card('하루 평균 나간 버스', u.days ? `${Math.round(u.out / u.days * 10) / 10}대` : '-', u.days ? `${u.days}일 기준` : ''),
-      card('운행 건수', `${u.xs.length}건`, `${esc(prev.r.label)} ${p.xs.length}건`, delta(u.xs.length, p.xs.length)),
-    ].join('');
+    renderUtilSide(cur);
+    const u = utilOf(cur, data), p = utilOf(prev, data), t = today(), s = uSel.t, one = s === 'car' || s === 'drv', L = esc(cur.r.label), P = esc(prev.r.label);
+    const who = s === 'car' ? `${esc(uSel.k)} 버스` : s === 'grp' ? `${esc(uSel.k)} 버스` : s === 'drv' ? `${esc(uSel.k)} 기사님` : '';
+    $('bzPath').innerHTML = '<button type="button" class="bz-back" data-pick="all">← 전체 버스로 돌아가기</button>';
+    $('bzHead').innerHTML = u.util === null ? `${L}은 아직 시작하지 않았습니다.` : s === 'drv' ? `${L} <em>${who}</em>은 ${u.days}일 중 <b>${u.out}일</b> 운행했습니다.` : s === 'car' ? `${L} <em>${who}</em> 가동률은 <b>${u.util}%</b>입니다. ${u.days}일 중 <b>${u.out}일</b> 운행했습니다.` : `${L} ${who ? `<em>${who}</em> ` : ''}가동률은 <b>${u.util}%</b>입니다. ${u.act.length}대 중 <b>${u.used}대</b>가 운행했습니다.`;
+    $('bzRange').textContent = `${s === 'drv' ? '' : '가동률 = 버스가 나간 날 ÷ 전체 날수 · '}${cur.r.from} ~ ${u.end}${cur.r.to > t && u.days ? ' (오늘까지)' : ''} · 비교 ${prev.r.label}`;
+    const cars = s === 'drv' ? sumBy(u.xs.filter(x => carKey(x)), carKey).sort((a, b) => b.xs.length - a.xs.length) : [], rev = sumOf(u.xs, x => x.rev);
+    const runs = card('운행 건수', `${u.xs.length}건`, `${P} ${p.xs.length}건`, delta(u.xs.length, p.xs.length)), rate = card('가동률', u.util === null ? '-' : u.util + '%', p.util === null ? '' : `${P} ${p.util}%`, u.util === null || p.util === null ? '' : points(u.util, p.util));
+    $('bzCards').innerHTML = (s === 'car' ? [rate, card('운행한 날', `${u.out}일`, `쉰 날 ${u.days - u.out}일`), runs, card('하루 매출', u.out ? big(rev / u.out) : '-', '운행한 날 평균')]
+      : s === 'drv' ? [card('운행한 날', `${u.out}일`, `${P} ${p.out}일`), card('운행이 없던 날', `${u.days - u.out}일`, `${u.days}일 기준`), runs, card('주로 탄 버스', cars.length ? esc(cars[0].k) : '-', cars.length > 1 ? `모두 ${cars.length}대` : '')]
+      : [rate, card('운행한 버스', `${u.used}대`, `${s ? esc(uSel.k) : '등록'} 버스 ${u.act.length}대`), card('하루 평균 나간 버스', u.days ? `${Math.round(u.out / u.days * 10) / 10}대` : '-', u.days ? `${u.days}일 기준` : ''), runs]).join('');
     renderTrend();
     const g = [...u.list].sort((a, b) => b.n - a.n || b.runs - a.runs || a.v.short_no.localeCompare(b.v.short_no));
-    $('bzUtilRows').innerHTML = `<div class="bz-r bz-ru th"><span>버스</span><span></span><span>가동률</span><span>운행한 날</span><span>쉰 날</span><span>운행</span></div>` + g.map(b => `<button type="button" class="bz-r bz-ru" data-open="util|${esc(b.v.short_no)}" aria-expanded="${opened.has('util|' + b.v.short_no)}"><b>${cv('util|' + b.v.short_no)}${esc(b.v.short_no)} <small>${esc(grpName(b.v))}</small></b><i class="bz-b tr"><i style="width:${b.util}%"></i></i><b class="n">${b.util}%</b><span class="n">${b.n}일</span><span class="n"><em>쉰 날 </em>${u.days - b.n}일</span><span class="n">${b.runs}건</span></button>${opened.has('util|' + b.v.short_no) ? runsBox(cur.parts.filter(x => carKey(x) === b.v.short_no && x.date <= u.end)) : ''}`).join('');
+    $('bzUtilBus').hidden = one; $('bzUtilDrvSec').hidden = s === 'drv'; $('bzUtilRun').hidden = !one;
+    if (one) { $('bzUtilRunN').textContent = `${u.xs.length}건`; $('bzUtilRuns').innerHTML = runsBox(cur.parts.filter(x => !x.orphan && x.date <= u.end && (s === 'drv' ? drvOf(x) === uSel.k : carKey(x) === uSel.k))); }
+    if (!one) $('bzUtilRows').innerHTML = `<div class="bz-r bz-ru th"><span>버스</span><span></span><span>가동률</span><span>운행한 날</span><span>쉰 날</span><span>운행</span></div>` + g.map(b => `<button type="button" class="bz-r bz-ru" data-open="util|${esc(b.v.short_no)}" aria-expanded="${opened.has('util|' + b.v.short_no)}"><b>${cv('util|' + b.v.short_no)}${esc(b.v.short_no)} <small>${esc(grpName(b.v))}</small></b><i class="bz-b tr"><i style="width:${b.util}%"></i></i><b class="n">${b.util}%</b><span class="n">${b.n}일</span><span class="n"><em>쉰 날 </em>${u.days - b.n}일</span><span class="n">${b.runs}건</span></button>${opened.has('util|' + b.v.short_no) ? runsBox(cur.parts.filter(x => carKey(x) === b.v.short_no && x.date <= u.end)) : ''}`).join('');
     // 버스 × 날짜 달력 (한 달까지)
     const n = daysBetween(cur.r.from, cur.r.to); $('bzCalSec').hidden = n < 2 || n > 31;
     if (n > 1 && n <= 31) {
-      const ds = Array.from({ length: n }, (_, i) => addD(cur.r.from, i)), all = {}; cur.all.forEach(x => { const k = carKey(x); if (k) (all[k] = all[k] || {})[x.date] = ((all[k] || {})[x.date] || 0) + 1; });
-      $('bzCal').innerHTML = `<thead><tr><th>버스</th>${ds.map(d => { const w = D(d).getDay(); return `<th class="${w === 0 ? 'su' : w === 6 ? 'sa' : ''}${d === t ? ' now' : ''}">${+d.slice(8)}<small>${'일월화수목금토'[w]}</small></th>`; }).join('')}</tr></thead><tbody>${g.map(b => `<tr><th>${esc(b.v.short_no)}</th>${ds.map(d => { const c = (all[b.v.short_no] || {})[d]; return `<td>${c ? `<button type="button" class="${d > t ? 'plan' : ''}" data-day="${d}" title="${+d.slice(5, 7)}/${+d.slice(8)} ${esc(b.v.short_no)} 운행 ${c}건${d > t ? ' (예정)' : ''}" aria-label="${+d.slice(5, 7)}월 ${+d.slice(8)}일 ${esc(b.v.short_no)} 운행 ${c}건">${c > 1 ? c : ''}</button>` : ''}</td>`; }).join('')}</tr>`).join('')}</tbody>`;
+      const ds = Array.from({ length: n }, (_, i) => addD(cur.r.from, i)), all = {}; cur.all.forEach(x => { const k = carKey(x); if (k && (s !== 'drv' || drvOf(x) === uSel.k)) (all[k] = all[k] || {})[x.date] = ((all[k] || {})[x.date] || 0) + 1; });
+      $('bzCal').innerHTML = `<thead><tr><th>버스</th>${ds.map(d => { const w = D(d).getDay(); return `<th class="${w === 0 ? 'su' : w === 6 ? 'sa' : ''}${d === t ? ' now' : ''}">${+d.slice(8)}<small>${'일월화수목금토'[w]}</small></th>`; }).join('')}</tr></thead><tbody>${g.filter(b => s !== 'drv' || all[b.v.short_no]).map(b => `<tr><th>${esc(b.v.short_no)}</th>${ds.map(d => { const c = (all[b.v.short_no] || {})[d]; return `<td>${c ? `<button type="button" class="${d > t ? 'plan' : ''}" data-day="${d}" title="${+d.slice(5, 7)}/${+d.slice(8)} ${esc(b.v.short_no)} 운행 ${c}건${d > t ? ' (예정)' : ''}" aria-label="${+d.slice(5, 7)}월 ${+d.slice(8)}일 ${esc(b.v.short_no)} 운행 ${c}건">${c > 1 ? c : ''}</button>` : ''}</td>`; }).join('')}</tr>`).join('')}</tbody>`;
     }
-    const dr = {}; u.xs.forEach(x => { const m = (x.driver || '').trim(); if (!m) return; const o = dr[m] = dr[m] || { m, d: new Set(), n: 0 }; o.d.add(x.date); o.n++; });
-    const dl = Object.values(dr).sort((a, b) => b.d.size - a.d.size || b.n - a.n);
-    $('bzUtilDrv').innerHTML = dl.length ? `<div class="bz-r bz-ru th"><span>기사</span><span></span><span>운행한 날</span><span>운행</span><span></span><span></span></div>` + dl.map(o => `<div class="bz-r bz-ru"><b>${esc(o.m)}</b><i class="bz-b tr"><i style="width:${u.days ? o.d.size / u.days * 100 : 0}%"></i></i><b class="n">${o.d.size}일</b><span class="n">${o.n}건</span></div>`).join('') : '<p class="a-empty">기사가 입력된 배차가 없습니다.</p>';
+    const dl = drivers(u.xs);
+    $('bzUtilDrv').innerHTML = dl.length ? `<div class="bz-r bz-ru th"><span>기사</span><span></span><span>운행한 날</span><span>운행</span><span></span><span></span></div>` + dl.map(o => `<div class="bz-r bz-ru"><b>${esc(o.k)}</b><i class="bz-b tr"><i style="width:${u.days ? o.d.size / u.days * 100 : 0}%"></i></i><b class="n">${o.d.size}일</b><span class="n">${o.n}건</span></div>`).join('') : '<p class="a-empty">기사가 입력된 배차가 없습니다.</p>';
   }
 
   // ---------- 비용·이익 탭 ----------
@@ -507,19 +523,21 @@
   $('bzViews').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b && b.dataset.view !== view) { view = b.dataset.view; redraw(); } });
   // 왼쪽 메뉴(와 '회사 전체로 돌아가기')만 화면 전체를 바꾼다
   function choose(t, a, b) {
-    sel = { ...NONE }; opened.clear();
+    opened.clear();
+    if (view === 'util') uSel = t === 'all' ? {} : { t, k: a }; else {
+    sel = { ...NONE };
     if (t === 'kind' || t === 'sub') { sel.kind = a; sel.sub = t === 'sub' ? b : null; }
     if (t === 'car') sel.car = a;
-    if (t === 'client') sel.client = a;
+    if (t === 'client') sel.client = a; }
     redraw();
-    const phone = innerWidth <= 860, el = phone && isSel() ? $('bzPath') : $('bzSplit'), y = el.getBoundingClientRect().top;
+    const phone = innerWidth <= 860, el = phone && !$('bzPath').hidden ? $('bzPath') : $('bzSplit'), y = el.getBoundingClientRect().top;
     if (phone || y < 0) scrollTo({ top: scrollY + y - (phone ? 166 : 140), behavior: 'smooth' });
   }
   const flip = (set, k) => { set.has(k) ? set.delete(k) : set.add(k); redraw(); };
   $('bzDash').addEventListener('click', e => {
     const q = s => e.target.closest(s); let b;
     if ((b = q('[data-pick]'))) return choose(b.dataset.pick, b.dataset.a, b.dataset.b);
-    if ((b = q('[data-side]'))) { side = b.dataset.side; return renderSide(last.cur); }
+    if ((b = q('[data-side]'))) { if (view === 'util') { uSide = b.dataset.side; return renderUtilSide(last.cur); } side = b.dataset.side; return renderSide(last.cur); }
     if ((b = q('[data-open]'))) return flip(opened, b.dataset.open);
     if ((b = q('[data-foldk]'))) return flip(folded, b.dataset.foldk);
     if ((b = q('[data-grp]'))) { busGrp = b.dataset.grp; return redraw(); }
