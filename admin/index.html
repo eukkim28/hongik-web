@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>관리자 | 홍익관광복지재단</title>
   <link rel="stylesheet" href="../assets/css/site.css?v=68" />
-  <link rel="stylesheet" href="../assets/css/admin.css?v=66" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=68" />
 </head>
 <body class="admin">
 
@@ -127,6 +127,7 @@
       <nav class="bz-side" id="bzSide" aria-label="무엇을 볼지 고르기"></nav>
       <div class="bz-main">
       <div class="bz-path" id="bzPath" hidden></div>
+      <button type="button" class="btn btn-primary bz-add" id="bzAddCost" hidden>＋ 비용 넣기</button>
       <h1 class="bz-head" id="bzHead">매출을 불러오는 중입니다.</h1>
       <p class="bz-range"><span id="bzRange"></span> <span id="bzLoading" class="muted" hidden>불러오는 중…</span></p>
       <div class="kpis bz-k4" id="bzCards"></div>
@@ -183,13 +184,12 @@
       </div>
 
       <div data-v="cost" hidden>
-        <section class="bz-sec"><div class="bz-hd"><h2>비용 구성</h2><small>누르면 입력하는 화면으로 갑니다</small></div><div class="bz-box p" id="bzParts"></div></section>
-        <section class="bz-sec"><div class="bz-hd"><h2>버스별 비용과 이익</h2></div>
-          <div class="a-table-wrap"><table class="a-table dp-table bz-table">
-            <thead><tr><th>버스</th><th>운행일</th><th>가동률</th><th>운행 건수</th><th>매출</th><th>하루 매출</th><th>비용</th><th>이익(추정)</th><th>주행 · 연비</th><th>주 운행</th><th>주 기사</th></tr></thead>
-            <tbody id="bzBuses"></tbody></table></div></section>
-        <section class="bz-sec"><div class="bz-hd"><h2>기사별 매출과 급여</h2></div><p class="bz-note warn" id="bzNoPay"></p>
-          <div class="a-table-wrap"><table class="a-table dp-table"><thead><tr><th>기사</th><th>운행일</th><th>건수</th><th>매출</th><th>급여 (이 기간)</th></tr></thead><tbody id="bzDrivers"></tbody></table></div></section>
+        <div class="bz-hint" id="bzCostHint" hidden></div>
+        <section class="bz-sec" id="bzPartSec"><div class="bz-hd"><h2>비용 구성</h2><small>줄을 누르면 내용이 펼쳐집니다</small></div><div class="bz-box p" id="bzParts"></div></section>
+        <section class="bz-sec" id="bzCostBus"><div class="bz-hd"><h2 id="bzCostBusT">버스별 이익</h2><small id="bzCostBusS"></small></div><div class="bz-box p" id="bzBuses"></div></section>
+        <section class="bz-sec" id="bzCostDrv"><div class="bz-hd"><h2>기사별 급여와 매출</h2><small>줄을 누르면 운행 내용이 펼쳐집니다</small></div><p class="bz-note warn" id="bzNoPay"></p><div class="bz-box p" id="bzDrivers"></div></section>
+        <section class="bz-sec" id="bzCostLog" hidden><div class="bz-hd"><h2><span id="bzCostLogT">운행일지 기록</span> <small id="bzCostLogN"></small></h2></div><div class="bz-box p" id="bzCostLogs"></div></section>
+        <section class="bz-sec" id="bzCostRun" hidden><div class="bz-hd"><h2>운행 목록 <small id="bzCostRunN"></small></h2></div><div class="bz-box p" id="bzCostRuns"></div></section>
       </div>
       </div>
       </div>
@@ -418,7 +418,7 @@
       <section class="bz-sec">
         <h2>버스별 이달 비용</h2>
         <div class="a-table-wrap"><table class="a-table dp-table bz-table">
-          <thead><tr><th>버스</th><th>주유</th><th>통행료·주차</th><th>정비·수리</th><th>기타</th><th>합계</th><th>주행거리 · 연비</th></tr></thead>
+          <thead><tr><th>버스</th><th>주유·요소수</th><th>통행료·주차</th><th>정비·타이어</th><th>그 밖</th><th>합계</th><th>주행거리 · 연비</th></tr></thead>
           <tbody id="lgSummary"></tbody></table></div>
       </section>
       <section class="bz-sec">
@@ -528,12 +528,13 @@
           <li>왼쪽 메뉴의 <b>장르별 · 버스별 · 고객별</b>을 누르면 메뉴 목록이 바뀝니다. 고객은 매출이 큰 10곳만 먼저 나오고, <b>고객 이름 찾기</b> 칸에 이름이나 초성(예: ㅅㅅㄱ)을 넣으면 바로 찾습니다. 휴대폰에서는 왼쪽 메뉴가 위에 나옵니다.</li>
           <li>모든 매출은 <b>운행한 날</b> 기준이며 <b>하나개 셔틀 예약 매출도 포함</b>합니다. <b>받을 돈</b>은 배차표에서 <b>💰 입금 완료</b>를 켜지 않은 금액입니다.</li>
           <li>버스별 숫자가 정확하려면 배차표에 <b>차량번호</b>를 꼭 적어 주세요. 비어 있으면 <b>버스 미지정</b>으로 나옵니다. 하나개 운행일에는 배차표에 <b>"하나개 셔틀" 줄</b>(기사·버스)을 넣어야 그 버스 실적이 됩니다.</li>
-          <li><b>이익</b>은 비용을 넣기 전에는 "계산 전"으로 나옵니다. 비용 = 운행일지 비용 + 버스 월 고정비(기간 일수만큼) + 기사 급여, 이익 = 매출 − 비용입니다.</li>
-          <li><b>기사 급여</b>: 정규 기사는 월급을 기간 일수만큼(한 달 = 30.4일) 나눠 넣고, 그 기간 운전한 버스들에 운행일 비율로 나눕니다(운행이 없으면 주 운행 버스에). 예비 기사는 배차표에 이름이 나온 날마다 일당을 그날 운전한 버스에 넣습니다. 월급·일당은 <b>차량·기사 → 기사 관리표</b>에서 넣습니다.</li>
+          <li><b>이익</b>은 비용을 넣기 전에는 "계산 전"으로 나옵니다. 비용 = 기사 급여 + 버스 고정비 + 운행일지 비용 + 회사 공통 비용, 이익 = 매출 − 비용입니다. <b>넣지 않은 비용은 빠지므로</b> 빈 항목이 많을수록 이익이 실제보다 크게 나옵니다.</li>
+          <li><b>기사 급여</b>: 정규 기사는 월급을 고른 기간만큼(한 달 전체면 월급 그대로) 넣고, 그 기간 운전한 버스들에 운행일 비율로 나눕니다(운행이 없으면 주 운행 버스에). 예비 기사는 배차표에 이름이 나온 날마다 일당을 그날 운전한 버스에 넣습니다. 월급·일당은 <b>차량·기사 → 기사 관리표</b>에서 넣습니다.</li>
           <li>매출 화면 맨 아래에 <b>버스 × 장르 표</b>와 <b>날짜별 표</b>가 펴져 있습니다. 제목을 누르면 접을 수 있습니다.</li>
           <li><b>🚌 가동률</b>: 버스가 나간 날 ÷ 전체 날수입니다(이번 달은 오늘까지만 셉니다). 버스별 가동률과 쉰 날, 날짜별 운행표, 기사별 운행한 날이 나옵니다. 많이 쉬는 버스를 찾을 때 보세요. 매출 화면처럼 <b>왼쪽 메뉴</b>에서 버스, 차급(대형·우등·리프트 등), 기사를 고르면 오른쪽이 그것만의 가동률로 바뀝니다. 맨 위 <b>🚌 전체 버스</b>를 누르면 처음 화면입니다.</li>
           <li><b>가동률에서 매일 볼 숫자 5가지</b>: ① <b>앞으로 30일 예약률</b>(비어 있는 날이 보입니다) ② <b>평일·주말 가동률</b> ③ <b>버스 1대당 하루 매출</b>(쉰 날도 포함) ④ <b>7일 이상 쉬는 버스</b> ⑤ <b>7일 이상 연속 운행한 기사</b>. ①④⑤는 고른 기간과 상관없이 오늘 기준입니다. 배차표에 <b>버스 번호와 기사 이름</b>을 넣어야 맞게 나옵니다.</li>
-          <li><b>🧾 비용·이익</b>: 기사 급여, 버스 고정비, 운행일지 비용으로 나눠 보고, 버스별 이익까지 봅니다. "입력 전"인 줄을 누르면 넣는 화면으로 갑니다.</li>
+          <li><b>🧾 비용·이익</b>: 여기도 왼쪽 메뉴에서 고릅니다. <b>버스별</b>은 버스마다 남은 이익, <b>비용별</b>은 기사 급여·버스 고정비·운행 비용·회사 공통 비용의 항목별 금액, <b>기사별</b>은 급여와 운행한 매출을 보여 줍니다. 오른쪽 줄을 누르면 그 자리에서 내용이 펼쳐지고, "버스 미지정"은 버스 번호가 없는 매출과 비용, "회사 공통"은 버스에 나누지 않은 비용입니다.</li>
+          <li><b>＋ 비용 넣기</b>: 비용·이익 화면 위쪽 버튼입니다. <b>회사 공통 비용</b>(직원 급여, 4대보험, 임대료, 통신비, 세금, 대출 이자, 수수료, 여행 경비, 광고, 세무·협회비, 사무용품, 식대 등)은 <b>매달 · 1년에 한 번 · 이번만</b> 중에 골라 넣습니다. 매달 나가는 돈은 한 번만 넣으면 계속 계산됩니다. 금액이 바뀌면 예전 줄에 끝나는 달을 넣고 새로 추가하세요.</li>
         </ul>
 
         <h3>👑 VIP 관리 — 단골 고객을 등급으로 챙기기</h3>
@@ -642,12 +643,12 @@
 
         <h3>4-3. 운행일지 — 비용 기록</h3>
         <ul>
-          <li>영수증이 생기면 <b>운행일지</b> 탭에서 <b>⛽ 주유 · 🛣️ 통행료·주차 · 🔧 정비·수리 · 🧾 기타 비용</b> 중 하나를 누르고, <b>날짜·버스·금액</b>만 넣고 저장하세요.</li>
+          <li>영수증이 생기면 <b>운행일지</b> 탭에서 <b>⛽ 주유 · 🛣️ 통행료·주차 · 🔧 정비·수리 · 🧾 기타 비용</b> 중 하나를 누르고, <b>날짜·버스·금액</b>만 넣고 저장하세요. 요소수·타이어·세차·검사·기사 식비·과태료는 <b>＋ 기록 추가</b>를 눌러 고릅니다.</li>
           <li>주유할 때 <b>주유량(L)</b>과 <b>계기판 km</b>를 함께 적으면 버스별 <b>주행거리와 연비</b>가 자동 계산됩니다. 주유가 아닐 때 계기판만 적으려면 <b>📏 계기판 km</b>를 쓰세요.</li>
           <li>위쪽 표에서 이달 <b>버스별 비용 합계</b>를 보고, ◀ ▶로 달을 바꾸거나 버스를 골라 볼 수 있습니다.</li>
           <li><b>🖨️ 출력</b>을 누르면 그달 운행일지(버스별 비용 요약 + 날짜순 기록 + 작성·확인 서명란)가 A4로 인쇄됩니다. 버스를 하나 고른 상태면 <b>그 버스 운행일지만</b> 인쇄됩니다.</li>
           <li>보험료·할부금처럼 <b>매달 나가는 돈</b>은 <b>차량·기사 → 버스 현황표</b>에서 버스마다 한 번만 넣으세요(운행일지에 또 적으면 두 번 계산됩니다).</li>
-          <li>입력한 비용은 <b>📊 대시보드</b>의 버스별 <b>비용·이익</b>에 자동 반영됩니다(이익 = 매출 − 운행일지 비용 − 월 고정비(기간 일수만큼) − 기사 급여. 4대보험·퇴직금 등은 빠진 <b>추정치</b>).</li>
+          <li>입력한 비용은 <b>📊 대시보드</b>의 버스별 <b>비용·이익</b>에 자동 반영됩니다(이익 = 매출 − 기사 급여 − 버스 고정비 − 운행일지 비용 − 회사 공통 비용. 넣은 비용만 뺀 <b>추정치</b>).</li>
         </ul>
 
         <h3>5. 견적서 · 청구서</h3>
@@ -910,11 +911,12 @@
   <script src="../assets/js/time-input.js?v=56"></script>
   <script src="../assets/js/receipt.js?v=57"></script>
   <script src="../assets/js/to-top.js?v=1"></script>
-  <script src="../assets/js/admin.js?v=67"></script>
+  <script src="../assets/js/admin.js?v=68"></script>
   <script src="../assets/js/admin-genre.js?v=64"></script>
+  <script src="../assets/js/admin-costs.js?v=68"></script>
   <script src="../assets/js/admin-garage.js?v=44"></script>
-  <script src="../assets/js/admin-logs.js?v=41"></script>
-  <script src="../assets/js/admin-biz.js?v=66"></script>
+  <script src="../assets/js/admin-logs.js?v=68"></script>
+  <script src="../assets/js/admin-biz.js?v=68"></script>
   <script src="../assets/js/admin-dispatch.js?v=63"></script>
   <script src="../assets/js/admin-drivers.js?v=60"></script>
   <script src="../assets/js/admin-clients.js?v=66"></script>

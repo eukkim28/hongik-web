@@ -4,11 +4,10 @@
   if (!A) return;
   const { sb, DEMO, esc, toast } = A;
   const $ = id => document.getElementById(id);
-  const KIND = {
-    fuel: { icon: '⛽', name: '주유' }, toll: { icon: '🛣️', name: '통행료·주차' }, repair: { icon: '🔧', name: '정비·수리' },
-    etc: { icon: '🧾', name: '기타 비용' }, odo: { icon: '📏', name: '주행거리' },
-  };
-  const ORDER = ['fuel', 'toll', 'repair', 'etc', 'odo'];
+  // 종류는 admin-costs.js 의 '운행 비용' 목록을 그대로 쓴다
+  const RUN = A.COSTS.filter(c => c.grp === 'run'), KIND = Object.fromEntries(RUN.map(c => [c.k, { icon: c.icon, name: c.name, eg: c.eg }])); KIND.odo = { icon: '📏', name: '주행거리' };
+  const ORDER = [...RUN.map(c => c.k), 'odo'];
+  const COL = { fuel: 'fuel', adblue: 'fuel', toll: 'toll', repair: 'repair', tire: 'repair' }, col = k => COL[k] || 'etc';   // 요약표는 네 칸으로 묶음
   const pad = n => String(n).padStart(2, '0');
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
   const digits = v => String(v ?? '').replace(/\D/g, '');
@@ -39,7 +38,7 @@
     logs.forEach(l => {
       const k = l.vehicle_short_no || '(버스 미지정)';
       const o = byBus[k] = byBus[k] || { no: k, fuel: 0, liters: 0, toll: 0, repair: 0, etc: 0, odo: [] };
-      if (l.kind === 'odo') { if (l.odometer) o.odo.push(l.odometer); } else o[l.kind] += Number(l.amount || 0);
+      if (l.kind === 'odo') { if (l.odometer) o.odo.push(l.odometer); } else o[col(l.kind)] += Number(l.amount || 0);
       if (l.kind === 'fuel' && l.liters) o.liters += Number(l.liters);
       if (l.kind === 'fuel' && l.odometer) o.odo.push(l.odometer);
     });
@@ -91,7 +90,7 @@
           <label class="lg-liters">주유량 (L) <small>(선택)</small><input id="lg_liters" value="${esc(r.liters || '')}" inputmode="decimal" placeholder="예: 150" /></label>
         </div>
         <label class="lg-odo">계기판 km <small>(주행거리·연비 계산용)</small><input id="lg_odo" value="${r.odometer ? won(r.odometer) : ''}" inputmode="numeric" placeholder="예: 352,410" /></label>
-        <label>메모<input id="lg_memo" value="${esc(r.memo || '')}" placeholder="예: 타이어 교체, 영동고속도로" /></label>
+        <label>메모<input id="lg_memo" value="${esc(r.memo || '')}" placeholder="예: 영동고속도로" /></label>
       </fieldset>
       ${row ? '<button type="button" class="d-delete" id="lgeDelete">이 기록 삭제</button>' : ''}`;
     $('dl-lg-drivers').innerHTML = g.drivers.filter(d => d.active).map(d => `<option value="${esc(d.name)}"></option>`).join('');
@@ -100,10 +99,12 @@
   }
   function syncKind() {
     const on = $('lgeBody').querySelector('[data-group="kind"] .dp-chip.on'), k = on ? on.dataset.val : 'fuel';
+    $('lg_memo').placeholder = (KIND[k] && KIND[k].eg) || '';
     $('lgeBody').querySelector('.lg-money').hidden = k === 'odo';
     $('lgeBody').querySelector('.lg-liters').hidden = k !== 'fuel';
     $('lgeBody').querySelector('.lg-odo').hidden = !(k === 'odo' || k === 'fuel');
   }
+  A.openLog = async (k, no) => { if (A.loadGarage && !garage().vehicles.length) await A.loadGarage(); open(null, k); if (no && [...$('lg_bus').options].some(o => o.value === no)) $('lg_bus').value = no; };   // 대시보드에서 바로 입력
   const close = () => { $('lgEditor').hidden = true; document.body.style.overflow = ''; edit = null; };
   document.querySelectorAll('[data-lgclose]').forEach(el => el.addEventListener('click', close));
   $('lgeBody').addEventListener('click', async e => {
@@ -112,7 +113,7 @@
     if (e.target.id !== 'lgeDelete' || !edit) return;
     if (!confirm('이 기록을 삭제할까요?')) return;
     if (!DEMO) { const { error } = await sb.from('vehicle_logs').delete().eq('id', edit.id); if (error) { toast('삭제 실패: ' + error.message); return; } }
-    logs = logs.filter(l => l.id !== edit.id); close(); render(); toast('삭제했습니다.');
+    logs = logs.filter(l => l.id !== edit.id); close(); render(); toast('삭제했습니다.'); document.dispatchEvent(new CustomEvent('admin:cost'));
   });
   $('lgeBody').addEventListener('change', e => {
     if (e.target.id === 'lg_amount' || e.target.id === 'lg_odo') { const n = digits(e.target.value); e.target.value = n ? won(n) : ''; }
@@ -137,7 +138,7 @@
     if (saved.log_date.slice(0, 7) === month) { const i = logs.findIndex(l => l.id === saved.id); if (i >= 0) logs[i] = saved; else logs.unshift(saved); }
     else logs = logs.filter(l => l.id !== saved.id);
     logs.sort((a, b) => b.log_date.localeCompare(a.log_date));
-    close(); render(); toast('저장했습니다.');
+    close(); render(); toast('저장했습니다.'); document.dispatchEvent(new CustomEvent('admin:cost'));
   });
 
   // ---------- 조작 ----------
@@ -156,7 +157,7 @@
     list.forEach(l => {
       const k = l.vehicle_short_no || '(미지정)';
       const o = byBus[k] = byBus[k] || { no: k, fuel: 0, liters: 0, toll: 0, repair: 0, etc: 0, odo: [] };
-      if (l.kind !== 'odo') o[l.kind] += Number(l.amount || 0);
+      if (l.kind !== 'odo') o[col(l.kind)] += Number(l.amount || 0);
       if (l.kind === 'fuel' && l.liters) o.liters += Number(l.liters);
       if (l.odometer) o.odo.push(Number(l.odometer));
     });
@@ -170,7 +171,7 @@
     return `<header class="glp-head"><div><small>(주)홍익관광복지재단</small><h1>${title}</h1></div><p>${sub}<br />출력일 ${today().replace(/-/g, '.')}</p></header>
       <p class="glp-sum">기록 <b>${list.length}건</b> · 비용 합계 <b>${won(all)}원</b>${tot.liters ? ` · 주유량 <b>${tot.liters.toLocaleString('ko-KR')}L</b>` : ''}</p>
       <h2 class="lgp-h">버스별 비용 요약</h2>
-      <table class="glp-table"><thead><tr><th>버스</th><th>주유</th><th>주유량</th><th>통행료·주차</th><th>정비·수리</th><th>기타</th><th>합계</th><th>주행거리</th><th>연비</th></tr></thead><tbody>
+      <table class="glp-table"><thead><tr><th>버스</th><th>주유·요소수</th><th>주유량</th><th>통행료·주차</th><th>정비·타이어</th><th>그 밖</th><th>합계</th><th>주행거리</th><th>연비</th></tr></thead><tbody>
         ${rows.map(o => { const km = o.odo.length > 1 ? Math.max(...o.odo) - Math.min(...o.odo) : null; return `<tr><td><b>${esc(o.no)}</b></td><td class="r">${won(o.fuel)}</td><td class="r">${o.liters ? o.liters.toLocaleString('ko-KR') + 'L' : '-'}</td><td class="r">${won(o.toll)}</td><td class="r">${won(o.repair)}</td><td class="r">${won(o.etc)}</td><td class="r"><b>${won(o.fuel + o.toll + o.repair + o.etc)}</b></td><td class="r">${km !== null ? km.toLocaleString('ko-KR') + 'km' : '-'}</td><td class="r">${km && o.liters ? (km / o.liters).toFixed(1) + 'km/L' : '-'}</td></tr>`; }).join('') || '<tr><td colspan="9">이 달에 입력된 기록이 없습니다.</td></tr>'}
       </tbody>${rows.length > 1 ? `<tfoot><tr><td><b>합계</b></td><td class="r"><b>${won(tot.fuel)}</b></td><td class="r">${tot.liters ? tot.liters.toLocaleString('ko-KR') + 'L' : '-'}</td><td class="r"><b>${won(tot.toll)}</b></td><td class="r"><b>${won(tot.repair)}</b></td><td class="r"><b>${won(tot.etc)}</b></td><td class="r"><b>${won(all)}</b></td><td colspan="2"></td></tr></tfoot>` : ''}</table>
       <h2 class="lgp-h">기록 목록 <small>(날짜순 · 금액 단위: 원)</small></h2>
@@ -194,18 +195,21 @@
     await load(); render();
   });
 
-  function demo() {
-    const d = n => `${month}-${pad(n)}`;
+  function demo(mm = month) {
+    const d = n => `${mm}-${pad(n)}`;
     return [
       { id: 'l1', log_date: d(3), vehicle_short_no: '3061', driver: '박재원', kind: 'fuel', amount: 285000, liters: 170, odometer: 352410, memo: '' },
       { id: 'l2', log_date: d(5), vehicle_short_no: '3061', driver: '박재원', kind: 'toll', amount: 18400, memo: '영동고속도로' },
       { id: 'l3', log_date: d(12), vehicle_short_no: '7573', driver: '황영환', kind: 'repair', amount: 420000, memo: '브레이크 패드' },
       { id: 'l4', log_date: d(20), vehicle_short_no: '3061', driver: '박재원', kind: 'fuel', amount: 262000, liters: 158, odometer: 353980 },
+      { id: 'l5', log_date: d(6), vehicle_short_no: '2410', driver: '박재원', kind: 'fuel', amount: 310000, liters: 185, odometer: 410200 },
+      { id: 'l6', log_date: d(18), vehicle_short_no: '2410', driver: '박재원', kind: 'fuel', amount: 298000, liters: 178, odometer: 411350 },
+      { id: 'l7', log_date: d(9), vehicle_short_no: '5010', driver: '황영환', kind: 'etc', amount: 35000, memo: '세차' },
     ];
   }
   A.loadLogs = async (from, to) => {    // 대시보드에서 기간 비용 조회
-    if (DEMO) return demo();
-    const { data } = await sb.from('vehicle_logs').select('log_date,vehicle_short_no,kind,amount,liters,odometer').gte('log_date', from).lte('log_date', to);
+    if (DEMO) { const out = []; for (let m = from.slice(0, 7); m <= to.slice(0, 7);) { out.push(...demo(m)); const [y, n] = m.split('-').map(Number); m = n === 12 ? `${y + 1}-01` : `${y}-${pad(n + 1)}`; } return out; }
+    const { data } = await sb.from('vehicle_logs').select('log_date,vehicle_short_no,driver,kind,amount,liters,odometer,memo').gte('log_date', from).lte('log_date', to);
     return data || [];
   };
 })();

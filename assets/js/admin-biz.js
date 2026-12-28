@@ -99,11 +99,20 @@
     return { hanDay, runs, orphan, all: runs.concat(orphan), parts };
   }
   const cnt = xs => new Set(xs.map(x => x.id)).size;
+  const zeroParts = o => Object.assign(Object.fromEntries(A.COSTS.map(c => [c.k, 0])), o);
+  const partOf = kind => (A.COSTS.some(c => c.k === kind && c.grp === 'run') ? kind : 'etc');   // 운행일지 종류 → 비용 종류
+  // 월급·월 고정비를 기간만큼 계산할 때 쓰는 개월 수 (한 달 전체면 정확히 1)
+  const monthsIn = r => { let n = 0; for (let f = r.from.slice(0, 8) + '01'; f <= r.to; f = addM(f, 1)) { const e = endOfMonth(f); n += daysBetween(f < r.from ? r.from : f, e > r.to ? r.to : e) / +e.slice(8); } return n; };
 
   // 한 기간의 모든 숫자 계산
+  function coIn(c, r) {   // 회사 공통 비용 한 줄이 이 기간에 들어가는 금액
+    if (c.cycle === 'once') return c.start_on >= r.from && c.start_on <= r.to ? Number(c.amount) : 0;
+    const f = c.start_on > r.from ? c.start_on : r.from, t = c.end_on && c.end_on < r.to ? c.end_on : r.to;
+    return f > t ? 0 : Number(c.amount) * monthsIn({ from: f, to: t }) / (c.cycle === 'yearly' ? 12 : 1);
+  }
   function compute(data, r) {
     const inR = d => d >= r.from && d <= r.to;
-    const days = daysBetween(r.from, r.to);
+    const days = daysBetween(r.from, r.to), months = monthsIn(r);
     const { hanDay, runs, all, parts } = expand(data, inR);
     const sum = (arr, f) => arr.reduce((a, x) => a + (f(x) || 0), 0);
     const revenue = sum(all, x => x.rev), paid = sum(all, x => x.paidAmt);
@@ -115,10 +124,10 @@
     const act = data.vehicles.filter(v => v.active);
     const byCar = {};
     runs.forEach(x => { const k = carKey(x) || '(미지정)'; (byCar[k] = byCar[k] || []).push(x); });
-    const logsIn = (data.logs || []).filter(l => inR(l.log_date));
+    const logsIn = (data.logs || []).filter(l => inR(l.log_date)), costLogs = logsIn.filter(l => l.kind !== 'odo');
 
     // 기사 급여 → 버스별로 나눔
-    //  정규: 월급 × 기간 일수 / 30.4 를 그 기간 기사가 운전한 버스별 운행일 비율로 (운행 없으면 주 운행 버스, 그것도 없으면 '버스 미지정')
+    //  정규: 월급 × 개월 수(한 달 전체면 1)를 그 기간 기사가 운전한 버스별 운행일 비율로 (운행 없으면 주 운행 버스, 그것도 없으면 '버스 미지정')
     //  예비: 배차표에 이름이 나온 날마다 일당 1번, 그날 운전한 버스들에 똑같이 나눔
     const labor = {}, laborOf = {}; let laborNoBus = 0;
     const addL = (no, amt) => { if (!amt) return; if (no) labor[no] = (labor[no] || 0) + amt; else laborNoBus += amt; };
@@ -133,7 +142,7 @@
         laborOf[n] = { pay: pay * dates.length, days: dates.length, spare: true };
       } else {
         if (!d.active) return;
-        const pay = Number(d.monthly_pay || 0) * days / 30.4; if (!pay) return;
+        const pay = Number(d.monthly_pay || 0) * months; if (!pay) return;
         const perCar = {}; let tot = 0;
         dates.forEach(dt => { const cars = [...dc[dt]]; cars.forEach(c => { perCar[c] = (perCar[c] || 0) + 1 / cars.length; }); tot++; });
         if (tot) Object.entries(perCar).forEach(([c, w]) => addL(c, pay * w / tot));
@@ -144,28 +153,31 @@
     const noPay = Object.keys(dayCars).filter(n => { const d = drvList.find(x => (x.name || '').trim() === n); return !d || (d.emp_type === '예비' ? !Number(d.daily_pay) : !Number(d.monthly_pay)); });
     const costOf = no => { const v = data.vehicles.find(x => x.short_no === no);
       const vari = logsIn.filter(l => l.vehicle_short_no === no && l.kind !== 'odo').reduce((a, l) => a + Number(l.amount || 0), 0);
-      const fixed = v && v.active ? Number(v.monthly_fixed || 0) * days / 30.4 : 0;
+      const fixed = v && v.active ? Number(v.monthly_fixed || 0) * months : 0;
       const odo = logsIn.filter(l => l.vehicle_short_no === no && l.odometer).map(l => Number(l.odometer));
       const liters = logsIn.filter(l => l.vehicle_short_no === no && l.kind === 'fuel').reduce((a, l) => a + Number(l.liters || 0), 0);
-      const lab = labor[no] || 0;
-      return { cost: vari + fixed + lab, fixed, labor: lab, vari, km: odo.length > 1 ? Math.max(...odo) - Math.min(...odo) : null, liters }; };
+      const lab = labor[no] || 0, pk = zeroParts({ labor: lab, fixed });
+      costLogs.filter(l => l.vehicle_short_no === no).forEach(l => { pk[partOf(l.kind)] += Number(l.amount || 0); });
+      return { cost: vari + fixed + lab, fixed, labor: lab, vari, pk, km: odo.length > 1 ? Math.max(...odo) - Math.min(...odo) : null, liters }; };
     const withCost = b => { const c = costOf(b.no); return Object.assign(b, c, { profit: b.rev - c.cost }); };
-    const buses = data.vehicles.map(v => busStat(v.short_no, v, byCar[v.short_no] || [], days)).filter(b => b.vehicle.active || b.runs).map(withCost);
+    const buses = data.vehicles.map(v => busStat(v.short_no, v, byCar[v.short_no] || [], days)).filter(b => b.vehicle.active || b.runs || costLogs.some(l => l.vehicle_short_no === b.no)).map(withCost);
     Object.keys(byCar).filter(k => !data.vehicles.some(v => v.short_no === k)).forEach(k => buses.push(withCost(busStat(k, null, byCar[k], days))));
-    const unlinkedCost = logsIn.filter(l => l.kind !== 'odo' && !data.vehicles.some(v => v.short_no === l.vehicle_short_no) && !buses.some(b => b.no === l.vehicle_short_no)).reduce((a, l) => a + Number(l.amount || 0), 0);
+    const unlinkedCost = costLogs.filter(l => !buses.some(b => b.no === l.vehicle_short_no)).reduce((a, l) => a + Number(l.amount || 0), 0);
     // 버스가 없는(미지정) 급여: 배차표 버스칸이 비었거나 주 버스가 없는 정규 기사
     const busNos = new Set(buses.map(b => b.no));
     Object.entries(labor).filter(([no]) => !busNos.has(no)).forEach(([, amt]) => { laborNoBus += amt; });
     const laborTotal = Object.values(laborOf).reduce((a, o) => a + o.pay, 0);
     const fixedTotal = buses.reduce((a, b) => a + (b.fixed || 0), 0), variTotal = buses.reduce((a, b) => a + (b.vari || 0), 0) + unlinkedCost;
-    const cost = buses.reduce((a, b) => a + b.cost, 0) + unlinkedCost + laborNoBus;
+    const co = (data.co || []).map(c => ({ ...c, amt: coIn(c, r) })).filter(c => c.amt), coTotal = co.reduce((a, c) => a + c.amt, 0);
+    const cost = buses.reduce((a, b) => a + b.cost, 0) + unlinkedCost + laborNoBus + coTotal;
+    const partSum = zeroParts({ labor: laborTotal, fixed: fixedTotal }); costLogs.forEach(l => { partSum[partOf(l.kind)] += Number(l.amount || 0); }); co.forEach(c => { partSum[c.kind] = (partSum[c.kind] || 0) + c.amt; });
     const opDays = sum(buses.filter(b => b.vehicle && b.vehicle.active), b => b.days);
     const util = act.length ? pct(opDays, act.length * days) : null;
 
     const clients = {}; runs.filter(x => x.kind !== '하나개').forEach(x => { const c = (x.client || '(업체 미입력)').trim(); const o = clients[c] = clients[c] || { name: c, runs: 0, rev: 0, unpaid: 0 }; o.runs++; o.rev += x.rev; o.unpaid += x.rev - x.paidAmt; });
     const drivers = {}; runs.forEach(x => { const n = (x.driver || '').trim(); if (!n) return; const o = drivers[n] = drivers[n] || { name: n, runs: 0, days: new Set(), rev: 0 }; o.runs++; o.days.add(x.date); o.rev += x.rev; });
     const quotes = data.quotes.filter(q => inR(iso(new Date(q.created_at))));
-    return { r, days, revenue, cost, laborTotal, laborNoBus, fixedTotal, variTotal, noPay, laborOf, profit: revenue - cost, paid, unpaid: revenue - paid, overdue, runs: all.length, util, quotes: quotes.length, won: quotes.filter(q => q.status === 'won').length,
+    return { r, days, revenue, cost, laborTotal, laborNoBus, fixedTotal, variTotal, partSum, co, logs: costLogs, noPay, laborOf, profit: revenue - cost, paid, unpaid: revenue - paid, overdue, runs: all.length, util, quotes: quotes.length, won: quotes.filter(q => q.status === 'won').length,
       han, buses, clients: Object.values(clients).sort((a, b) => b.rev - a.rev), drivers: Object.values(drivers).map(o => ({ ...o, days: o.days.size })).sort((a, b) => b.runs - a.runs), all, parts, act };
   }
   function busStat(no, vehicle, xs, days) {
@@ -246,7 +258,7 @@
     last = { cur, prev, data };
     document.querySelectorAll('#bzViews [data-view]').forEach(b => { const on = b.dataset.view === view; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     document.querySelectorAll('#bzDash [data-v]').forEach(el => { el.hidden = el.dataset.v !== view; });
-    $('bzTrendSec').hidden = view === 'cost'; $('bzKpis').hidden = view !== 'util'; $('bzPath').hidden = view === 'sales' ? !isSel() : view !== 'util' || !uSel.t; $('bzSide').hidden = view === 'cost'; $('bzSplit').classList.toggle('solo', view === 'cost');
+    $('bzTrendSec').hidden = view === 'cost'; $('bzKpis').hidden = view !== 'util'; $('bzAddCost').hidden = view !== 'cost'; $('bzPath').hidden = view === 'sales' ? !isSel() : view === 'util' ? !uSel.t : !cSel.t;
     $('bzTrendT').textContent = view === 'util' ? (uSel.t === 'drv' ? '운행한 날 비율 추이' : '가동률 추이') : '매출 추이';
     if (view === 'util') return renderUtil(cur, prev, data);
     if (view === 'cost') return renderCost(cur, prev);
@@ -510,37 +522,120 @@
   }
 
   // ---------- 비용·이익 탭 ----------
-  function renderCost(cur, prev) {
-    const has = cur.cost > 0, spare = Object.values(cur.laborOf).filter(o => o.spare).reduce((a, o) => a + o.pay, 0);
-    $('bzHead').innerHTML = has ? `${esc(cur.r.label)} 비용은 <b>${big(cur.cost)}</b>, 남은 이익은 <b class="${cur.profit < 0 ? 'bad' : ''}">${big2(cur.profit)}</b>입니다.` : `${esc(cur.r.label)}에 입력한 비용이 아직 없습니다. 비용을 넣으면 이익이 계산됩니다.`;
-    $('bzRange').textContent = `${cur.r.from} ~ ${cur.r.to} · 비교 ${prev.r.label} · 이익은 4대보험·퇴직금이 빠진 추정치`;
-    $('bzCards').innerHTML = [
-      card('매출', won(cur.revenue) + '원', `${esc(prev.r.label)} ${big(prev.revenue)}`, delta(cur.revenue, prev.revenue)),
-      card('비용', won(cur.cost) + '원', `${esc(prev.r.label)} ${big(prev.cost)}`, cur.cost || prev.cost ? delta(cur.cost, prev.cost).replace('dl up', 'dl').replace('dl down', 'dl') : ''),
-      card('이익 <small>(추정)</small>', has ? `<span class="${cur.profit < 0 ? 'bad' : ''}">${won(cur.profit)}원</span>` : '<span class="muted">계산 전</span>', has && cur.revenue ? `이익률 ${pct(cur.profit, cur.revenue)}%` : ''),
-      card('입금 완료', won(cur.paid) + '원', `매출의 ${pct(cur.paid, cur.revenue)}%`),
-    ].join('');
-    const parts = [['기사 급여', cur.laborTotal, 'garage', cur.laborTotal ? `정규 ${big(cur.laborTotal - spare)} · 예비 ${big(spare)}` : '차량·기사 → 기사 관리표에서 월급·일당을 넣어 주세요'], ['버스 고정비', cur.fixedTotal, 'garage', cur.fixedTotal ? '보험 · 할부 · 기타' : '차량·기사 → 버스 정보에서 보험료·할부금을 넣어 주세요'], ['운행일지 비용', cur.variTotal, 'logs', cur.variTotal ? '주유 · 통행료 · 정비' : '운행일지에 주유·통행료·정비비를 넣어 주세요']], mx = Math.max(1, ...parts.map(x => x[1]));
-    $('bzParts').innerHTML = parts.map(([n, v, tab, d]) => `<button type="button" class="bz-r bz-rp" data-tabgo="${tab}"><b>${n}</b><i class="bz-b"><i style="width:${v / mx * 100}%"></i></i><b class="n">${v ? big(v) : '입력 전'}</b><span class="n">${cur.cost ? Math.round(v / cur.cost * 100) : 0}%</span><small>${d}</small></button>`).join('');
-    $('bzNoPay').innerHTML = cur.noPay.length ? `급여 정보가 없는 기사 <b>${cur.noPay.length}명</b>: ${cur.noPay.slice(0, 8).map(esc).join(', ')}${cur.noPay.length > 8 ? ' 외' : ''}` : '';
-    const buses = [...cur.buses].filter(b => b.runs || b.cost).sort((a, b) => b.rev - a.rev || b.runs - a.runs);
-    $('bzBuses').innerHTML = buses.map(b => `
-      <tr class="${b.vehicle ? '' : 'unreg'}">
-        <td class="no"><b>${b.no === '(미지정)' ? '버스 미지정' : esc(b.no)}</b>${b.vehicle ? `<small>${esc(b.vehicle.vtype)} ${b.vehicle.seats ? b.vehicle.seats + '석' : ''}</small>` : b.no === '(미지정)' ? '' : '<small class="bad">미등록</small>'}</td>
-        <td><b>${b.days}일</b>${b.vehicle ? `<small>쉬는 날 ${b.idle}일</small>` : ''}</td>
-        <td>${b.util === null ? '-' : `<b>${b.util}%</b>`}</td>
-        <td><b>${b.runs}건</b></td>
-        <td class="money"><b>${won(b.rev)}원</b></td>
-        <td class="money">${won(b.perDay)}원<small>건당 ${won(b.perRun)}원</small></td>
-        <td class="money">${b.cost ? won(b.cost) + '원' : '-'}${b.fixed || b.labor ? `<small>${[b.fixed ? `고정비 ${man(b.fixed)}` : '', b.labor ? `급여 ${man(b.labor)}` : ''].filter(Boolean).join(' · ')} 포함</small>` : ''}</td>
-        <td class="money">${b.cost ? `<b class="${b.profit < 0 ? 'bad' : ''}">${won(b.profit)}원</b>` : '<span class="muted">계산 전</span>'}</td>
-        <td>${b.km !== null && b.km !== undefined ? b.km.toLocaleString('ko-KR') + 'km' : '-'}${b.km && b.liters ? `<small>${(b.km / b.liters).toFixed(1)}km/L</small>` : ''}</td>
-        <td>${esc(b.mainKind || '-')}</td>
-        <td>${esc(b.mainDriver || '-')}</td>
-      </tr>`).join('') || '<tr><td colspan="11" class="a-empty">이 기간에 운행 기록이 없습니다.</td></tr>';
-    $('bzDrivers').innerHTML = cur.drivers.map(d => { const p = cur.laborOf[d.name]; return `<tr><td><b>${esc(d.name)}</b>${p ? `<small>${p.spare ? '예비' : '정규'}</small>` : ''}</td><td>${d.days}일</td><td>${d.runs}건</td><td class="money">${won(d.rev)}원</td><td class="money">${p ? won(p.pay) + '원' : '<span class="bad">미입력</span>'}</td></tr>`; }).join('') || '<tr><td colspan="5" class="a-empty">기사가 입력된 배차가 없습니다.</td></tr>';
-  }
+  // 왼쪽에서 고른 것: car 버스 · part 비용 종류 · drv 기사. 모든 줄을 더하면 회사 전체 비용·이익과 같다(나누지 못한 것은 '버스 미지정').
+  let cSel = {}, cSide = 'car';
   const big2 = n => (n < 0 ? '-' + big(-n) : big(n));
+  const COMMON = '회사 공통';
+  const howTo = c => (c.k === 'labor' ? '차량·기사의 기사 관리표에서 월급이나 일당을 넣어 주세요.' : c.k === 'fixed' ? '차량·기사의 버스 정보에서 보험료와 할부금을 넣어 주세요.' : c.grp === 'run' ? '영수증이 생기면 날짜, 버스, 금액을 넣어 주세요.' : '매달 나가는 돈은 한 번만 넣으면 계속 계산됩니다.');
+  const PARTS = A.COSTS.map(c => [c.k, c.name, c.j, c.grp, howTo(c)]);   // 비용 항목은 admin-costs.js 에서 관리
+  const isCo = k => k.startsWith('co_'), BASE = ['labor', 'fixed', 'fuel', 'repair', 'co_rent'];
+  let allParts = false;   // 왼쪽 메뉴에서 입력 전 항목까지 보기
+  const partName = k => (PARTS.find(p => p[0] === k) || [])[1] || '';
+  const neutral = s => s.replace('dl up', 'dl').replace('dl down', 'dl');   // 비용은 늘고 준 것에 좋고 나쁨 색을 쓰지 않음
+  const share = (a, b) => { const p = b ? a / b * 100 : 0; return p > 0 && p < 1 ? '1% 미만' : Math.round(p) + '%'; };
+  const isNoBus = no => no === '(미지정)';
+  function costRows(cur) {
+    const rows = cur.buses.filter(b => !isNoBus(b.no)).map(b => ({ k: b.no, v: b.vehicle, rev: b.rev, cost: b.cost, pk: b.pk, km: b.km, liters: b.liters, days: b.days, runs: b.runs }));
+    const z = n => (Math.abs(n) < 1 ? 0 : n), pk = {}, ck = {}; PARTS.forEach(([p]) => { if (isCo(p)) { pk[p] = 0; ck[p] = cur.partSum[p]; return; } ck[p] = 0; pk[p] = z(cur.partSum[p] - sumOf(rows, o => o.pk[p])); });
+    const rest = { k: NOBUS, v: null, rev: z(cur.revenue - sumOf(rows, o => o.rev)), cost: sumOf(Object.values(pk), x => x), pk, km: null, liters: 0, days: null, runs: null };
+    if (rest.rev || rest.cost) rows.push(rest);
+    const co = sumOf(Object.values(ck), x => x); if (co) rows.push({ k: COMMON, v: null, rev: 0, cost: co, pk: ck, km: null, liters: 0, days: null, runs: null });
+    return rows.map(o => ({ ...o, profit: o.rev - o.cost })).sort((a, b) => (a.k === COMMON) - (b.k === COMMON) || (a.k === NOBUS) - (b.k === NOBUS) || !a.cost - !b.cost || (a.cost ? b.profit - a.profit : b.rev - a.rev) || a.k.localeCompare(b.k));
+  }
+  function costDrivers(cur) {
+    const m = {}; cur.drivers.forEach(d => { m[d.name] = { k: d.name, days: d.days, runs: d.runs, rev: d.rev, pay: 0 }; });
+    Object.entries(cur.laborOf).forEach(([k, o]) => { m[k] = Object.assign(m[k] || { k, days: 0, runs: 0, rev: 0 }, { pay: o.pay, spare: o.spare }); });
+    return Object.values(m).sort((a, b) => b.pay - a.pay || b.days - a.days || a.k.localeCompare(b.k));
+  }
+  const profitTxt = o => (o.cost ? `<span class="${o.profit < 0 ? 'bad' : ''}">${big2(o.profit)}</span>` : o.rev ? '<span class="muted">계산 전</span>' : '-');
+  const busOf = o => `${esc(busLabel(o.k))}${o.v ? ` <small>${esc(grpName(o.v))}</small>` : o.k === NOBUS || o.k === COMMON ? '' : ' <small class="bad">미등록</small>'}`;
+  function renderCostSide(cur) {
+    const it = (t, k, name, val, cls = '') => { const on = cSel.t === t && cSel.k === k; return `<button type="button" class="${on ? 'on ' : ''}${cls}" ${on ? 'aria-current="true"' : ''} data-pick="${t || 'all'}" data-a="${esc(k || '')}"><span>${name}</span><b>${val}</b></button>`; };
+    let list = '', cap = '';
+    if (cSide === 'car') { cap = '이익'; list = costRows(cur).map(o => it('car', o.k, busOf(o), profitTxt(o))).join(''); }
+    if (cSide === 'part') { cap = '비용'; const on = PARTS.filter(([k]) => allParts || cur.partSum[k] || BASE.includes(k) || cSel.k === k), left = PARTS.length - on.length;
+      list = A.COST_GROUPS.map(([g, name]) => { const a = on.filter(p => p[3] === g).sort((x, y) => cur.partSum[y[0]] - cur.partSum[x[0]]); return a.length ? (g === 'run' || g === 'co' ? `<p class="bs-gh">${name}</p>` : '') + a.map(([k, n]) => it('part', k, n, cur.partSum[k] ? big(cur.partSum[k]) : '입력 전')).join('') : ''; }).join('') + (left ? `<button type="button" class="bz-more" data-more="part">입력 전 항목 ${left}개 더 보기</button>` : ''); }
+    if (cSide === 'drv') { cap = '급여'; const g = costDrivers(cur); if (cSel.t === 'drv' && !g.some(o => o.k === cSel.k)) g.push({ k: cSel.k, pay: 0 }); list = g.map(o => it('drv', o.k, esc(o.k), o.pay ? big(o.pay) : '입력 전')).join('') || '<p class="bz-note">기사가 입력된 배차가 없습니다.</p>'; }
+    $('bzSide').innerHTML = `${it(undefined, undefined, '🧾 회사 전체', cur.cost ? profitTxt(cur) : '계산 전', 'all')}<div class="bs-seg" role="tablist" aria-label="나눠 보기">${[['car', '버스별'], ['part', '비용별'], ['drv', '기사별']].map(([k, n]) => `<button type="button" role="tab" data-side="${k}" aria-selected="${cSide === k}" class="${cSide === k ? 'on' : ''}">${n}</button>`).join('')}</div>${list.startsWith('<button') ? `<p class="bs-cap">오른쪽 숫자는 <b>${cap}</b>입니다</p>` : ''}<div class="bs-list">${list}</div>`;
+  }
+  // 펼친 내용: 급여는 기사별, 고정비는 버스별, 나머지는 운행일지 기록
+  const goBtn = (k, txt = '') => { const g = A.COSTS.find(c => c.k === k).grp; return g === 'people' || g === 'bus' ? `<button type="button" class="a-btn" data-tabgo="garage">${txt || '차량·기사에서 입력하기 ›'}</button>` : `<button type="button" class="a-btn" data-addcost="${k}">${txt || '＋ 넣기'}</button>`; };
+  const coLines = (cur, k) => cur.co.filter(c => c.kind === k).map(c => `<div class="bz-ln c co"><b>${esc(c.memo || partName(k))}<small>${A.cycleText(c)}${c.cycle === 'once' ? '' : ` · ${big(Number(c.amount))}`}</small></b><b class="n">${big(c.amt)}</b><span class="n"></span><span class="n"><button type="button" class="a-btn" data-editco="${esc(c.id)}">고치기</button></span></div>`).join('');
+  function logLines(ls) {
+    const a = [...ls].sort((x, y) => y.log_date.localeCompare(x.log_date)), show = a.slice(0, 31);
+    return show.map(l => `<div class="bz-ln"><b>${day1(l.log_date)}</b><span>${esc(l.vehicle_short_no || '버스 없음')}</span><span class="l">${esc(partName(partOf(l.kind)))}<small>${esc([l.driver, l.memo].filter(Boolean).join(' · '))}</small></span><b class="n">${big(Number(l.amount || 0))}</b><span class="n">${Number(l.liters) ? `${Number(l.liters).toLocaleString('ko-KR')}L` : ''}</span><span></span></div>`).join('') + (a.length > show.length ? `<p class="bz-note">최근 ${show.length}건입니다. 나머지 ${a.length - show.length}건은 운행일지에서 볼 수 있습니다.</p>` : '');
+  }
+  const logsOfBus = (cur, row) => cur.logs.filter(l => (row.k === NOBUS ? !cur.buses.some(b => b.no === l.vehicle_short_no) : l.vehicle_short_no === row.k));
+  function partBox(cur, k, row) {
+    const P = PARTS.find(p => p[0] === k), sum = row ? row.pk[k] : cur.partSum[k];
+    let h = '';
+    if (!sum) h = `<p class="bz-note">${row && cur.partSum[k] ? '이 기간에 이 버스에 들어간 금액이 없습니다.' : P[4]}</p>`;
+    else if (k === 'labor') h = row ? '<p class="bz-note">기사가 이 버스를 운전한 날만큼 급여를 나눈 금액입니다.</p>' : costDrivers(cur).filter(o => o.pay).map(o => `<div class="bz-ln c"><b>${esc(o.k)}</b><b class="n">${big(o.pay)}</b><span class="n">${o.days}일</span><span class="n">${o.spare ? '예비 (일당)' : '정규 (월급)'}</span></div>`).join('');
+    else if (k === 'fixed') h = row ? '<p class="bz-note">보험료, 할부금 등 매달 나가는 돈을 고른 기간만큼 계산한 금액입니다.</p>' : costRows(cur).filter(o => o.pk.fixed).sort((a, b) => b.pk.fixed - a.pk.fixed).map(o => `<div class="bz-ln c"><b>${busOf(o)}</b><b class="n">${big(o.pk.fixed)}</b><span class="n"></span><span class="n">${o.days ? `운행 ${o.days}일` : '운행 없음'}</span></div>`).join('');
+    else if (isCo(k)) h = coLines(cur, k);
+    else h = logLines((row ? logsOfBus(cur, row) : cur.logs).filter(l => partOf(l.kind) === k));
+    return `<div class="bz-open">${h}<div class="bz-go">${goBtn(k)}${P[3] === 'run' ? ' <button type="button" class="a-btn" data-tabgo="logs">운행일지 보기 ›</button>' : ''}</div></div>`;
+  }
+  function partRows(cur, row) {   // 금액이 있는 항목만 묶음별로, 입력 전 항목은 맨 아래에 모아 둔다
+    const pk = row ? row.pk : cur.partSum, tot = row ? row.cost : cur.cost, mx = Math.max(1, ...Object.values(pk));
+    const line = ([k, n]) => { const id = `cp|${k}`; return `<button type="button" class="bz-r bz-rp" data-open="${id}" aria-expanded="${opened.has(id)}"><b>${cv(id)}${n}</b><i class="bz-b"><i style="width:${pk[k] / mx * 100}%"></i></i><b class="n">${big(pk[k])}</b><span class="n">비용의 ${share(pk[k], tot)}</span></button>${opened.has(id) ? partBox(cur, k, row) : ''}`; };
+    const body = A.COST_GROUPS.map(([g, name]) => { const a = PARTS.filter(p => p[3] === g && pk[p[0]]).sort((x, y) => pk[y[0]] - pk[x[0]]); return a.length ? (g === 'run' || g === 'co' ? `<div class="bz-gh"><b>${name}</b><b>${big(sumOf(a, p => pk[p[0]]))}</b></div>` : '') + a.map(line).join('') : ''; }).join('');
+    const none = row ? [] : PARTS.filter(p => !pk[p[0]]);
+    return (body || (row ? '<p class="a-empty">이 버스에 입력한 비용이 아직 없습니다.</p>' : '')) + (none.length ? `<div class="bz-gh"><b>아직 넣지 않은 항목 ${none.length}개</b></div><div class="bz-none">${none.map(([k, n, , g]) => (g === 'people' || g === 'bus' ? `<button type="button" class="dp-chip" data-tabgo="garage">＋ ${n}</button>` : `<button type="button" class="dp-chip" data-addcost="${k}">＋ ${n}</button>`)).join('')}</div>` : '');
+  }
+  function renderCost(cur, prev) {
+    renderCostSide(cur);
+    const s = cSel.t, L = esc(cur.r.label), P = esc(prev.r.label), rows = costRows(cur), has = cur.cost > 0, show = (id, on) => { $(id).hidden = !on; };
+    $('bzPath').innerHTML = '<button type="button" class="bz-back" data-pick="all">← 회사 전체로 돌아가기</button>';
+    $('bzRange').textContent = `${cur.r.from} ~ ${cur.r.to} · 비교 ${prev.r.label} · 이익 = 매출 − 입력한 비용 (추정치)`;
+    const blank = { rev: 0, cost: 0, profit: 0, pk: Object.fromEntries(PARTS.map(p => [p[0], 0])), days: 0, runs: 0, km: null, liters: 0 };
+    const row = s === 'car' ? rows.find(o => o.k === cSel.k) || { ...blank, k: cSel.k, v: null } : null, prow = s === 'car' ? costRows(prev).find(o => o.k === cSel.k) || blank : null;
+    const three = (o, p) => [card('매출', won(o.rev) + '원', `${P} ${big(p.rev)}`, delta(o.rev, p.rev)),
+      card('비용', o.cost ? won(o.cost) + '원' : '<span class="muted">입력 전</span>', `${P} ${big(p.cost)}`, o.cost || p.cost ? neutral(delta(o.cost, p.cost)) : ''),
+      card('이익 <small>(추정)</small>', o.cost ? `<span class="${o.profit < 0 ? 'bad' : ''}">${won(o.profit)}원</span>` : '<span class="muted">계산 전</span>', o.cost && o.rev ? `이익률 ${pct(o.profit, o.rev)}%` : o.cost ? '' : '비용을 넣으면 나옵니다')];
+    show('bzPartSec', !s || s === 'car'); show('bzCostBus', !s || (s === 'part' && cSel.k !== 'labor' && !isCo(cSel.k))); show('bzCostDrv', !s || (s === 'part' && cSel.k === 'labor'));
+    show('bzCostLog', s === 'part' && !['labor', 'fixed'].includes(cSel.k)); $('bzCostLogT').textContent = isCo(cSel.k || '') ? '넣은 내용' : '운행일지 기록'; show('bzCostRun', (s === 'car' && cSel.k !== NOBUS && cSel.k !== COMMON) || s === 'drv'); show('bzCostHint', false);
+    const hint = (txt, k) => { show('bzCostHint', true); $('bzCostHint').innerHTML = `<span>${txt}</span>${goBtn(k)}`; };
+
+    if (!s) {
+      $('bzHead').innerHTML = has ? `${L} 비용은 <b>${big(cur.cost)}</b>, 남은 이익은 <b class="${cur.profit < 0 ? 'bad' : ''}">${big2(cur.profit)}</b>입니다.` : `${L}에 입력한 비용이 아직 없습니다. 비용을 넣으면 이익이 계산됩니다.`;
+      $('bzCards').innerHTML = [...three({ rev: cur.revenue, cost: cur.cost, profit: cur.profit }, { rev: prev.revenue, cost: prev.cost }), card('입금 완료', won(cur.paid) + '원', `매출의 ${pct(cur.paid, cur.revenue)}%`)].join('');
+      $('bzParts').innerHTML = partRows(cur);
+    } else if (s === 'car') {
+      const nm = `<em>${esc(busLabel(row.k))}${row.k === NOBUS ? '' : ' 버스'}</em>`, common = row.k === COMMON;
+      $('bzHead').innerHTML = common ? `${L} <em>회사 공통 비용</em>은 <b>${big(row.cost)}</b>입니다. 버스에 나누지 않은 비용입니다.` : row.cost ? `${L} ${nm} 이익은 <b class="${row.profit < 0 ? 'bad' : ''}">${big2(row.profit)}</b>입니다. 매출은 <b>${big(row.rev)}</b>, 비용은 <b>${big(row.cost)}</b>입니다.` : `${L} ${nm} 매출은 <b>${big(row.rev)}</b>입니다. 비용을 넣으면 이익이 계산됩니다.`;
+      $('bzCards').innerHTML = common ? [card('회사 공통 비용', won(row.cost) + '원', `${P} ${big(prow.cost)}`, neutral(delta(row.cost, prow.cost))), card('비용에서 비중', Math.round(row.cost / cur.cost * 100) + '%', `전체 비용 ${big(cur.cost)}`), card('매출에서 비중', cur.revenue ? pct(row.cost, cur.revenue) + '%' : '-', `매출 ${big(cur.revenue)}`), card('버스 1대당', big(Math.round(row.cost / Math.max(1, cur.act.length))), `등록 버스 ${cur.act.length}대로 나눈 금액`)].join('') : [...three(row, prow), row.k === NOBUS ? card('버스 미지정이란', '<span class="muted">확인 필요</span>', '버스 번호가 없는 매출과 비용') : row.km ? card('주행 거리', `${row.km.toLocaleString('ko-KR')}km`, row.liters ? `1L에 ${(row.km / row.liters).toFixed(1)}km` : '') : card('운행한 날', `${row.days}일`, `운행 ${row.runs}건`)].join('');
+      $('bzParts').innerHTML = partRows(cur, row);
+    } else if (s === 'part') {
+      const [k, n, j, , how] = PARTS.find(p => p[0] === cSel.k), v = cur.partSum[k], pv = prev.partSum[k], used = k === 'labor' ? costDrivers(cur).filter(o => o.pay).length : rows.filter(o => o.pk[k]);
+      $('bzHead').innerHTML = v ? `${L} <em>${n}</em>${j} <b>${big(v)}</b>입니다. 전체 비용의 <b>${share(v, cur.cost)}</b>입니다.` : `${L}에 입력한 <em>${n}</em> 금액이 아직 없습니다.`;
+      $('bzCards').innerHTML = [card(n, v ? won(v) + '원' : '<span class="muted">입력 전</span>', `${P} ${big(pv)}`, v || pv ? neutral(delta(v, pv)) : ''), card('비용에서 비중', v ? share(v, cur.cost) : '-', `전체 비용 ${big(cur.cost)}`), card('매출에서 비중', cur.revenue && v ? pct(v, cur.revenue) + '%' : '-', `매출 ${big(cur.revenue)}`),
+        isCo(k) ? card('넣은 내용', `${cur.co.filter(c => c.kind === k).length}건`, v ? '아래에서 고칠 수 있습니다' : '') : k === 'labor' ? card('급여가 있는 기사', `${used}명`, cur.noPay.length ? `<b class="bad">급여 미입력 ${cur.noPay.length}명</b>` : '') : card('비용이 있는 버스', `${used.filter(o => o.k !== NOBUS).length}대`, used.length && used.some(o => o.k !== NOBUS) ? `가장 많은 버스 ${esc([...used].filter(o => o.k !== NOBUS).sort((a, b) => b.pk[k] - a.pk[k])[0].k)}` : '')].join('');
+      if (!v) { hint(how, k); show('bzCostBus', false); show('bzCostLog', false); }
+      if (isCo(k)) { const a = cur.co.filter(c => c.kind === k); $('bzCostLogN').textContent = `${a.length}건`; $('bzCostLogs').innerHTML = `${a.length ? `<div class="bz-open">${coLines(cur, k)}</div>` : '<p class="a-empty">이 기간에 들어간 내용이 없습니다.</p>'}<div class="bz-go">${goBtn(k)}</div>`; } else if (k !== 'labor' && k !== 'fixed') { const ls = cur.logs.filter(l => partOf(l.kind) === k); $('bzCostLogN').textContent = `${ls.length}건`; $('bzCostLogs').innerHTML = ls.length ? `<div class="bz-open">${logLines(ls)}</div>` : '<p class="a-empty">기록이 없습니다.</p>'; $('bzCostLogs').innerHTML += `<div class="bz-go">${goBtn(k)}</div>`; }
+    } else {
+      const g = costDrivers(cur), o = g.find(x => x.k === cSel.k) || { k: cSel.k, days: 0, runs: 0, rev: 0, pay: 0 }, p = costDrivers(prev).find(x => x.k === cSel.k) || { pay: 0, days: 0, rev: 0, runs: 0 };
+      $('bzHead').innerHTML = `${L} <em>${esc(o.k)} 기사님</em>은 <b>${o.days}일</b> 운행했습니다. ${o.pay ? `급여는 <b>${big(o.pay)}</b>입니다.` : '급여는 아직 입력 전입니다.'}`;
+      $('bzCards').innerHTML = [card(o.pay ? `급여 <small>(${o.spare ? '예비' : '정규'})</small>` : '급여', o.pay ? won(o.pay) + '원' : '<span class="muted">입력 전</span>', o.pay ? `${P} ${big(p.pay)}` : ''), card('운행한 날', `${o.days}일`, `운행 ${o.runs}건`), card('운행한 매출', won(o.rev) + '원', `${P} ${big(p.rev)}`, delta(o.rev, p.rev)), card('운행 하루당 급여', o.pay && o.days ? big(Math.round(o.pay / o.days)) : '-', o.spare ? '일당' : '급여 ÷ 운행한 날')].join('');
+      if (!o.pay) hint(PARTS[0][4], 'labor');
+    }
+
+    // 버스별: 전체는 이익, 비용 종류를 골랐을 때는 그 비용
+    const pick = s === 'part' && cSel.k !== 'labor' ? cSel.k : null, idle = o => !o.rev && !o.cost;
+    $('bzCostBusT').textContent = pick ? `버스별 ${partName(pick).replace('버스 ', '')}` : '버스별 이익'; $('bzCostBusS').textContent = pick ? '' : '줄을 누르면 비용 내용이 펼쳐집니다';
+    if (pick) { const a = rows.filter(o => o.pk[pick]).sort((x, y) => y.pk[pick] - x.pk[pick]), mx = Math.max(1, ...a.map(o => o.pk[pick])), sum = cur.partSum[pick];
+      $('bzBuses').innerHTML = a.map(o => `<div class="bz-r bz-rp"><b>${busOf(o)}</b><i class="bz-b"><i style="width:${o.pk[pick] / mx * 100}%"></i></i><b class="n">${big(o.pk[pick])}</b><span class="n">${share(o.pk[pick], sum)}</span></div>`).join('') || '<p class="a-empty">아직 입력한 금액이 없습니다.</p>';
+    } else if (!s) { const a = rows.filter(o => !idle(o)), rest = rows.length - a.length, mx = Math.max(1, ...a.filter(o => o.cost).map(o => Math.abs(o.profit)));
+      $('bzBuses').innerHTML = (a.length ? '<div class="bz-r bz-rb th"><span>버스</span><span></span><span>매출</span><span>비용</span><span>이익</span><span>이익률</span></div>' : '') + a.map(o => { const id = `cb|${o.k}`, on = opened.has(id); return `<button type="button" class="bz-r bz-rb" data-open="${esc(id)}" aria-expanded="${on}"><b>${cv(id)}${busOf(o)}</b><i class="bz-b${o.profit < 0 ? ' neg' : ''}"><i style="width:${o.cost ? Math.abs(o.profit) / mx * 100 : 0}%"></i></i><span class="n"><em>매출 </em>${o.rev ? big(o.rev) : '-'}</span><span class="n"><em>비용 </em>${o.cost ? big(o.cost) : '입력 전'}</span><b class="n"><em>이익 </em>${profitTxt(o)}</b><span class="n"><em>이익률 </em>${o.cost && o.rev ? pct(o.profit, o.rev) + '%' : '-'}</span></button>${on ? `<div class="bz-open">${PARTS.filter(([k]) => o.pk[k]).map(([k, n]) => `<div class="bz-ln c"><b>${n}</b><b class="n">${big(o.pk[k])}</b><span class="n">${share(o.pk[k], o.cost)}</span><span class="n"></span></div>`).join('') || '<p class="bz-note">이 버스에 입력한 비용이 아직 없습니다. 보험료·할부금은 차량·기사, 주유·정비비는 운행일지에서 넣어 주세요.</p>'}${o.k === COMMON ? '<p class="bz-note">임대료, 직원 급여처럼 버스 한 대에 넣을 수 없는 비용입니다.</p>' : o.k === NOBUS ? '<p class="bz-note">배차표나 운행일지에 버스 번호가 없는 매출과 비용입니다. 번호를 넣으면 그 버스로 옮겨집니다.</p>' : o.km ? `<p class="bz-note">주행 ${o.km.toLocaleString('ko-KR')}km${o.liters ? ` · 1L에 ${(o.km / o.liters).toFixed(1)}km` : ''}</p>` : ''}</div>` : ''}`; }).join('') + (rest ? `<p class="bz-note">매출과 비용이 모두 없는 버스 ${rest}대는 뺐습니다.</p>` : '') || '<p class="a-empty">이 기간에 운행 기록이 없습니다.</p>'; }
+
+    // 기사별
+    $('bzNoPay').hidden = !cur.noPay.length;
+    $('bzNoPay').innerHTML = cur.noPay.length ? `급여 정보가 없는 기사 <b>${cur.noPay.length}명</b>: ${cur.noPay.slice(0, 8).map(esc).join(', ')}${cur.noPay.length > 8 ? ' 외' : ''}` : '';
+    const dl = costDrivers(cur), dm = Math.max(1, ...dl.map(o => o.pay));
+    $('bzDrivers').innerHTML = dl.length ? '<div class="bz-r bz-rb th"><span>기사</span><span></span><span>급여</span><span>운행한 날</span><span>운행한 매출</span><span>구분</span></div>' + dl.map(o => { const id = `cd|${o.k}`, on = opened.has(id); return `<button type="button" class="bz-r bz-rb" data-open="${esc(id)}" aria-expanded="${on}"><b>${cv(id)}${esc(o.k)}</b><i class="bz-b"><i style="width:${o.pay / dm * 100}%"></i></i><b class="n">${o.pay ? big(o.pay) : '<span class="bad">미입력</span>'}</b><span class="n"><em>운행 </em>${o.days}일</span><span class="n"><em>매출 </em>${o.rev ? big(o.rev) : '-'}</span><span class="n">${o.pay ? (o.spare ? '예비' : '정규') : '-'}</span></button>${on ? runsBox(cur.parts.filter(x => !x.orphan && drvOf(x) === o.k)) : ''}`; }).join('') : '<p class="a-empty">기사가 입력된 배차가 없습니다.</p>';
+    // 고른 버스·기사의 운행 목록
+    if (s === 'car' || s === 'drv') { const xs = cur.parts.filter(x => !x.orphan && (s === 'car' ? carKey(x) === cSel.k : drvOf(x) === cSel.k)); $('bzCostRunN').textContent = `${cnt(xs)}건`; $('bzCostRuns').innerHTML = runsBox(xs); }
+  }
 
   let runTok = 0;
   async function run() {
@@ -548,7 +643,7 @@
     $('bzLoading').hidden = false;
     try {
       const from = c.from < r.from ? c.from : r.from, to = r.to > c.to ? r.to : c.to, lo = `${y - 1}-01-01`, hi = `${y}-12-31`;
-      const [data, now] = await Promise.all([fetchAll(from, to, from < lo ? from : lo, to > hi ? to : hi), fetchNow()]); data.now = now;
+      const [data, now, co] = await Promise.all([fetchAll(from, to, from < lo ? from : lo, to > hi ? to : hi), fetchNow(), A.loadCompanyCosts()]); data.now = now; data.co = co;
       data.find = A.clientFinder ? await A.clientFinder() : null;
       if (tok !== runTok) return;
       render(compute(data, r), compute(data, c), data);
@@ -586,7 +681,7 @@
   // 왼쪽 메뉴(와 '회사 전체로 돌아가기')만 화면 전체를 바꾼다
   function choose(t, a, b) {
     opened.clear(); if (t === 'all') { cliQ = ''; cliN = 10; }
-    if (view === 'util') uSel = t === 'all' ? {} : { t, k: a }; else {
+    if (view === 'util') uSel = t === 'all' ? {} : { t, k: a }; else if (view === 'cost') cSel = t === 'all' ? {} : { t, k: a }; else {
     sel = { ...NONE };
     if (t === 'kind' || t === 'sub') { sel.kind = a; sel.sub = t === 'sub' ? b : null; }
     if (t === 'car') sel.car = a;
@@ -600,8 +695,11 @@
   $('bzDash').addEventListener('click', e => {
     const q = s => e.target.closest(s); let b;
     if ((b = q('[data-pick]'))) return choose(b.dataset.pick, b.dataset.a, b.dataset.b);
-    if ((b = q('[data-side]'))) { if (view === 'util') { uSide = b.dataset.side; return renderUtilSide(last.cur); } side = b.dataset.side; return renderSide(last.cur); }
-    if ((b = q('[data-more]'))) { if (b.dataset.more === 'main') { cliM += 20; return redraw(); } cliN += 20; $('bzSide').querySelector('.bs-list').innerHTML = cliList(last.cur); return; }
+    if ((b = q('[data-side]'))) { if (view === 'util') { uSide = b.dataset.side; return renderUtilSide(last.cur); } if (view === 'cost') { cSide = b.dataset.side; return renderCostSide(last.cur); } side = b.dataset.side; return renderSide(last.cur); }
+    if (q('#bzAddCost')) return A.openCost(null);
+    if ((b = q('[data-addcost]'))) return isCo(b.dataset.addcost) ? A.openCost(null, b.dataset.addcost) : A.openLog(b.dataset.addcost, view === 'cost' && cSel.t === 'car' ? cSel.k : '');
+    if ((b = q('[data-editco]'))) return A.openCost(last.data.co.find(c => c.id === b.dataset.editco));
+    if ((b = q('[data-more]'))) { if (b.dataset.more === 'part') { allParts = true; return renderCostSide(last.cur); } if (b.dataset.more === 'main') { cliM += 20; return redraw(); } cliN += 20; $('bzSide').querySelector('.bs-list').innerHTML = cliList(last.cur); return; }
     if ((b = q('[data-open]'))) return flip(opened, b.dataset.open);
     if ((b = q('[data-foldk]'))) return flip(folded, b.dataset.foldk);
     if ((b = q('[data-grp]'))) { busGrp = b.dataset.grp; return redraw(); }
@@ -615,10 +713,12 @@
   let started = false;
   document.addEventListener('admin:tab', e => { if (e.detail !== 'biz') return; if (!started) { started = true; syncControls(); } run(); });
 
+  document.addEventListener('admin:cost', () => { if (started && !$('bzDash').hidden) run(); });
+
   // ---------- 미리보기용 예시 ----------
   function demoData(tFrom, tTo, from, to) {
     const vehicles = [['5010', '우등', '우등', 28], ['1568', '일반', '대형', 43], ['2410', '일반', '대형', 44], ['1569', '일반', '중형', 24], ['3061', '리프트', '리프트', 28], ['2523', '리프트', '리프트', 16], ['3468', '리프트', '리프트', 25]]
-      .map(([short_no, vtype, kind_label, seats]) => ({ short_no, vtype, kind_label, seats, active: true, monthly_fixed: short_no === '5010' ? 1200000 : 0 }));
+      .map(([short_no, vtype, kind_label, seats]) => ({ short_no, vtype, kind_label, seats, active: true, monthly_fixed: { 5010: 1200000, 1568: 600000, 2410: 600000, 1569: 400000, 3061: 800000, 2523: 450000, 3468: 900000 }[short_no] }));
     const sheets = [], hanagae = [], end = addD(today(), 12), noLast = new URLSearchParams(location.search).has('nolast');
     const start = noLast ? `${today().slice(0, 4)}-01-01` : tFrom;
     for (let d = start > tFrom ? start : tFrom; d <= tTo && d <= end; d = addD(d, 1)) {
