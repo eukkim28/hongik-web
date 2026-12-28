@@ -73,7 +73,7 @@
     if (!data.multi) { const m = {}; data.sheets.forEach(s => (s.rows || []).forEach(r => { if (r.ref) (m[r.ref] = m[r.ref] || new Set()).add(s.sheet_date); })); data.multi = m; }
     const runs = [], parts = [];
     data.sheets.filter(s => inR(s.sheet_date)).forEach(s => (s.rows || []).forEach(row => { const kind = kindOf(row);
-      runs.push({ ...row, id: ++rid, date: s.sheet_date, kind, sub: A.subOf(row, kind, data.find ? data.find(row) : null, !!(row.ref && data.multi[row.ref].size > 1)) }); }));
+      runs.push({ ...row, id: ++rid, date: s.sheet_date, kind, sub: A.subOf(row, kind, data.find ? data.find(row) : null), stay: kind === '여행' ? A.stayOf(row, !!(row.ref && data.multi[row.ref].size > 1)) : '' }); }));
     // 하나개 매출을 그날 '하나개' 줄(버스)에 배정: 출발지를 고른 줄이 있으면 그 줄에, 없으면 똑같이 나눔
     const hanRuns = {}; runs.filter(x => x.kind === '하나개').forEach(x => (hanRuns[x.date] = hanRuns[x.date] || []).push(x));
     runs.forEach(x => {
@@ -205,10 +205,11 @@
   function runsBox(xs, note = '') {
     const m = {}; xs.forEach(x => { const o = m[x.id] = m[x.id] || { ...x, rev: 0, paidAmt: 0, pax: 0 }; o.rev += x.rev; o.paidAmt += x.paidAmt; o.pax += x.pax || 0; });
     const a = Object.values(m).sort((x, y) => y.date.localeCompare(x.date)), show = a.slice(0, 31);
-    return `<div class="bz-open">${note}${show.map(x => `<div class="bz-ln"><b>${day1(x.date)}</b><span>${esc(busLabel(carOf(x)))}</span><span class="l">${esc(clientOf(x))}<small>${esc(x.commute || [x.origin, x.dest].filter(Boolean).join(' → ') || (x.pax ? `승객 ${Math.round(x.pax)}명` : ''))}</small></span><b class="n">${x.rev ? big(x.rev) : '-'}</b><span class="n">${!x.rev ? '' : x.rev - x.paidAmt > 0 ? `<span class="bad">받을 돈 ${big(x.rev - x.paidAmt)}</span>` : '<span class="paid-ok">입금 완료</span>'}</span><button type="button" class="a-btn" data-day="${x.date}">배차표 ›</button></div>`).join('') || '<p class="a-empty">운행 기록이 없습니다.</p>'}${a.length > show.length ? `<p class="bz-note">최근 ${show.length}건입니다. 나머지 ${a.length - show.length}건은 배차표에서 볼 수 있습니다.</p>` : ''}</div>`;
+    return `<div class="bz-open">${note}${show.map(x => `<div class="bz-ln"><b>${day1(x.date)}</b><span>${esc(busLabel(carOf(x)))}</span><span class="l">${esc(clientOf(x))}${x.stay ? ` <i class="st${x.stay === '숙박' ? ' on' : ''}">${x.stay}</i>` : ''}<small>${esc(x.commute || [x.origin, x.dest].filter(Boolean).join(' → ') || (x.pax ? `승객 ${Math.round(x.pax)}명` : ''))}</small></span><b class="n">${x.rev ? big(x.rev) : '-'}</b><span class="n">${!x.rev ? '' : x.rev - x.paidAmt > 0 ? `<span class="bad">받을 돈 ${big(x.rev - x.paidAmt)}</span>` : '<span class="paid-ok">입금 완료</span>'}</span><button type="button" class="a-btn" data-day="${x.date}">배차표 ›</button></div>`).join('') || '<p class="a-empty">운행 기록이 없습니다.</p>'}${a.length > show.length ? `<p class="bz-note">최근 ${show.length}건입니다. 나머지 ${a.length - show.length}건은 배차표에서 볼 수 있습니다.</p>` : ''}</div>`;
   }
   function subBox(xs, kind) {   // 세부 장르 → 업체·학교별 (하나개는 날짜별)
     if (kind === '하나개') return runsBox(xs);
+    if (kind === '여행') return ['당일', '숙박'].map(s => [s, xs.filter(x => x.stay === s)]).filter(o => o[1].length).map(([s, a]) => runsBox(a, `<div class="bz-oh"><b>${s} 여행</b><span>운행 ${cnt(a)}건</span><b>${big(sumOf(a, x => x.rev))}</b></div>`)).join('');
     return `<div class="bz-open">${sumBy(xs, clientOf).map(o => `<div class="bz-ln c"><b>${esc(o.k)}</b><b class="n">${big(o.rev)}</b><span class="n">${cnt(o.xs)}건</span><span class="n">${o.un > 0 ? `<span class="bad">받을 돈 ${big(o.un)}</span>` : '<span class="paid-ok">입금 완료</span>'}</span></div>`).join('')}</div>`;
   }
 
@@ -544,7 +545,8 @@
       if (dd % (m === 5 || m === 10 ? 3 : 6) === 0) rows.push({ kind: '전세', driver: '황영환', car: '1568', origin: '서울', dest: '평창', client: dd % 12 === 0 ? '(예시) 가온그룹' : dd % 18 === 0 ? '(예시) 고양시청' : '(예시) 한빛테크', amount: w(900000), paid: ok, payday: `${m}/${Math.min(28, dd + 3)}` });
       if (dd === 9 || dd === 21) rows.push({ kind: '의전', driver: '황영환', car: '5010', origin: '인천공항', dest: '서울', client: '(예시) 국제행사위원회', amount: w(800000), paid: ok });
       if (dd % 7 === 0) rows.push({ kind: '복지', driver: '노준호', car: '2523', origin: '마포복지관', dest: '을왕리', vtype: '리프트', client: dd === 21 ? '(예시) 서부장애인협회' : '(예시) 마포복지관', amount: w(650000), paid: true });
-      if (dow === 0 && dd > 14) rows.push({ kind: '여행', driver: '문준기', car: '5010', origin: '고양', dest: '설악산', client: '홍길동', amount: w(700000), paid: ok });
+      if (dow === 0 && dd > 14) rows.push({ kind: '여행', driver: '문준기', car: '5010', origin: '고양', dest: dd < 22 ? '설악산' : '강릉', client: dd < 22 ? '(예시) 한마음산악회' : '(예시) 한빛테크', period: dd < 22 ? '1박2일' : '당일', amount: w(700000), paid: ok });
+      if (dd === 8) rows.push({ kind: '여행', driver: '문준기', car: '5010', origin: '고양', dest: '오대산', client: '(예시) 한마음산악회', period: '당일', amount: w(600000), paid: ok });
       if (dow === 6) { rows.push({ kind: '하나개', driver: '문준기', car: '3061', client: '하나개 셔틀' }); hanagae.push({ trip_date: d, origin: '고속터미널(직통)', revenue: 540000, paid: 500000, unpaid: 40000, passengers: 36, bookings: 14 }, { trip_date: d, origin: '합정', revenue: 240000, paid: 200000, unpaid: 40000, passengers: 16, bookings: 6 }); }
       if (dd === 24) rows.push({ kind: '전세', client: '(예시) 한빛테크', origin: '서울', dest: '수원' });
       if (rows.length) sheets.push({ sheet_date: d, rows });
