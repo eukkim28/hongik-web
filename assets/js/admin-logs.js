@@ -209,7 +209,6 @@
   }
   A.loadLogs = async (from, to) => {    // 대시보드에서 기간 비용 조회
     if (DEMO) { const out = []; for (let m = from.slice(0, 7); m <= to.slice(0, 7);) { out.push(...demo(m)); const [y, n] = m.split('-').map(Number); m = n === 12 ? `${y + 1}-01` : `${y}-${pad(n + 1)}`; } return out; }
-    const { data } = await sb.from('vehicle_logs').select('log_date,vehicle_short_no,driver,kind,amount,liters,odometer,memo').gte('log_date', from).lte('log_date', to);
-    return data || [];
+    return A.allRows(() => sb.from('vehicle_logs').select('log_date,vehicle_short_no,driver,kind,amount,liters,odometer,memo').gte('log_date', from).lte('log_date', to).order('log_date').order('id'));
   };
 })();

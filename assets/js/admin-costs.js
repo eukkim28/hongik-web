@@ -13,6 +13,7 @@
     C('co_staff', '👥', '사무실·정비 직원 급여', '는', 'co', '기사 급여는 여기에 넣지 않습니다'), C('co_ins', '🩺', '4대보험·퇴직금', '은', 'co', '회사가 내는 금액'), C('co_rent', '🏢', '차고지·사무실 임대료', '는', 'co'), C('co_util', '💡', '전기·수도·통신비', '는', 'co', '예: 인터넷, 전화, 관제 단말기'), C('co_tax', '🏛️', '세금·공과금', '은', 'co', '예: 재산세, 환경개선부담금'),
     C('co_loan', '🏦', '대출 이자', '는', 'co', '버스 할부금은 여기에 넣지 않습니다'), C('co_fee', '💳', '카드·은행 수수료', '는', 'co'), C('co_trip', '🧳', '여행상품 경비', '는', 'co', '예: 숙박, 식사, 입장료, KTX'), C('co_ad', '📣', '광고·홈페이지', '는', 'co'), C('co_pro', '📑', '세무·협회비', '는', 'co', '예: 세무 기장료, 조합비'),
     C('co_office', '🖨️', '사무용품·소모품', '은', 'co'), C('co_welfare', '🎁', '식대·접대·복리후생', '은', 'co'), C('co_etc', '🧾', '기타 회사 비용', '은', 'co'),
+    { ...C('co_none', '❓', '분류 전 카드 사용', '은', 'co'), auto: true },   // 법인카드 엑셀에서 항목을 못 정한 결제만 (직접 입력 불가)
   ];
   A.COST_GROUPS = [['people', '기사 급여'], ['bus', '버스 고정비'], ['run', '버스 운행 비용'], ['co', '회사 공통 비용']];
   const of = k => A.COSTS.find(c => c.k === k), pad = n => String(n).padStart(2, '0'), digits = v => String(v ?? '').replace(/\D/g, ''), won = n => Number(n || 0).toLocaleString('ko-KR');
@@ -38,7 +39,7 @@
       <footer class="e-foot"><button type="button" class="a-btn dp-big" data-coclose>취소</button><button type="submit" class="btn btn-primary dp-save" id="coSave">저장</button></footer>
     </form></aside>`);
   let edit = null, kind = null, cycle = 'monthly', keep = null;   // keep: 항목을 바꾸는 동안 적어 둔 금액·날짜
-  const chips = grp => `<div class="dp-chips co-kinds">${A.COSTS.filter(c => c.grp === grp).map(c => `<button type="button" class="dp-chip${kind === c.k ? ' on' : ''}" data-ck="${c.k}">${c.icon} ${c.name}</button>`).join('')}</div>`;
+  const chips = grp => `<div class="dp-chips co-kinds">${A.COSTS.filter(c => c.grp === grp && !c.auto).map(c => `<button type="button" class="dp-chip${kind === c.k ? ' on' : ''}" data-ck="${c.k}">${c.icon} ${c.name}</button>`).join('')}</div>`;
   function draw(v = {}) {
     $('coTitle').textContent = edit ? '비용 고치기' : '비용 넣기'; $('coSave').hidden = !kind;
     const c = kind && of(kind), once = cycle === 'once', ym = (v.start_on || today()).slice(0, 7);

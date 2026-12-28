@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>관리자 | 홍익관광복지재단</title>
   <link rel="stylesheet" href="../assets/css/site.css?v=68" />
-  <link rel="stylesheet" href="../assets/css/admin.css?v=68" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=69" />
 </head>
 <body class="admin">
 
@@ -127,7 +127,7 @@
       <nav class="bz-side" id="bzSide" aria-label="무엇을 볼지 고르기"></nav>
       <div class="bz-main">
       <div class="bz-path" id="bzPath" hidden></div>
-      <button type="button" class="btn btn-primary bz-add" id="bzAddCost" hidden>＋ 비용 넣기</button>
+      <div class="bz-add" id="bzAdds" hidden><button type="button" class="btn btn-primary" id="bzCards2">📄 법카 엑셀 올리기</button><button type="button" class="a-btn dp-big" id="bzAddCost">＋ 비용 넣기</button></div>
       <h1 class="bz-head" id="bzHead">매출을 불러오는 중입니다.</h1>
       <p class="bz-range"><span id="bzRange"></span> <span id="bzLoading" class="muted" hidden>불러오는 중…</span></p>
       <div class="kpis bz-k4" id="bzCards"></div>
@@ -534,6 +534,8 @@
           <li><b>🚌 가동률</b>: 버스가 나간 날 ÷ 전체 날수입니다(이번 달은 오늘까지만 셉니다). 버스별 가동률과 쉰 날, 날짜별 운행표, 기사별 운행한 날이 나옵니다. 많이 쉬는 버스를 찾을 때 보세요. 매출 화면처럼 <b>왼쪽 메뉴</b>에서 버스, 차급(대형·우등·리프트 등), 기사를 고르면 오른쪽이 그것만의 가동률로 바뀝니다. 맨 위 <b>🚌 전체 버스</b>를 누르면 처음 화면입니다.</li>
           <li><b>가동률에서 매일 볼 숫자 5가지</b>: ① <b>앞으로 30일 예약률</b>(비어 있는 날이 보입니다) ② <b>평일·주말 가동률</b> ③ <b>버스 1대당 하루 매출</b>(쉰 날도 포함) ④ <b>7일 이상 쉬는 버스</b> ⑤ <b>7일 이상 연속 운행한 기사</b>. ①④⑤는 고른 기간과 상관없이 오늘 기준입니다. 배차표에 <b>버스 번호와 기사 이름</b>을 넣어야 맞게 나옵니다.</li>
           <li><b>🧾 비용·이익</b>: 여기도 왼쪽 메뉴에서 고릅니다. <b>버스별</b>은 버스마다 남은 이익, <b>비용별</b>은 기사 급여·버스 고정비·운행 비용·회사 공통 비용의 항목별 금액, <b>기사별</b>은 급여와 운행한 매출을 보여 줍니다. 오른쪽 줄을 누르면 그 자리에서 내용이 펼쳐지고, "버스 미지정"은 버스 번호가 없는 매출과 비용, "회사 공통"은 버스에 나누지 않은 비용입니다.</li>
+          <li><b>📄 법카 엑셀 올리기</b>: 카드사 법인 홈페이지의 이용내역(승인내역)을 엑셀로 받아 올리면 <b>가맹점 이름을 보고 비용 항목을 자동으로 나눕니다</b>. 한 주나 한 달 단위로 올리고, 매번 같은 메뉴에서 받아 주세요. 저장하기 전에 <b>⚠️ 확인해 주세요</b> 목록만 보고 고치면 되고, 한 번 고른 가맹점은 다음부터 자동으로 들어갑니다. 버스마다 카드가 따로 있으면 <b>카드마다 쓰는 버스</b>를 한 번만 골라 주세요.</li>
+          <li><b>겹쳐도 됩니다</b>: 이미 올린 결제와 취소된 결제는 자동으로 빠집니다. 운행일지나 비용 넣기에 이미 적은 결제는 "계산에서 빼기"로 표시됩니다. 카드를 올린 뒤에 같은 결제를 <b>손으로 또 넣으면 두 번 계산</b>되니 카드로 쓴 돈은 엑셀로만 넣어 주세요. 잘못 올렸으면 같은 창의 <b>올린 파일 → 지우기</b>를 누르세요. 급여, 보험료, 할부금, 임대료처럼 <b>통장에서 나가는 돈은 카드 내역에 없으므로</b> 따로 넣어야 합니다.</li>
           <li><b>＋ 비용 넣기</b>: 비용·이익 화면 위쪽 버튼입니다. <b>회사 공통 비용</b>(직원 급여, 4대보험, 임대료, 통신비, 세금, 대출 이자, 수수료, 여행 경비, 광고, 세무·협회비, 사무용품, 식대 등)은 <b>매달 · 1년에 한 번 · 이번만</b> 중에 골라 넣습니다. 매달 나가는 돈은 한 번만 넣으면 계속 계산됩니다. 금액이 바뀌면 예전 줄에 끝나는 달을 넣고 새로 추가하세요.</li>
         </ul>
 
@@ -911,12 +913,13 @@
   <script src="../assets/js/time-input.js?v=56"></script>
   <script src="../assets/js/receipt.js?v=57"></script>
   <script src="../assets/js/to-top.js?v=1"></script>
-  <script src="../assets/js/admin.js?v=68"></script>
+  <script src="../assets/js/admin.js?v=69"></script>
   <script src="../assets/js/admin-genre.js?v=64"></script>
-  <script src="../assets/js/admin-costs.js?v=68"></script>
+  <script src="../assets/js/admin-costs.js?v=69"></script>
+  <script src="../assets/js/admin-cards.js?v=69"></script>
   <script src="../assets/js/admin-garage.js?v=44"></script>
-  <script src="../assets/js/admin-logs.js?v=68"></script>
-  <script src="../assets/js/admin-biz.js?v=68"></script>
+  <script src="../assets/js/admin-logs.js?v=69"></script>
+  <script src="../assets/js/admin-biz.js?v=69"></script>
   <script src="../assets/js/admin-dispatch.js?v=63"></script>
   <script src="../assets/js/admin-drivers.js?v=60"></script>
   <script src="../assets/js/admin-clients.js?v=66"></script>

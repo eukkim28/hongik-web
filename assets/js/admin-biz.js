@@ -46,7 +46,7 @@
 
   // ---------- 데이터 ----------
   async function fetchAll(from, to, tFrom, tTo) {   // tFrom~tTo: 추이 차트용(작년~올해) 배차·하나개
-    if (DEMO) { const d = demoData(tFrom, tTo, from, to); d.logs = A.loadLogs ? await A.loadLogs(from, to) : []; return d; }
+    if (DEMO) { const d = demoData(tFrom, tTo, from, to); d.logs = A.loadLogs ? await A.loadLogs(from, to) : []; d.cards = await A.loadCards(from, to); return d; }
     const [s, h, q, v, dr] = await Promise.all([
       sb.from('dispatch_sheets').select('sheet_date,rows').gte('sheet_date', tFrom).lte('sheet_date', tTo),
       sb.rpc('biz_hanagae_origin', { p_from: tFrom, p_to: tTo }),
@@ -54,10 +54,10 @@
       sb.from('company_vehicles').select('short_no,plate,vtype,kind_label,seats,active,monthly_fixed').order('sort_order').order('short_no'),
       sb.from('company_drivers').select('name,emp_type,monthly_pay,daily_pay,vehicle_short_no,active'),
     ]);
-    const logs = A.loadLogs ? await A.loadLogs(from, to) : [];
+    const [logs, cards] = await Promise.all([A.loadLogs ? A.loadLogs(from, to) : [], A.loadCards(from, to)]);
     const err = s.error || h.error || q.error || v.error || dr.error;
     if (err) throw err;
-    return { sheets: s.data || [], hanagae: h.data || [], quotes: q.data || [], vehicles: v.data || [], drivers: dr.data || [], logs };
+    return { sheets: s.data || [], hanagae: h.data || [], quotes: q.data || [], vehicles: v.data || [], drivers: dr.data || [], logs, cards };
   }
 
   // 오늘 기준 KPI용: 최근 120일 ~ 앞으로 30일 배차
@@ -124,7 +124,9 @@
     const act = data.vehicles.filter(v => v.active);
     const byCar = {};
     runs.forEach(x => { const k = carKey(x) || '(미지정)'; (byCar[k] = byCar[k] || []).push(x); });
-    const logsIn = (data.logs || []).filter(l => inR(l.log_date)), costLogs = logsIn.filter(l => l.kind !== 'odo');
+    // 법인카드 엑셀 내역: 운행 비용은 운행일지 기록처럼, 회사 비용은 '한 번 나간 회사 공통 비용'처럼 더한다 (skip = 계산에서 뺌)
+    const cards = (data.cards || []).filter(t => t.kind !== 'skip' && inR(t.used_on));
+    const logsIn = (data.logs || []).filter(l => inR(l.log_date)).concat(cards.filter(t => !t.kind.startsWith('co_')).map(t => ({ card: t.id, log_date: t.used_on, vehicle_short_no: t.vehicle_short_no, kind: t.kind, amount: Number(t.amount), memo: t.merchant }))), costLogs = logsIn.filter(l => l.kind !== 'odo');
 
     // 기사 급여 → 버스별로 나눔
     //  정규: 월급 × 개월 수(한 달 전체면 1)를 그 기간 기사가 운전한 버스별 운행일 비율로 (운행 없으면 주 운행 버스, 그것도 없으면 '버스 미지정')
@@ -155,7 +157,7 @@
       const vari = logsIn.filter(l => l.vehicle_short_no === no && l.kind !== 'odo').reduce((a, l) => a + Number(l.amount || 0), 0);
       const fixed = v && v.active ? Number(v.monthly_fixed || 0) * months : 0;
       const odo = logsIn.filter(l => l.vehicle_short_no === no && l.odometer).map(l => Number(l.odometer));
-      const liters = logsIn.filter(l => l.vehicle_short_no === no && l.kind === 'fuel').reduce((a, l) => a + Number(l.liters || 0), 0);
+      const fuels = logsIn.filter(l => l.vehicle_short_no === no && l.kind === 'fuel'), liters = fuels.some(l => l.card) ? 0 : fuels.reduce((a, l) => a + Number(l.liters || 0), 0);   // 카드 내역엔 리터가 없어 섞이면 연비를 계산하지 않음
       const lab = labor[no] || 0, pk = zeroParts({ labor: lab, fixed });
       costLogs.filter(l => l.vehicle_short_no === no).forEach(l => { pk[partOf(l.kind)] += Number(l.amount || 0); });
       return { cost: vari + fixed + lab, fixed, labor: lab, vari, pk, km: odo.length > 1 ? Math.max(...odo) - Math.min(...odo) : null, liters }; };
@@ -168,7 +170,7 @@
     Object.entries(labor).filter(([no]) => !busNos.has(no)).forEach(([, amt]) => { laborNoBus += amt; });
     const laborTotal = Object.values(laborOf).reduce((a, o) => a + o.pay, 0);
     const fixedTotal = buses.reduce((a, b) => a + (b.fixed || 0), 0), variTotal = buses.reduce((a, b) => a + (b.vari || 0), 0) + unlinkedCost;
-    const co = (data.co || []).map(c => ({ ...c, amt: coIn(c, r) })).filter(c => c.amt), coTotal = co.reduce((a, c) => a + c.amt, 0);
+    const co = (data.co || []).map(c => ({ ...c, amt: coIn(c, r) })).filter(c => c.amt).concat(cards.filter(t => t.kind.startsWith('co_')).map(t => ({ card: t.id, last4: t.last4, kind: t.kind, amount: Number(t.amount), amt: Number(t.amount), cycle: 'once', start_on: t.used_on, memo: t.merchant })).sort((a, b) => b.start_on.localeCompare(a.start_on))), coTotal = co.reduce((a, c) => a + c.amt, 0);
     const cost = buses.reduce((a, b) => a + b.cost, 0) + unlinkedCost + laborNoBus + coTotal;
     const partSum = zeroParts({ labor: laborTotal, fixed: fixedTotal }); costLogs.forEach(l => { partSum[partOf(l.kind)] += Number(l.amount || 0); }); co.forEach(c => { partSum[c.kind] = (partSum[c.kind] || 0) + c.amt; });
     const opDays = sum(buses.filter(b => b.vehicle && b.vehicle.active), b => b.days);
@@ -258,7 +260,7 @@
     last = { cur, prev, data };
     document.querySelectorAll('#bzViews [data-view]').forEach(b => { const on = b.dataset.view === view; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     document.querySelectorAll('#bzDash [data-v]').forEach(el => { el.hidden = el.dataset.v !== view; });
-    $('bzTrendSec').hidden = view === 'cost'; $('bzKpis').hidden = view !== 'util'; $('bzAddCost').hidden = view !== 'cost'; $('bzPath').hidden = view === 'sales' ? !isSel() : view === 'util' ? !uSel.t : !cSel.t;
+    $('bzTrendSec').hidden = view === 'cost'; $('bzKpis').hidden = view !== 'util'; $('bzAdds').hidden = view !== 'cost'; $('bzPath').hidden = view === 'sales' ? !isSel() : view === 'util' ? !uSel.t : !cSel.t;
     $('bzTrendT').textContent = view === 'util' ? (uSel.t === 'drv' ? '운행한 날 비율 추이' : '가동률 추이') : '매출 추이';
     if (view === 'util') return renderUtil(cur, prev, data);
     if (view === 'cost') return renderCost(cur, prev);
@@ -553,17 +555,18 @@
     const it = (t, k, name, val, cls = '') => { const on = cSel.t === t && cSel.k === k; return `<button type="button" class="${on ? 'on ' : ''}${cls}" ${on ? 'aria-current="true"' : ''} data-pick="${t || 'all'}" data-a="${esc(k || '')}"><span>${name}</span><b>${val}</b></button>`; };
     let list = '', cap = '';
     if (cSide === 'car') { cap = '이익'; list = costRows(cur).map(o => it('car', o.k, busOf(o), profitTxt(o))).join(''); }
-    if (cSide === 'part') { cap = '비용'; const on = PARTS.filter(([k]) => allParts || cur.partSum[k] || BASE.includes(k) || cSel.k === k), left = PARTS.length - on.length;
+    if (cSide === 'part') { cap = '비용'; const on = PARTS.filter(([k]) => allParts || cur.partSum[k] || BASE.includes(k) || cSel.k === k), left = PARTS.filter(p => p[0] !== 'co_none').length - on.filter(p => p[0] !== 'co_none').length;
       list = A.COST_GROUPS.map(([g, name]) => { const a = on.filter(p => p[3] === g).sort((x, y) => cur.partSum[y[0]] - cur.partSum[x[0]]); return a.length ? (g === 'run' || g === 'co' ? `<p class="bs-gh">${name}</p>` : '') + a.map(([k, n]) => it('part', k, n, cur.partSum[k] ? big(cur.partSum[k]) : '입력 전')).join('') : ''; }).join('') + (left ? `<button type="button" class="bz-more" data-more="part">입력 전 항목 ${left}개 더 보기</button>` : ''); }
     if (cSide === 'drv') { cap = '급여'; const g = costDrivers(cur); if (cSel.t === 'drv' && !g.some(o => o.k === cSel.k)) g.push({ k: cSel.k, pay: 0 }); list = g.map(o => it('drv', o.k, esc(o.k), o.pay ? big(o.pay) : '입력 전')).join('') || '<p class="bz-note">기사가 입력된 배차가 없습니다.</p>'; }
     $('bzSide').innerHTML = `${it(undefined, undefined, '🧾 회사 전체', cur.cost ? profitTxt(cur) : '계산 전', 'all')}<div class="bs-seg" role="tablist" aria-label="나눠 보기">${[['car', '버스별'], ['part', '비용별'], ['drv', '기사별']].map(([k, n]) => `<button type="button" role="tab" data-side="${k}" aria-selected="${cSide === k}" class="${cSide === k ? 'on' : ''}">${n}</button>`).join('')}</div>${list.startsWith('<button') ? `<p class="bs-cap">오른쪽 숫자는 <b>${cap}</b>입니다</p>` : ''}<div class="bs-list">${list}</div>`;
   }
   // 펼친 내용: 급여는 기사별, 고정비는 버스별, 나머지는 운행일지 기록
-  const goBtn = (k, txt = '') => { const g = A.COSTS.find(c => c.k === k).grp; return g === 'people' || g === 'bus' ? `<button type="button" class="a-btn" data-tabgo="garage">${txt || '차량·기사에서 입력하기 ›'}</button>` : `<button type="button" class="a-btn" data-addcost="${k}">${txt || '＋ 넣기'}</button>`; };
-  const coLines = (cur, k) => cur.co.filter(c => c.kind === k).map(c => `<div class="bz-ln c co"><b>${esc(c.memo || partName(k))}<small>${A.cycleText(c)}${c.cycle === 'once' ? '' : ` · ${big(Number(c.amount))}`}</small></b><b class="n">${big(c.amt)}</b><span class="n"></span><span class="n"><button type="button" class="a-btn" data-editco="${esc(c.id)}">고치기</button></span></div>`).join('');
+  const cardBtn = id => `<button type="button" class="a-btn" data-editcard="${esc(id)}">고치기</button>`;
+  const goBtn = (k, txt = '') => { if (k === 'co_none') return '<p class="bz-note">고치기를 눌러 비용 항목을 골라 주세요. 같은 가맹점은 한 번에 바뀝니다.</p>'; const g = A.COSTS.find(c => c.k === k).grp; return g === 'people' || g === 'bus' ? `<button type="button" class="a-btn" data-tabgo="garage">${txt || '차량·기사에서 입력하기 ›'}</button>` : `<button type="button" class="a-btn" data-addcost="${k}">${txt || '＋ 넣기'}</button>`; };
+  const coLines = (cur, k) => cur.co.filter(c => c.kind === k).map(c => `<div class="bz-ln c co"><b>${esc(c.memo || partName(k))}<small>${c.card ? `💳 ${day1(c.start_on)} 카드${c.last4 ? ' ' + esc(c.last4) : ''}` : A.cycleText(c)}${c.cycle === 'once' ? '' : ` · ${big(Number(c.amount))}`}</small></b><b class="n">${big(c.amt)}</b><span class="n"></span><span class="n">${c.card ? cardBtn(c.card) : `<button type="button" class="a-btn" data-editco="${esc(c.id)}">고치기</button>`}</span></div>`).join('');
   function logLines(ls) {
     const a = [...ls].sort((x, y) => y.log_date.localeCompare(x.log_date)), show = a.slice(0, 31);
-    return show.map(l => `<div class="bz-ln"><b>${day1(l.log_date)}</b><span>${esc(l.vehicle_short_no || '버스 없음')}</span><span class="l">${esc(partName(partOf(l.kind)))}<small>${esc([l.driver, l.memo].filter(Boolean).join(' · '))}</small></span><b class="n">${big(Number(l.amount || 0))}</b><span class="n">${Number(l.liters) ? `${Number(l.liters).toLocaleString('ko-KR')}L` : ''}</span><span></span></div>`).join('') + (a.length > show.length ? `<p class="bz-note">최근 ${show.length}건입니다. 나머지 ${a.length - show.length}건은 운행일지에서 볼 수 있습니다.</p>` : '');
+    return show.map(l => `<div class="bz-ln"><b>${day1(l.log_date)}</b><span>${esc(l.vehicle_short_no || '버스 없음')}</span><span class="l">${esc(partName(partOf(l.kind)))}<small>${(l.card ? '💳 ' : '') + esc([l.driver, l.memo].filter(Boolean).join(' · '))}</small></span><b class="n">${big(Number(l.amount || 0))}</b><span class="n">${Number(l.liters) ? `${Number(l.liters).toLocaleString('ko-KR')}L` : ''}</span><span>${l.card ? cardBtn(l.card) : ''}</span></div>`).join('') + (a.length > show.length ? `<p class="bz-note">최근 ${show.length}건입니다. 나머지 ${a.length - show.length}건은 기간을 줄이면 볼 수 있습니다.</p>` : '');
   }
   const logsOfBus = (cur, row) => cur.logs.filter(l => (row.k === NOBUS ? !cur.buses.some(b => b.no === l.vehicle_short_no) : l.vehicle_short_no === row.k));
   function partBox(cur, k, row) {
@@ -580,21 +583,21 @@
     const pk = row ? row.pk : cur.partSum, tot = row ? row.cost : cur.cost, mx = Math.max(1, ...Object.values(pk));
     const line = ([k, n]) => { const id = `cp|${k}`; return `<button type="button" class="bz-r bz-rp" data-open="${id}" aria-expanded="${opened.has(id)}"><b>${cv(id)}${n}</b><i class="bz-b"><i style="width:${pk[k] / mx * 100}%"></i></i><b class="n">${big(pk[k])}</b><span class="n">비용의 ${share(pk[k], tot)}</span></button>${opened.has(id) ? partBox(cur, k, row) : ''}`; };
     const body = A.COST_GROUPS.map(([g, name]) => { const a = PARTS.filter(p => p[3] === g && pk[p[0]]).sort((x, y) => pk[y[0]] - pk[x[0]]); return a.length ? (g === 'run' || g === 'co' ? `<div class="bz-gh"><b>${name}</b><b>${big(sumOf(a, p => pk[p[0]]))}</b></div>` : '') + a.map(line).join('') : ''; }).join('');
-    const none = row ? [] : PARTS.filter(p => !pk[p[0]]);
+    const none = row ? [] : PARTS.filter(p => !pk[p[0]] && p[0] !== 'co_none');
     return (body || (row ? '<p class="a-empty">이 버스에 입력한 비용이 아직 없습니다.</p>' : '')) + (none.length ? `<div class="bz-gh"><b>아직 넣지 않은 항목 ${none.length}개</b></div><div class="bz-none">${none.map(([k, n, , g]) => (g === 'people' || g === 'bus' ? `<button type="button" class="dp-chip" data-tabgo="garage">＋ ${n}</button>` : `<button type="button" class="dp-chip" data-addcost="${k}">＋ ${n}</button>`)).join('')}</div>` : '');
   }
   function renderCost(cur, prev) {
     renderCostSide(cur);
     const s = cSel.t, L = esc(cur.r.label), P = esc(prev.r.label), rows = costRows(cur), has = cur.cost > 0, show = (id, on) => { $(id).hidden = !on; };
     $('bzPath').innerHTML = '<button type="button" class="bz-back" data-pick="all">← 회사 전체로 돌아가기</button>';
-    $('bzRange').textContent = `${cur.r.from} ~ ${cur.r.to} · 비교 ${prev.r.label} · 이익 = 매출 − 입력한 비용 (추정치)`;
+    $('bzRange').textContent = `${cur.r.from} ~ ${cur.r.to} · 비교 ${prev.r.label}${cur.partSum.co_none ? ` · 분류 전 카드 사용 ${big(cur.partSum.co_none)}` : ''} · 이익 = 매출 − 입력한 비용 (추정치)`;
     const blank = { rev: 0, cost: 0, profit: 0, pk: Object.fromEntries(PARTS.map(p => [p[0], 0])), days: 0, runs: 0, km: null, liters: 0 };
     const row = s === 'car' ? rows.find(o => o.k === cSel.k) || { ...blank, k: cSel.k, v: null } : null, prow = s === 'car' ? costRows(prev).find(o => o.k === cSel.k) || blank : null;
     const three = (o, p) => [card('매출', won(o.rev) + '원', `${P} ${big(p.rev)}`, delta(o.rev, p.rev)),
       card('비용', o.cost ? won(o.cost) + '원' : '<span class="muted">입력 전</span>', `${P} ${big(p.cost)}`, o.cost || p.cost ? neutral(delta(o.cost, p.cost)) : ''),
       card('이익 <small>(추정)</small>', o.cost ? `<span class="${o.profit < 0 ? 'bad' : ''}">${won(o.profit)}원</span>` : '<span class="muted">계산 전</span>', o.cost && o.rev ? `이익률 ${pct(o.profit, o.rev)}%` : o.cost ? '' : '비용을 넣으면 나옵니다')];
     show('bzPartSec', !s || s === 'car'); show('bzCostBus', !s || (s === 'part' && cSel.k !== 'labor' && !isCo(cSel.k))); show('bzCostDrv', !s || (s === 'part' && cSel.k === 'labor'));
-    show('bzCostLog', s === 'part' && !['labor', 'fixed'].includes(cSel.k)); $('bzCostLogT').textContent = isCo(cSel.k || '') ? '넣은 내용' : '운행일지 기록'; show('bzCostRun', (s === 'car' && cSel.k !== NOBUS && cSel.k !== COMMON) || s === 'drv'); show('bzCostHint', false);
+    show('bzCostLog', s === 'part' && !['labor', 'fixed'].includes(cSel.k)); $('bzCostLogT').textContent = isCo(cSel.k || '') ? '넣은 내용' : '기록'; show('bzCostRun', (s === 'car' && cSel.k !== NOBUS && cSel.k !== COMMON) || s === 'drv'); show('bzCostHint', false);
     const hint = (txt, k) => { show('bzCostHint', true); $('bzCostHint').innerHTML = `<span>${txt}</span>${goBtn(k)}`; };
 
     if (!s) {
@@ -697,6 +700,8 @@
     if ((b = q('[data-pick]'))) return choose(b.dataset.pick, b.dataset.a, b.dataset.b);
     if ((b = q('[data-side]'))) { if (view === 'util') { uSide = b.dataset.side; return renderUtilSide(last.cur); } if (view === 'cost') { cSide = b.dataset.side; return renderCostSide(last.cur); } side = b.dataset.side; return renderSide(last.cur); }
     if (q('#bzAddCost')) return A.openCost(null);
+    if (q('#bzCards2')) return A.openCards();
+    if ((b = q('[data-editcard]'))) return A.openCardTxn(b.dataset.editcard);
     if ((b = q('[data-addcost]'))) return isCo(b.dataset.addcost) ? A.openCost(null, b.dataset.addcost) : A.openLog(b.dataset.addcost, view === 'cost' && cSel.t === 'car' ? cSel.k : '');
     if ((b = q('[data-editco]'))) return A.openCost(last.data.co.find(c => c.id === b.dataset.editco));
     if ((b = q('[data-more]'))) { if (b.dataset.more === 'part') { allParts = true; return renderCostSide(last.cur); } if (b.dataset.more === 'main') { cliM += 20; return redraw(); } cliN += 20; $('bzSide').querySelector('.bs-list').innerHTML = cliList(last.cur); return; }
