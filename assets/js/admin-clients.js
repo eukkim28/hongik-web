@@ -309,6 +309,7 @@
     return { cfg: vipCfg, list: clients.filter(c => c.active !== false).map(c => ({ c, s: stats(c), p: primaryOf(c.id), person: c.kind === '개인·기타' })) };
   };
   A.clientKey = clientKey;
+  A.nameHit = (name, q) => { const n = String(name).replace(/\s/g, '').toLowerCase(), k = String(q).replace(/\s/g, '').toLowerCase(); return n.includes(k) || cho(n).includes(k); };   // 이름·초성 검색
   // 배차 줄 → 거래처 찾기 (대시보드 세부 장르용)
   A.clientFinder = async () => { await ensureLoaded(); const id = new Map(clients.map(c => [c.id, c])), nm = new Map(clients.map(c => [clientKey(c.name), c])); return r => id.get(r.cid) || nm.get(clientKey(r.client)) || null; };
   A.findClient = r => clients.find(c => c.id === r.cid) || (r.client ? clients.find(c => clientKey(c.name) === clientKey(r.client)) : null) || null;

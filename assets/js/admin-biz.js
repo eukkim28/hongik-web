@@ -60,6 +60,15 @@
     return { sheets: s.data || [], hanagae: h.data || [], quotes: q.data || [], vehicles: v.data || [], drivers: dr.data || [], logs };
   }
 
+  // 오늘 기준 KPI용: 최근 120일 ~ 앞으로 30일 배차
+  async function fetchNow() {
+    const a = addD(today(), -120), b = addD(today(), 30);
+    if (DEMO) return demoData(a, b, a, b).sheets;
+    const s = await sb.from('dispatch_sheets').select('sheet_date,rows').gte('sheet_date', a).lte('sheet_date', b);
+    if (s.error) throw s.error;
+    return s.data || [];
+  }
+
   // 배차표 줄 + 하나개 예약 매출 → 운행 목록 (rev=매출, paidAmt=입금)
   // parts = 매출 화면용. 하나개 한 줄을 출발지별로 쪼갠 것이라 건수는 반드시 cnt()로 센다.
   const orgOf = s => (/합정/.test(s) ? '합정' : /고속터미널/.test(s) ? '고속터미널' : s || '출발지 미정');
@@ -214,21 +223,30 @@
     return `<div class="bz-open">${sumBy(xs, clientOf).map(o => `<div class="bz-ln c"><b>${esc(o.k)}</b><b class="n">${big(o.rev)}</b><span class="n">${cnt(o.xs)}건</span><span class="n">${o.un > 0 ? `<span class="bad">받을 돈 ${big(o.un)}</span>` : '<span class="paid-ok">입금 완료</span>'}</span></div>`).join('')}</div>`;
   }
 
+  // 고객은 계속 늘어나므로 매출이 큰 10곳만 먼저 보여 주고, 나머지는 검색(초성 가능)이나 더 보기로 찾는다
+  let cliQ = '', cliN = 10, cliM = 10;
+  const more = (k, left) => (left > 0 ? `<button type="button" class="bz-more" data-more="${k}">더 보기 <small>나머지 ${left}곳</small></button>` : '');
+  function cliList(cur) {
+    const g = sumBy(cur.parts, clientOf); if (sel.client && !g.some(o => o.k === sel.client)) g.push({ k: sel.client, rev: 0 });
+    const f = cliQ.trim() ? g.filter(o => A.nameHit(o.k, cliQ)) : g, show = f.slice(0, cliN), me = sel.client && !cliQ.trim() && !show.some(o => o.k === sel.client) ? f.filter(o => o.k === sel.client) : [];
+    return me.concat(show).map(o => `<button type="button" class="${sel.client === o.k ? 'on' : ''}" ${sel.client === o.k ? 'aria-current="true"' : ''} data-pick="client" data-a="${esc(o.k)}"><span>${esc(o.k)}</span><b>${o.rev ? big(o.rev) : '-'}</b></button>`).join('') + more('side', f.length - show.length - me.length) || `<p class="bz-note">${cliQ.trim() ? '이 기간에 거래한 고객 중에 없습니다.' : '이 기간에 거래가 없습니다.'}</p>`;
+  }
+
   // 왼쪽 메뉴: 여기서 고른 것만 화면 전체를 바꾼다
   function renderSide(cur) {
     const xs = cur.parts, it = (on, t, attr, name, amt, cls = '') => `<button type="button" class="${on ? 'on ' : ''}${cls}" ${on ? 'aria-current="true"' : ''} data-pick="${t}" ${attr}><span>${name}</span><b>${amt ? big(amt) : '-'}</b></button>`;
     let list = '';
     if (side === 'kind') list = KINDS.map(k => ({ k, a: xs.filter(x => x.kind === k) })).map(o => ({ ...o, r: sumOf(o.a, x => x.rev) })).sort((a, b) => b.r - a.r).map(o => it(sel.kind === o.k && !sel.sub, 'kind', `data-a="${o.k}"`, A.kindName(o.k), o.r, sel.kind === o.k ? 'open' : '') + (sel.kind === o.k ? '<div class="bs-sub">' + sumBy(o.a, x => x.sub).map(s => it(sel.sub === s.k, 'sub', `data-a="${o.k}" data-b="${esc(s.k)}"`, esc(s.k), s.rev, 'sb')).join('') + '</div>' : '')).join('');
     if (side === 'car') { const m = Object.fromEntries(sumBy(xs, carOf).map(o => [o.k, o.rev])); list = [...new Set([...last.data.vehicles.filter(v => v.active).map(v => v.short_no), ...Object.keys(m)])].sort((a, b) => (a === NOBUS) - (b === NOBUS) || (m[b] || 0) - (m[a] || 0) || a.localeCompare(b)).map(no => { const v = last.data.vehicles.find(z => z.short_no === no); return it(sel.car === no, 'car', `data-a="${esc(no)}"`, `${esc(busLabel(no))}${v ? ` <small>${esc(grpName(v))}</small>` : ''}`, m[no]); }).join(''); }
-    if (side === 'client') { const g = sumBy(xs, clientOf); if (sel.client && !g.some(o => o.k === sel.client)) g.push({ k: sel.client, rev: 0 }); list = g.map(o => it(sel.client === o.k, 'client', `data-a="${esc(o.k)}"`, esc(o.k), o.rev)).join('') || '<p class="bz-note">이 기간에 거래가 없습니다.</p>'; }
-    $('bzSide').innerHTML = `${it(!isSel(), 'all', '', '🏢 회사 전체', cur.revenue, 'all')}<div class="bs-seg" role="tablist" aria-label="나눠 보기">${[['kind', '장르별'], ['car', '버스별'], ['client', '고객별']].map(([k, n]) => `<button type="button" role="tab" data-side="${k}" aria-selected="${side === k}" class="${side === k ? 'on' : ''}">${n}</button>`).join('')}</div><div class="bs-list">${list}</div>`;
+    if (side === 'client') list = cliList(cur);
+    $('bzSide').innerHTML = `${it(!isSel(), 'all', '', '🏢 회사 전체', cur.revenue, 'all')}<div class="bs-seg" role="tablist" aria-label="나눠 보기">${[['kind', '장르별'], ['car', '버스별'], ['client', '고객별']].map(([k, n]) => `<button type="button" role="tab" data-side="${k}" aria-selected="${side === k}" class="${side === k ? 'on' : ''}">${n}</button>`).join('')}</div>${side === 'client' ? `<input type="search" class="bs-q" id="bzCliQ" value="${esc(cliQ)}" placeholder="고객 이름 찾기 (초성 가능)" aria-label="고객 이름 찾기" autocomplete="off">` : ''}<div class="bs-list">${list}</div>`;
   }
 
   function render(cur, prev, data) {
     last = { cur, prev, data };
     document.querySelectorAll('#bzViews [data-view]').forEach(b => { const on = b.dataset.view === view; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     document.querySelectorAll('#bzDash [data-v]').forEach(el => { el.hidden = el.dataset.v !== view; });
-    $('bzTrendSec').hidden = view === 'cost'; $('bzPath').hidden = view === 'sales' ? !isSel() : view !== 'util' || !uSel.t; $('bzSide').hidden = view === 'cost'; $('bzSplit').classList.toggle('solo', view === 'cost');
+    $('bzTrendSec').hidden = view === 'cost'; $('bzKpis').hidden = view !== 'util'; $('bzPath').hidden = view === 'sales' ? !isSel() : view !== 'util' || !uSel.t; $('bzSide').hidden = view === 'cost'; $('bzSplit').classList.toggle('solo', view === 'cost');
     $('bzTrendT').textContent = view === 'util' ? (uSel.t === 'drv' ? '운행한 날 비율 추이' : '가동률 추이') : '매출 추이';
     if (view === 'util') return renderUtil(cur, prev, data);
     if (view === 'cost') return renderCost(cur, prev);
@@ -300,8 +318,8 @@
     $('bzClientSec').hidden = !!sel.client;
     if (!sel.client) {
       const m = {}; xs.forEach(x => { const c = clientOf(x), o = m[c] = m[c] || { c, xs: [], rev: 0, un: 0 }; o.xs.push(x); o.rev += x.rev; o.un += x.rev - x.paidAmt; });
-      const g = Object.values(m).map(o => ({ ...o, n: cnt(o.xs) })).sort((a, b) => b.rev - a.rev || b.n - a.n).slice(0, 10), mx = Math.max(1, ...g.map(x => x.rev));
-      const draw = badge => { $('bzClients').innerHTML = g.length ? `<div class="bz-r bz-rc th"><span>고객</span><span></span><span>매출</span><span>비중</span><span>운행</span><span>받을 돈</span></div>` + g.map(x => `<button type="button" class="bz-r bz-rc" data-open="client|${esc(x.c)}" aria-expanded="${opened.has('client|' + x.c)}"><b>${cv('client|' + x.c)}${esc(x.c)} ${badge(x.c)}</b><i class="bz-b"><i style="width:${x.rev / mx * 100}%"></i></i><b class="n">${big(x.rev)}</b><span class="n">${rev ? Math.round(x.rev / rev * 100) : 0}%</span><span class="n">${x.n}건</span><span class="n">${x.un > 0 ? `<b class="bad">${big(x.un)}</b>` : '<span class="muted">없음</span>'}</span></button>${opened.has('client|' + x.c) ? runsBox(x.xs) : ''}`).join('') : '<p class="a-empty">이 기간에 거래 기록이 없습니다.</p>'; };
+      const g = Object.values(m).map(o => ({ ...o, n: cnt(o.xs) })).sort((a, b) => b.rev - a.rev || b.n - a.n), top = g.slice(0, cliM), mx = Math.max(1, ...g.map(x => x.rev));
+      const draw = badge => { $('bzClients').innerHTML = g.length ? `<div class="bz-r bz-rc th"><span>고객</span><span></span><span>매출</span><span>비중</span><span>운행</span><span>받을 돈</span></div>` + top.map(x => `<button type="button" class="bz-r bz-rc" data-open="client|${esc(x.c)}" aria-expanded="${opened.has('client|' + x.c)}"><b>${cv('client|' + x.c)}${esc(x.c)} ${badge(x.c)}</b><i class="bz-b"><i style="width:${x.rev / mx * 100}%"></i></i><b class="n">${big(x.rev)}</b><span class="n">${rev ? Math.round(x.rev / rev * 100) : 0}%</span><span class="n">${x.n}건</span><span class="n">${x.un > 0 ? `<b class="bad">${big(x.un)}</b>` : '<span class="muted">없음</span>'}</span></button>${opened.has('client|' + x.c) ? runsBox(x.xs) : ''}`).join('') + more('main', g.length - top.length) : '<p class="a-empty">이 기간에 거래 기록이 없습니다.</p>'; };
       draw(() => '');
       const tok = ++vipTok;
       if (A.vipData) A.vipData().then(v => { if (tok !== vipTok) return; const by = {}; v.list.forEach(x => { by[A.clientKey(x.c.name)] = x.s.grade; }); draw(n => { const gr = by[A.clientKey(n)]; return ['VVIP', 'VIP', '골드'].includes(gr) ? A.vipBadge(gr) : ''; }); }).catch(() => {});
@@ -420,6 +438,49 @@
     if (uSide === 'drv') { const g = drivers(u.xs).map(o => [o.k, o.d.size]); if (uSel.t === 'drv' && !g.some(o => o[0] === uSel.k)) g.push([uSel.k, 0]); list = g.map(([k, n]) => it('drv', k, esc(k), `${n}일`)).join('') || '<p class="bz-note">기사가 입력된 배차가 없습니다.</p>'; }
     $('bzSide').innerHTML = `${it(undefined, undefined, '🚌 전체 버스', pc(u.util), 'all')}<div class="bs-seg" role="tablist" aria-label="나눠 보기">${[['car', '버스별'], ['grp', '차급별'], ['drv', '기사별']].map(([k, n]) => `<button type="button" role="tab" data-side="${k}" aria-selected="${uSide === k}" class="${uSide === k ? 'on' : ''}">${n}</button>`).join('')}</div><div class="bs-list">${list}</div>`;
   }
+  // ---------- 가동률 KPI: 앞으로 30일 예약 · 평일/주말 · 1대당 하루 매출 · 오래 쉬는 버스 · 기사 연속 운행 ----------
+  const LONG = 7;   // 버스가 쉰 날, 기사가 연속 운행한 날의 주의 기준(일)
+  const streakNow = set => { let d = today(), n = 0; if (!set.has(d)) d = addD(d, -1); while (set.has(d)) { n++; d = addD(d, -1); } return n; };
+  const streakMax = set => { let best = 0; set.forEach(d => { if (set.has(addD(d, -1))) return; let n = 0; while (set.has(addD(d, n))) n++; best = Math.max(best, n); }); return best; };
+  function nowOf(data, s = uSel) {   // 고른 기간과 상관없이 오늘 기준 (최근 120일 ~ 앞으로 30일)
+    const t = today(), act = data.vehicles.filter(v => v.active && uBus(v, s)), mine = new Set(act.map(v => v.short_no)), byCar = {}, byDrv = {}; let noBus = 0;
+    data.now.forEach(d => (d.rows || []).forEach(r => { const c = carKey(r), k = drvOf(r), dt = d.sheet_date;
+      if (k) (byDrv[k] = byDrv[k] || new Set()).add(dt); if (c) (byCar[c] = byCar[c] || new Set()).add(dt); else if (dt > t) noBus++; }));
+    const days = Array.from({ length: 30 }, (_, i) => addD(t, i + 1)), drv = s.t === 'drv', on = d => (drv ? +!!(byDrv[s.k] && byDrv[s.k].has(d)) : [...mine].filter(c => byCar[c] && byCar[c].has(d)).length), base = drv ? 1 : act.length;
+    const ahead = days.map(d => ({ d, n: on(d) })), sum = ahead.reduce((a, x) => a + x.n, 0);
+    const buses = act.map(v => { const ds = [...(byCar[v.short_no] || [])].sort(), last = ds.filter(d => d <= t).pop() || null; return { v, last, next: ds.find(d => d > t) || null, gap: last ? daysBetween(last, t) - 1 : null }; });
+    return { ahead, base, sum, rate: base ? Math.round(sum / (base * 30) * 1000) / 10 : 0, noBus, buses, rest: buses.filter(b => b.gap === null || b.gap >= LONG).sort((a, b) => (b.gap === null ? 999 : b.gap) - (a.gap === null ? 999 : a.gap)), streak: k => streakNow(byDrv[k] || new Set()), byDrv };
+  }
+  function weekOf(u, s = uSel) {   // 요일별 가동률 (오늘까지)
+    const mine = new Set(u.act.map(v => v.short_no)), per = s.t === 'drv' ? 1 : u.act.length, seen = new Set(), n = Array(7).fill(0), days = Array(7).fill(0);
+    for (let i = 0; i < u.days; i++) days[(D(u.end).getDay() - i % 7 + 7) % 7]++;
+    u.xs.forEach(x => { const k = s.t === 'drv' ? s.k : carKey(x); if ((s.t !== 'drv' && !mine.has(k)) || seen.has(k + x.date)) return; seen.add(k + x.date); n[D(x.date).getDay()]++; });
+    const of = ws => { const o = ws.reduce((a, w) => a + n[w], 0), d = ws.reduce((a, w) => a + days[w], 0); return { out: o, days: d, util: d && per ? Math.round(o / (d * per) * 1000) / 10 : null, avg: d ? Math.round(o / d * 10) / 10 : 0 }; };
+    return { wd: of([1, 2, 3, 4, 5]), we: of([6, 0]), of };
+  }
+  function renderKpi(u, data) {
+    const s = uSel.t, drv = s === 'drv', N = nowOf(data), W = weekOf(u), pc = v => (v === null ? '-' : v + '%'), mine = new Set(u.act.map(v => v.short_no)), rev = sumOf(u.xs.filter(x => mine.has(carKey(x))), x => x.rev), slots = u.act.length * u.days;
+    const names = (a, f) => a.slice(0, 3).map(f).join(', ') + (a.length > 3 ? ` 외 ${a.length - 3}` : ''), tired = drivers(u.xs.concat(Object.keys(N.byDrv).map(k => ({ driver: k })))).map(o => ({ k: o.k, n: N.streak(o.k) })).filter(o => o.n >= LONG).sort((a, b) => b.n - a.n);
+    const per = card('버스 1대당 하루 매출', slots ? big(Math.round(rev / slots)) : '-', '쉰 날도 포함한 평균'), week = drv ? card('평일 · 주말 운행', `${W.wd.out}일 · ${W.we.out}일`, '월~금 · 토일') : card('평일 가동률', pc(W.wd.util), `주말 ${pc(W.we.util)}`);
+    const me = N.buses[0], now = drv ? N.streak(uSel.k) : 0, red = (v, bad) => (bad ? `<span class="bad">${v}</span>` : v);
+    const cs = drv ? [card('앞으로 30일 예정', `${N.sum}일`, '배차표에 넣은 운행 기준'), card('지금 연속 운행', red(`${now}일`, now >= LONG), now >= LONG ? '쉬는 날을 확인해 주세요' : '오늘까지 이어서'), card('이 기간 최장 연속', `${streakMax(new Set(u.xs.map(x => x.date)))}일`, ''), week]
+      : s === 'car' ? [card('앞으로 30일 예약률', N.rate + '%', `30일 중 ${N.sum}일 예약`), week, per, card('마지막 운행', me && me.last ? (me.gap ? red(`${me.gap}일 전`, me.gap >= LONG) : '오늘') : '-', me && me.next ? `다음 예약 ${day1(me.next)}` : '다음 예약 없음')]
+      : [card('앞으로 30일 예약률', N.rate + '%', `하루 평균 ${Math.round(N.sum / 3) / 10}대`), week, per, card(`${LONG}일 이상 쉬는 버스`, red(`${N.rest.length}대`, N.rest.length), N.rest.length ? names(N.rest, b => esc(b.v.short_no)) : '없음'), card(`${LONG}일 이상 연속 운행 기사`, red(`${tired.length}명`, tired.length), tired.length ? names(tired, o => `${esc(o.k)} ${o.n}일`) : '없음')];
+    $('bzKpis').className = `kpis bz-kx n${cs.length}`; $('bzKpis').innerHTML = cs.join('');
+    // 앞으로 30일
+    const one = N.base === 1;
+    $('bzAheadN').textContent = drv ? `30일 중 ${N.sum}일 운행 예정` : `예약률 ${N.rate}%`;
+    $('bzAhead').innerHTML = N.ahead.map(x => { const w = D(x.d).getDay(), k = N.base ? x.n / N.base : 0; return `<button type="button" data-day="${x.d}" class="${x.n ? '' : 'no'}${k > .55 ? ' dk' : ''}" style="${x.n ? `background:rgba(31,71,200,${(.12 + k * .75).toFixed(2)})` : ''}"><span class="${w === 0 ? 'su' : w === 6 ? 'sa' : ''}">${day1(x.d)}</span><b>${one ? (x.n ? '예약' : '비어 있음') : x.n ? `${x.n}대 예약` : '비어 있음'}</b></button>`; }).join('');
+    $('bzAheadNote').innerHTML = !s && N.noBus ? `버스 번호가 없는 예정 배차 <b>${N.noBus}건</b>은 빠져 있습니다. 배차표에서 버스를 정하면 들어갑니다.` : '';
+    // 평일·주말
+    const wr = (name, o, sub) => `<div class="bz-r bz-ru${sub ? ' sb' : ''}"><b>${name}</b><i class="bz-b tr"><i style="width:${o.util || 0}%"></i></i><b class="n">${pc(o.util)}</b><span class="n">${drv ? `${o.out}일 운행` : `하루 ${o.avg}대`}</span></div>`;
+    $('bzWeek').innerHTML = wr('평일 <small>월~금</small>', W.wd) + [1, 2, 3, 4, 5].map(w => wr('일월화수목금토'[w] + '요일', W.of([w]), 1)).join('') + wr('주말 <small>토·일</small>', W.we) + [6, 0].map(w => wr('일월화수목금토'[w] + '요일', W.of([w]), 1)).join('');
+    // 오래 쉬는 버스
+    $('bzRestSec').hidden = drv || s === 'car' || !N.rest.length;
+    $('bzRestN').textContent = `${N.rest.length}대`;
+    $('bzRest').innerHTML = `<div class="bz-r bz-rs th"><span>버스</span><span>쉰 날</span><span>마지막 운행</span><span>다음 예약</span></div>` + N.rest.map(b => `<div class="bz-r bz-rs"><b>${esc(b.v.short_no)} <small>${esc(grpName(b.v))}</small></b><b class="n bad">${b.gap === null ? '120일 넘음' : `${b.gap}일째`}</b><span class="n"><em>마지막 </em>${b.last ? day1(b.last) : '기록 없음'}</span><span class="n"><em>다음 </em>${b.next ? day1(b.next) : '없음'}</span></div>`).join('');
+    return N;
+  }
   function renderUtil(cur, prev, data) {
     renderUtilSide(cur);
     const u = utilOf(cur, data), p = utilOf(prev, data), t = today(), s = uSel.t, one = s === 'car' || s === 'drv', L = esc(cur.r.label), P = esc(prev.r.label);
@@ -432,11 +493,12 @@
     $('bzCards').innerHTML = (s === 'car' ? [rate, card('운행한 날', `${u.out}일`, `쉰 날 ${u.days - u.out}일`), runs, card('하루 매출', u.out ? big(rev / u.out) : '-', '운행한 날 평균')]
       : s === 'drv' ? [card('운행한 날', `${u.out}일`, `${P} ${p.out}일`), card('운행이 없던 날', `${u.days - u.out}일`, `${u.days}일 기준`), runs, card('주로 탄 버스', cars.length ? esc(cars[0].k) : '-', cars.length > 1 ? `모두 ${cars.length}대` : '')]
       : [rate, card('운행한 버스', `${u.used}대`, `${s ? esc(uSel.k) : '등록'} 버스 ${u.act.length}대`), card('하루 평균 나간 버스', u.days ? `${Math.round(u.out / u.days * 10) / 10}대` : '-', u.days ? `${u.days}일 기준` : ''), runs]).join('');
+    const N = renderKpi(u, data);
     renderTrend();
     const g = [...u.list].sort((a, b) => b.n - a.n || b.runs - a.runs || a.v.short_no.localeCompare(b.v.short_no));
     $('bzUtilBus').hidden = one; $('bzUtilDrvSec').hidden = s === 'drv'; $('bzUtilRun').hidden = !one;
     if (one) { $('bzUtilRunN').textContent = `${u.xs.length}건`; $('bzUtilRuns').innerHTML = runsBox(cur.parts.filter(x => !x.orphan && x.date <= u.end && (s === 'drv' ? drvOf(x) === uSel.k : carKey(x) === uSel.k))); }
-    if (!one) $('bzUtilRows').innerHTML = `<div class="bz-r bz-ru th"><span>버스</span><span></span><span>가동률</span><span>운행한 날</span><span>쉰 날</span><span>운행</span></div>` + g.map(b => `<button type="button" class="bz-r bz-ru" data-open="util|${esc(b.v.short_no)}" aria-expanded="${opened.has('util|' + b.v.short_no)}"><b>${cv('util|' + b.v.short_no)}${esc(b.v.short_no)} <small>${esc(grpName(b.v))}</small></b><i class="bz-b tr"><i style="width:${b.util}%"></i></i><b class="n">${b.util}%</b><span class="n">${b.n}일</span><span class="n"><em>쉰 날 </em>${u.days - b.n}일</span><span class="n">${b.runs}건</span></button>${opened.has('util|' + b.v.short_no) ? runsBox(cur.parts.filter(x => carKey(x) === b.v.short_no && x.date <= u.end)) : ''}`).join('');
+    if (!one) $('bzUtilRows').innerHTML = `<div class="bz-r bz-ru th"><span>버스</span><span></span><span>가동률</span><span>운행한 날</span><span>쉰 날</span><span>하루 매출</span></div>` + g.map(b => `<button type="button" class="bz-r bz-ru" data-open="util|${esc(b.v.short_no)}" aria-expanded="${opened.has('util|' + b.v.short_no)}"><b>${cv('util|' + b.v.short_no)}${esc(b.v.short_no)} <small>${esc(grpName(b.v))}</small></b><i class="bz-b tr"><i style="width:${b.util}%"></i></i><b class="n">${b.util}%</b><span class="n">${b.n}일</span><span class="n"><em>쉰 날 </em>${u.days - b.n}일</span><span class="n"><em>하루 매출 </em>${u.days ? big(Math.round(sumOf(u.xs.filter(x => carKey(x) === b.v.short_no), x => x.rev) / u.days)) : '-'}</span></button>${opened.has('util|' + b.v.short_no) ? runsBox(cur.parts.filter(x => carKey(x) === b.v.short_no && x.date <= u.end)) : ''}`).join('');
     // 버스 × 날짜 달력 (한 달까지)
     const n = daysBetween(cur.r.from, cur.r.to); $('bzCalSec').hidden = n < 2 || n > 31;
     if (n > 1 && n <= 31) {
@@ -444,7 +506,7 @@
       $('bzCal').innerHTML = `<thead><tr><th>버스</th>${ds.map(d => { const w = D(d).getDay(); return `<th class="${w === 0 ? 'su' : w === 6 ? 'sa' : ''}${d === t ? ' now' : ''}">${+d.slice(8)}<small>${'일월화수목금토'[w]}</small></th>`; }).join('')}</tr></thead><tbody>${g.filter(b => s !== 'drv' || all[b.v.short_no]).map(b => `<tr><th>${esc(b.v.short_no)}</th>${ds.map(d => { const c = (all[b.v.short_no] || {})[d]; return `<td>${c ? `<button type="button" class="${d > t ? 'plan' : ''}" data-day="${d}" title="${+d.slice(5, 7)}/${+d.slice(8)} ${esc(b.v.short_no)} 운행 ${c}건${d > t ? ' (예정)' : ''}" aria-label="${+d.slice(5, 7)}월 ${+d.slice(8)}일 ${esc(b.v.short_no)} 운행 ${c}건">${c > 1 ? c : ''}</button>` : ''}</td>`; }).join('')}</tr>`).join('')}</tbody>`;
     }
     const dl = drivers(u.xs);
-    $('bzUtilDrv').innerHTML = dl.length ? `<div class="bz-r bz-ru th"><span>기사</span><span></span><span>운행한 날</span><span>운행</span><span></span><span></span></div>` + dl.map(o => `<div class="bz-r bz-ru"><b>${esc(o.k)}</b><i class="bz-b tr"><i style="width:${u.days ? o.d.size / u.days * 100 : 0}%"></i></i><b class="n">${o.d.size}일</b><span class="n">${o.n}건</span></div>`).join('') : '<p class="a-empty">기사가 입력된 배차가 없습니다.</p>';
+    $('bzUtilDrv').innerHTML = dl.length ? `<div class="bz-r bz-ru th"><span>기사</span><span></span><span>운행한 날</span><span>운행</span><span>지금 연속</span><span>최장 연속</span></div>` + dl.map(o => { const c = N.streak(o.k), m = streakMax(o.d), hot = v => (v >= LONG ? `<b class="bad">${v}일</b>` : `${v}일`); return `<div class="bz-r bz-ru"><b>${esc(o.k)}</b><i class="bz-b tr"><i style="width:${u.days ? o.d.size / u.days * 100 : 0}%"></i></i><b class="n">${o.d.size}일</b><span class="n">${o.n}건</span><span class="n"><em>지금 연속 </em>${hot(c)}</span><span class="n"><em>최장 연속 </em>${hot(m)}</span></div>`; }).join('') : '<p class="a-empty">기사가 입력된 배차가 없습니다.</p>';
   }
 
   // ---------- 비용·이익 탭 ----------
@@ -486,7 +548,7 @@
     $('bzLoading').hidden = false;
     try {
       const from = c.from < r.from ? c.from : r.from, to = r.to > c.to ? r.to : c.to, lo = `${y - 1}-01-01`, hi = `${y}-12-31`;
-      const data = await fetchAll(from, to, from < lo ? from : lo, to > hi ? to : hi);
+      const [data, now] = await Promise.all([fetchAll(from, to, from < lo ? from : lo, to > hi ? to : hi), fetchNow()]); data.now = now;
       data.find = A.clientFinder ? await A.clientFinder() : null;
       if (tok !== runTok) return;
       render(compute(data, r), compute(data, c), data);
@@ -523,7 +585,7 @@
   $('bzViews').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b && b.dataset.view !== view) { view = b.dataset.view; redraw(); } });
   // 왼쪽 메뉴(와 '회사 전체로 돌아가기')만 화면 전체를 바꾼다
   function choose(t, a, b) {
-    opened.clear();
+    opened.clear(); if (t === 'all') { cliQ = ''; cliN = 10; }
     if (view === 'util') uSel = t === 'all' ? {} : { t, k: a }; else {
     sel = { ...NONE };
     if (t === 'kind' || t === 'sub') { sel.kind = a; sel.sub = t === 'sub' ? b : null; }
@@ -533,11 +595,13 @@
     const phone = innerWidth <= 860, el = phone && !$('bzPath').hidden ? $('bzPath') : $('bzSplit'), y = el.getBoundingClientRect().top;
     if (phone || y < 0) scrollTo({ top: scrollY + y - (phone ? 166 : 140), behavior: 'smooth' });
   }
+  $('bzSide').addEventListener('input', e => { if (e.target.id !== 'bzCliQ') return; cliQ = e.target.value; cliN = 10; $('bzSide').querySelector('.bs-list').innerHTML = cliList(last.cur); });
   const flip = (set, k) => { set.has(k) ? set.delete(k) : set.add(k); redraw(); };
   $('bzDash').addEventListener('click', e => {
     const q = s => e.target.closest(s); let b;
     if ((b = q('[data-pick]'))) return choose(b.dataset.pick, b.dataset.a, b.dataset.b);
     if ((b = q('[data-side]'))) { if (view === 'util') { uSide = b.dataset.side; return renderUtilSide(last.cur); } side = b.dataset.side; return renderSide(last.cur); }
+    if ((b = q('[data-more]'))) { if (b.dataset.more === 'main') { cliM += 20; return redraw(); } cliN += 20; $('bzSide').querySelector('.bs-list').innerHTML = cliList(last.cur); return; }
     if ((b = q('[data-open]'))) return flip(opened, b.dataset.open);
     if ((b = q('[data-foldk]'))) return flip(folded, b.dataset.foldk);
     if ((b = q('[data-grp]'))) { busGrp = b.dataset.grp; return redraw(); }
@@ -564,6 +628,8 @@
       if (dd === 9 || dd === 21) rows.push({ kind: '의전', driver: '황영환', car: '5010', origin: '인천공항', dest: '서울', client: '(예시) 국제행사위원회', amount: w(800000), paid: ok });
       if (dd % 7 === 0) rows.push({ kind: '복지', driver: '노준호', car: '2523', origin: '마포복지관', dest: '을왕리', vtype: '리프트', client: dd === 21 ? '(예시) 서부장애인협회' : '(예시) 마포복지관', amount: w(650000), paid: true });
       if (dow === 0 && dd > 14) rows.push({ kind: '여행', driver: '문준기', car: '5010', origin: '고양', dest: dd < 22 ? '설악산' : '강릉', client: dd < 22 ? '(예시) 한마음산악회' : '(예시) 한빛테크', period: dd < 22 ? '1박2일' : '당일', amount: w(700000), paid: ok });
+      if ([3, 10, 13, 17, 24, 27].includes(dd)) rows.push({ kind: '전세', driver: '노준호', car: '1569', origin: '고양', dest: '서울', client: '(예시) ' + { 3: '미래상사', 10: '새한산업', 13: '은혜교회', 17: '하늘유치원', 24: '대성건설', 27: '가족모임' }[dd], amount: w(250000), paid: ok });
+      if ((dow === 0 || dow === 6) && d > addD(today(), -10) && d <= today()) rows.push({ kind: '통근', driver: '박재원', car: '2410', commute: '대화역-파주', client: '(예시) 파주정밀', amount: w(200000), paid: ok });
       if (dd === 8) rows.push({ kind: '여행', driver: '문준기', car: '5010', origin: '고양', dest: '오대산', client: '(예시) 한마음산악회', period: '당일', amount: w(600000), paid: ok });
       if (dow === 6) { rows.push({ kind: '하나개', driver: '문준기', car: '3061', client: '하나개 셔틀' }); hanagae.push({ trip_date: d, origin: '고속터미널(직통)', revenue: 540000, paid: 500000, unpaid: 40000, passengers: 36, bookings: 14 }, { trip_date: d, origin: '합정', revenue: 240000, paid: 200000, unpaid: 40000, passengers: 16, bookings: 6 }); }
       if (dd === 24) rows.push({ kind: '전세', client: '(예시) 한빛테크', origin: '서울', dest: '수원' });

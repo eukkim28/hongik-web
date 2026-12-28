@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>관리자 | 홍익관광복지재단</title>
   <link rel="stylesheet" href="../assets/css/site.css?v=68" />
-  <link rel="stylesheet" href="../assets/css/admin.css?v=65" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=66" />
 </head>
 <body class="admin">
 
@@ -130,6 +130,7 @@
       <h1 class="bz-head" id="bzHead">매출을 불러오는 중입니다.</h1>
       <p class="bz-range"><span id="bzRange"></span> <span id="bzLoading" class="muted" hidden>불러오는 중…</span></p>
       <div class="kpis bz-k4" id="bzCards"></div>
+      <div class="kpis bz-kx" id="bzKpis" hidden></div>
 
       <section class="bz-sec" id="bzTrendSec">
         <div class="bz-hd"><h2 id="bzTrendT">매출 추이</h2><div class="bz-legend" id="bzLegend"></div>
@@ -172,9 +173,12 @@
       </div>
 
       <div data-v="util" hidden>
-        <section class="bz-sec" id="bzUtilBus"><div class="bz-hd"><h2>버스별 가동률</h2><small>줄을 누르면 운행 내용이 펼쳐집니다</small></div><div class="bz-box p" id="bzUtilRows"></div></section>
+        <section class="bz-sec"><div class="bz-hd"><h2>앞으로 30일 예약 <small id="bzAheadN"></small></h2><small>날짜를 누르면 그날 배차표가 열립니다</small></div><div class="bz-box p"><div class="bz-ahead" id="bzAhead"></div><p class="bz-note" id="bzAheadNote"></p></div></section>
+        <section class="bz-sec" id="bzRestSec"><div class="bz-hd"><h2>7일 이상 쉬는 버스 <small id="bzRestN"></small></h2><small>오늘 기준</small></div><div class="bz-box p" id="bzRest"></div></section>
+        <section class="bz-sec" id="bzUtilBus"><div class="bz-hd"><h2>버스별 가동률</h2><small>줄을 누르면 운행 내용이 펼쳐집니다 · 하루 매출은 쉰 날도 포함한 평균입니다</small></div><div class="bz-box p" id="bzUtilRows"></div></section>
+        <section class="bz-sec"><div class="bz-hd"><h2>평일 · 주말</h2><small>공휴일도 요일대로 셉니다</small></div><div class="bz-box p" id="bzWeek"></div></section>
         <section class="bz-sec" id="bzCalSec"><div class="bz-hd"><h2>날짜별 운행표</h2><small class="bz-calkey"><i></i> 운행함 <i class="plan"></i> 예정 · 누르면 그날 배차표가 열립니다</small></div><div class="bz-box bz-calwrap"><table class="bz-cal" id="bzCal"></table></div></section>
-        <section class="bz-sec" id="bzUtilDrvSec"><div class="bz-hd"><h2>기사별 운행</h2></div><div class="bz-box p" id="bzUtilDrv"></div></section>
+        <section class="bz-sec" id="bzUtilDrvSec"><div class="bz-hd"><h2>기사별 운행</h2><small>연속 7일 이상은 빨간색입니다</small></div><div class="bz-box p" id="bzUtilDrv"></div></section>
         <section class="bz-sec" id="bzUtilRun" hidden><div class="bz-hd"><h2>운행 목록 <small id="bzUtilRunN"></small></h2></div><div class="bz-box p" id="bzUtilRuns"></div></section>
       </div>
 
@@ -520,13 +524,14 @@
           <li><b>세부 장르는 자동으로 정해집니다.</b> 하나개는 예약한 출발지, 나머지는 거래처의 업체 종류와 이름으로 나눕니다. 다르게 나왔으면 <b>거래처 → 고치기 → 세부 종류</b>에서 한 번만 골라 두면 그 업체의 모든 운행이 바뀝니다. 그 운행만 바꾸려면 배차표에서 배차를 눌러 <b>세부 종류</b>를 고르세요.</li>
           <li><b>버스별 매출</b>: 우등·대형·중형·리프트로 묶어 보거나 한 대씩 봅니다. <b>하루 매출</b>은 그 버스가 나간 날 하루에 번 돈입니다. <b>하루 매출 순</b>을 누르면 실속 있는 버스부터 나옵니다.</li>
           <li><b>보는 방법은 두 가지만 기억하세요.</b> ① <b>왼쪽 메뉴</b>에서 고르면 화면 전체가 그것만의 실적으로 바뀝니다. 맨 위 <b>🏢 회사 전체</b>를 누르면 처음 화면입니다. ② <b>오른쪽 표</b>의 줄을 누르면 화면은 그대로이고 그 줄 아래에 내용이 펼쳐집니다. 다시 누르면 접힙니다.</li>
-          <li>왼쪽 메뉴의 <b>장르별 · 버스별 · 고객별</b>을 누르면 메뉴 목록이 바뀝니다. 휴대폰에서는 왼쪽 메뉴가 위에 나옵니다.</li>
+          <li>왼쪽 메뉴의 <b>장르별 · 버스별 · 고객별</b>을 누르면 메뉴 목록이 바뀝니다. 고객은 매출이 큰 10곳만 먼저 나오고, <b>고객 이름 찾기</b> 칸에 이름이나 초성(예: ㅅㅅㄱ)을 넣으면 바로 찾습니다. 휴대폰에서는 왼쪽 메뉴가 위에 나옵니다.</li>
           <li>모든 매출은 <b>운행한 날</b> 기준이며 <b>하나개 셔틀 예약 매출도 포함</b>합니다. <b>받을 돈</b>은 배차표에서 <b>💰 입금 완료</b>를 켜지 않은 금액입니다.</li>
           <li>버스별 숫자가 정확하려면 배차표에 <b>차량번호</b>를 꼭 적어 주세요. 비어 있으면 <b>버스 미지정</b>으로 나옵니다. 하나개 운행일에는 배차표에 <b>"하나개 셔틀" 줄</b>(기사·버스)을 넣어야 그 버스 실적이 됩니다.</li>
           <li><b>이익</b>은 비용을 넣기 전에는 "계산 전"으로 나옵니다. 비용 = 운행일지 비용 + 버스 월 고정비(기간 일수만큼) + 기사 급여, 이익 = 매출 − 비용입니다.</li>
           <li><b>기사 급여</b>: 정규 기사는 월급을 기간 일수만큼(한 달 = 30.4일) 나눠 넣고, 그 기간 운전한 버스들에 운행일 비율로 나눕니다(운행이 없으면 주 운행 버스에). 예비 기사는 배차표에 이름이 나온 날마다 일당을 그날 운전한 버스에 넣습니다. 월급·일당은 <b>차량·기사 → 기사 관리표</b>에서 넣습니다.</li>
           <li>매출 화면 맨 아래에 <b>버스 × 장르 표</b>와 <b>날짜별 표</b>가 펴져 있습니다. 제목을 누르면 접을 수 있습니다.</li>
           <li><b>🚌 가동률</b>: 버스가 나간 날 ÷ 전체 날수입니다(이번 달은 오늘까지만 셉니다). 버스별 가동률과 쉰 날, 날짜별 운행표, 기사별 운행한 날이 나옵니다. 많이 쉬는 버스를 찾을 때 보세요. 매출 화면처럼 <b>왼쪽 메뉴</b>에서 버스, 차급(대형·우등·리프트 등), 기사를 고르면 오른쪽이 그것만의 가동률로 바뀝니다. 맨 위 <b>🚌 전체 버스</b>를 누르면 처음 화면입니다.</li>
+          <li><b>가동률에서 매일 볼 숫자 5가지</b>: ① <b>앞으로 30일 예약률</b>(비어 있는 날이 보입니다) ② <b>평일·주말 가동률</b> ③ <b>버스 1대당 하루 매출</b>(쉰 날도 포함) ④ <b>7일 이상 쉬는 버스</b> ⑤ <b>7일 이상 연속 운행한 기사</b>. ①④⑤는 고른 기간과 상관없이 오늘 기준입니다. 배차표에 <b>버스 번호와 기사 이름</b>을 넣어야 맞게 나옵니다.</li>
           <li><b>🧾 비용·이익</b>: 기사 급여, 버스 고정비, 운행일지 비용으로 나눠 보고, 버스별 이익까지 봅니다. "입력 전"인 줄을 누르면 넣는 화면으로 갑니다.</li>
         </ul>
 
@@ -903,14 +908,14 @@
   <script src="../assets/js/config.js?v=41"></script>
   <script src="../assets/js/time-input.js?v=56"></script>
   <script src="../assets/js/receipt.js?v=57"></script>
-  <script src="../assets/js/admin.js?v=65"></script>
+  <script src="../assets/js/admin.js?v=66"></script>
   <script src="../assets/js/admin-genre.js?v=64"></script>
   <script src="../assets/js/admin-garage.js?v=44"></script>
   <script src="../assets/js/admin-logs.js?v=41"></script>
-  <script src="../assets/js/admin-biz.js?v=65"></script>
+  <script src="../assets/js/admin-biz.js?v=66"></script>
   <script src="../assets/js/admin-dispatch.js?v=63"></script>
   <script src="../assets/js/admin-drivers.js?v=60"></script>
-  <script src="../assets/js/admin-clients.js?v=63"></script>
+  <script src="../assets/js/admin-clients.js?v=66"></script>
   <script src="../assets/js/admin-vip.js?v=61"></script>
   <script src="../assets/js/admin-today.js?v=62"></script>
   <script src="../assets/js/admin-docs.js?v=50"></script>
