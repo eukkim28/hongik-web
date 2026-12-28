@@ -8,7 +8,6 @@
   const $ = id => document.getElementById(id);
 
   const FIELDS = ['driver', 'car', 'kind', 't1', 'commute', 't2', 'origin', 'dest', 'gubun', 'vtype', 's', 'd', 'j', 'period', 'client', 'manager', 'phone', 'amount', 'payday', 'paid', 'note', 'tip'];
-  const KINDS = ['전세', '통근', '하나개', '여행'];
   // 운행 종류를 안 골랐으면 내용으로 짐작 (대시보드 집계용)
   const guessKind = r => r.kind || (/하나개/.test((r.client || '') + (r.dest || '') + (r.commute || '')) ? '하나개' : (r.commute && !r.origin && !r.dest) ? '통근' : '전세');
   const DOW = ['일', '월', '화', '수', '목', '금', '토'];
@@ -117,7 +116,7 @@
     const inc = r => ['s', 'd', 'j'].filter(k => r[k]).map(k => ({ s: '수', d: '도', j: '주' }[k])).join('·');
     $('dpRows').innerHTML = list.map((r, i) => `
       <tr data-i="${i}" class="${r.driver ? '' : 'need'}">
-        <td class="no">${i + 1}<small class="kind k-${guessKind(r)}">${guessKind(r)}</small></td>
+        <td class="no">${i + 1}<small class="kind k-${guessKind(r)}">${A.kindName(guessKind(r))}</small></td>
         <td><b>${esc(r.driver) || '<span class="todo">기사 미정</span>'}</b><small>${esc(r.car) || ''}</small>${nth(r, i)}</td>
         <td class="nowrap"><b>${esc(fmtTime(r.t2 || r.t1)) || '-'}</b>${r.t1 && r.t2 ? `<small>통근 ${esc(fmtTime(r.t1))}</small>` : ''}</td>
         <td>${r.commute ? `<small class="commute">${esc(r.commute)}</small>` : ''}<b>${esc(r.origin)}${r.dest ? ' → ' + esc(r.dest) : ''}</b></td>
@@ -183,7 +182,7 @@
     const timeBox = (f, label) => `<div class="dp-lab dp-time">${label}<div class="q-time"><input type="hidden" id="dpe_${f}" /></div><p class="dt-err" hidden></p></div>`;
     $('dpeBody').innerHTML = `
       <fieldset class="dp-set"><legend>운행 종류</legend>
-        ${chipGroup('kind', KINDS, r.kind || '전세')}
+        <div class="dp-chips dp-kinds" data-group="kind">${A.KINDS.map(([k, n]) => `<button type="button" class="dp-chip${(r.kind || '전세') === k ? ' on' : ''}" data-val="${k}">${n}</button>`).join('')}</div>
         <p class="e-hint">하나개 셔틀을 운행하는 버스는 "하나개"를 고르면 그날 하나개 예약 매출이 이 버스 실적으로 잡힙니다(금액 칸은 비워 두세요).</p>
       </fieldset>
       <fieldset class="dp-set"><legend>① 기사 · 차량</legend>

@@ -65,7 +65,11 @@
     setTimeout(() => { el.hidden = true; }, 3000);
   }
   // 다른 관리자 스크립트와 공유
-  window.HADMIN = { sb, DEMO, esc, toast, flash, openTab: n => openTab(n), timeStops: q => timeStops(q), quoteList: () => quotes };
+  // 매출 장르(운행 종류) — 배차표에는 짧은 이름(왼쪽)으로 저장하고 화면에는 오른쪽 이름을 보여 준다
+  const KINDS = [['전세', '기업·단체 전세'], ['통근', '통근·통학'], ['의전', '의전·행사'], ['복지', '복지·기관'], ['여행', '관광·여행'], ['하나개', '하나개 셔틀']];
+  const kindName = k => (KINDS.find(x => x[0] === k) || [k, k])[1];
+  const kindOfService = v => (/통근/.test(v || '') ? '통근' : /관광|여행/.test(v || '') ? '여행' : /의전|VIP/.test(v || '') ? '의전' : /리프트|복지/.test(v || '') ? '복지' : '전세');
+  window.HADMIN = { KINDS, kindName, kindOfService, sb, DEMO, esc, toast, flash, openTab: n => openTab(n), timeStops: q => timeStops(q), quoteList: () => quotes };
 
   // ---------- 로그인 ----------
   async function boot() {
@@ -99,7 +103,7 @@
 
   // ---------- 탭 ----------
   // 메뉴 두 단계: 묶음(업무·홈페이지·사용법) → 그 안의 탭. 마지막으로 본 탭은 기억(이 컴퓨터에만)
-  const GROUP_FIRST = { work: 'biz', site: 'trips', help: 'help' };
+  const GROUP_FIRST = { work: 'today', site: 'trips', help: 'help' };
   const lastTab = {};
   try { Object.assign(lastTab, JSON.parse(localStorage.getItem('hongik_admin_last') || '{}')); } catch (e) {}
   function openGroup(g) { openTab(lastTab[g] || GROUP_FIRST[g]); }
@@ -136,6 +140,7 @@
     knownIds = new Set(rows.map(r => r.id));
     quotes = rows;
     render();
+    document.dispatchEvent(new Event('admin:quotes'));
     $('lastSync').textContent = `마지막 확인 ${new Date().toTimeString().slice(0, 5)} · 1분마다 자동으로 새로 고칩니다`;
   }
   $('refreshBtn').addEventListener('click', () => load(false));

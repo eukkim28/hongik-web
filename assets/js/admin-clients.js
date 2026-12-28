@@ -29,22 +29,28 @@
 
   let clients = [], contacts = [], quotes = [], docs = [], runs = [], notes = [], loaded = false, loading = null, loadedAt = 0;
   const NKIND = { 전화: '📞', 방문: '🏢', 메일: '✉️', 문자: '💬', 메모: '📝' };
+  // ---------- VIP 등급 (최근 1년 매출 기준, 기준은 VIP 관리 탭에서 바꿈) ----------
+  const VIP_DEF = { grades: [{ k: 'VVIP', min: 30000000, contact: 30 }, { k: 'VIP', min: 10000000, contact: 60 }, { k: '골드', min: 3000000, contact: 90 }] };
+  let vipCfg = VIP_DEF;
+  const okCfg = v => v && Array.isArray(v.grades) && v.grades.length === 3 && v.grades.every((g, i) => g.k === VIP_DEF.grades[i].k && g.min > 0 && g.contact > 0);
   let fStatus = 'all', fKind = '', term = '', prof = null, edit = null, showAll = false;
 
   // ---------- 불러오기 ----------
   async function load() {
     if (DEMO) { if (!loaded) demo(); loaded = true; loadedAt = Date.now(); return; }
     const from = addDays(today(), -365 * 3);
-    const [c, ct, q, d, s, nt] = await Promise.all([
+    const [c, ct, q, d, s, nt, vs] = await Promise.all([
       sb.from('company_clients').select('*').order('name'),
       sb.from('client_contacts').select('*').order('sort_order').order('created_at'),
       sb.from('quote_requests').select('id,ref_code,created_at,status,client_id,org_name,contact_name,phone,service,trip_type,origin,destination,depart_date,vehicle_type,vehicle_count,passengers,wheelchairs').order('created_at', { ascending: false }).limit(3000),
       sb.from('biz_documents').select('id,type,doc_date,client,client_id,total').order('doc_date', { ascending: false }).limit(3000),
       sb.from('dispatch_sheets').select('sheet_date,rows').gte('sheet_date', from),
       sb.from('client_notes').select('*').order('note_date', { ascending: false }).order('created_at', { ascending: false }).limit(5000),
+      sb.from('biz_settings').select('vip').eq('id', 1).maybeSingle(),
     ]);
     const err = c.error || ct.error || q.error || d.error || s.error || nt.error;
     if (err) { toast('거래처를 불러오지 못했습니다: ' + err.message); return; }
+    vipCfg = vs.data && okCfg(vs.data.vip) ? vs.data.vip : VIP_DEF;
     clients = c.data || []; contacts = ct.data || []; quotes = q.data || []; docs = d.data || []; notes = nt.data || [];
     runs = [];
     (s.data || []).forEach(sh => (sh.rows || []).forEach(r => { if (r.client || r.cid) runs.push({ ...r, date: sh.sheet_date }); }));
@@ -106,7 +112,18 @@
     const lastYear = runDates.filter(d => d >= lyFrom && d <= lyTo);
     const recent = runDates.some(d => d >= addDays(t, -300)) || (lastQuote && lastQuote >= addDays(t, -300)) || (lastNote && lastNote >= addDays(t, -60));
     const reengage = c.active !== false && lastYear.length && !recent ? lastYear[0] : null;
-    return { rs, qs, ds, ns, next, nextLate: next && next.next_date <= t ? Math.round((new Date(t) - new Date(next.next_date)) / 864e5) : null, reengage, runDates, lastRun, lastQuote, days365, yearRev, totalRev, unpaid, unpaidRuns, status,
+    // VIP: 최근 1년(오늘까지 운행한 것) 매출로 등급. 직접 정한 등급이 있으면 그것이 먼저
+    const rs365 = rs.filter(r => r.date >= addDays(t, -365) && r.date <= t), rev365 = rs365.reduce((a, r) => a + amountOf(r.amount), 0);
+    const auto = (vipCfg.grades.find(g => rev365 >= g.min) || {}).k || (rs365.length || runDates.length ? '일반' : '문의');
+    const grade = c.vip_manual || auto, gi = vipCfg.grades.findIndex(g => g.k === auto);
+    const up = gi === 0 ? null : vipCfg.grades[gi < 0 ? 2 : gi - 1];
+    const doneRun = runDates.filter(d => d <= t).pop() || null;
+    const lastTouch = [doneRun, lastQuote, lastNote].filter(Boolean).sort().pop() || null;
+    const gc = vipCfg.grades.find(g => g.k === grade), quiet = lastTouch ? Math.round((new Date(t) - new Date(lastTouch)) / 864e5) : null;
+    const care = c.active !== false && gc && !pend.length && !runDates.some(d => d > t) && (quiet === null || quiet > gc.contact) ? { quiet, limit: gc.contact } : null;
+    const kc = {}; rs.forEach(r => { const k = r.kind || '전세'; kc[k] = (kc[k] || 0) + 1; });
+    const mainKind = (Object.entries(kc).sort((a, b) => b[1] - a[1])[0] || [''])[0];
+    return { rev365, runs365: rs365.length, auto, grade, next1: up ? { k: up.k, need: up.min - rev365 } : null, lastTouch, quiet, care, mainKind, doneRun, rs, qs, ds, ns, next, nextLate: next && next.next_date <= t ? Math.round((new Date(t) - new Date(next.next_date)) / 864e5) : null, reengage, runDates, lastRun, lastQuote, days365, yearRev, totalRev, unpaid, unpaidRuns, status,
       won: qs.filter(q => q.status === 'won').length };
   }
   // 같은 업체 같아요: 이름이 서로 포함되거나, 담당자 전화가 같은 경우
@@ -121,6 +138,7 @@
 
   // ---------- 목록 ----------
   const card = (label, val, sub) => `<div class="kpi"><span>${label}</span><strong>${val}</strong><div class="kpi-sub">${sub ? `<small>${sub}</small>` : ''}</div></div>`;
+  const vipBadge = g => `<span class="vg vg-${{ VVIP: 'vv', VIP: 'v', '골드': 'g', '일반': 'n', '문의': 'q' }[g] || 'n'}">${g === '문의' ? '문의만' : g}</span>`;
   const stPill = s => `<span class="pill cl-st cl-${{ '신규': 'new', '거래 중': 'on', '단골': 'vip', '휴면': 'sleep' }[s]}">${s}</span>`;
   function filtered(all) {
     const t = term.trim().toLowerCase();
@@ -154,7 +172,7 @@
     $('clList').innerHTML = list.length ? `<table class="a-table dp-table cl-table"><thead><tr><th>업체</th><th>담당자 · 연락처</th><th>상태</th><th>최근 문의</th><th>견적 → 계약</th><th>올해 매출</th><th>미수금</th><th>최근 운행</th><th>다음 연락</th></tr></thead><tbody>${
       list.map(({ c, s }) => { const p = primaryOf(c.id), n = contactsOf(c.id).length;
         return `<tr data-id="${c.id}" class="${c.active === false ? 'inactive' : ''}">
-          <td><b>${esc(c.name)}</b>${dupsOf(c).length ? ' <span title="같은 업체로 보이는 거래처가 있습니다">🔁</span>' : ''}<small>${esc(c.kind)}</small></td>
+          <td><b>${esc(c.name)}</b>${['VVIP', 'VIP', '골드'].includes(s.grade) ? ' ' + vipBadge(s.grade) : ''}${dupsOf(c).length ? ' <span title="같은 업체로 보이는 거래처가 있습니다">🔁</span>' : ''}<small>${esc(c.kind)}</small></td>
           <td>${p ? `${esc(p.name || '-')}${p.title ? ` <small class="cl-inline">${esc(p.title)}</small>` : ''}<small>${esc(fmtPhone(p.phone) || '')}${n > 1 ? ` · 외 ${n - 1}명` : ''}</small>` : '<span class="muted">-</span>'}</td>
           <td>${stPill(s.status)}</td>
           <td>${s.lastQuote ? dot(s.lastQuote) : '-'}</td>
@@ -196,13 +214,14 @@
     const evShow = showAll ? ev : ev.slice(0, 15);
     $('cpBody').innerHTML = `
       <div class="cp-head">
-        <div class="cp-tags">${stPill(s.status)}<span class="pill cl-kind">${esc(c.kind)}</span>${c.active === false ? '<span class="pill st-lost">거래 안 함</span>' : ''}</div>
+        <div class="cp-tags">${vipBadge(s.grade)}${stPill(s.status)}<span class="pill cl-kind">${esc(c.kind)}</span>${c.active === false ? '<span class="pill st-lost">거래 안 함</span>' : ''}</div>
         <dl class="gp-dl cp-info">
           ${row2('사업자번호', esc(c.biz_no || '-'))}${row2('대표자', esc(c.ceo || '-'))}
           ${row2('대표 전화', c.phone ? `<a href="tel:${esc(digits(c.phone))}">${esc(fmtPhone(c.phone))}</a>` : '-')}${row2('이메일', esc(c.email || '-'))}
           ${row2('주소', esc(c.address || '-'))}${c.memo ? row2('메모', esc(c.memo).replace(/\n/g, '<br>')) : ''}
         </dl>
       </div>
+      <div class="cp-vip"><b>👑 고객 등급</b><div class="dp-chips" data-group="vip">${[['', `자동 (${s.auto === '문의' ? '문의만' : s.auto})`], ...vipCfg.grades.map(g => [g.k, g.k])].map(([v, l]) => `<button type="button" class="dp-chip${(c.vip_manual || '') === v ? ' on' : ''}" data-vip="${v}">${l}</button>`).join('')}</div><small>최근 1년 매출 ${won(s.rev365)}원${s.next1 && !c.vip_manual ? ` · ${s.next1.k}까지 ${won(s.next1.need)}원` : ''}</small></div>
       ${dups.length ? `<div class="cp-dup"><span>🔁 <b>같은 업체 같아요:</b></span> ${dups.map(o => `<span class="cp-dup-one">${esc(o.name)} <button type="button" class="a-btn" data-merge="${o.id}">이 업체를 여기로 합치기</button></span>`).join('')}</div>` : ''}
       <div class="cp-acts">
         <button type="button" class="btn btn-primary" data-go="estimate">🧾 견적서 만들기</button>
@@ -282,6 +301,31 @@
       reengage: all.filter(x => x.s.reengage).map(x => ({ id: x.c.id, name: x.c.name, date: x.s.reengage })),
     };
   };
+  // VIP 관리 · 오늘 할 일 · 대시보드용
+  A.vipBadge = vipBadge;
+  A.showClient = id => openProfile(id);
+  A.vipData = async () => {
+    await ensureLoaded();
+    return { cfg: vipCfg, list: clients.filter(c => c.active !== false).map(c => ({ c, s: stats(c), p: primaryOf(c.id), person: c.kind === '개인·기타' })) };
+  };
+  A.clientKey = clientKey;
+  A.saveVip = async cfg => {
+    if (!okCfg(cfg)) return '숫자를 확인해 주세요.';
+    if (!DEMO) { const { error } = await sb.from('biz_settings').update({ vip: cfg }).eq('id', 1); if (error) return error.message; }
+    vipCfg = cfg; return '';
+  };
+  async function setVip(v) {
+    const c = prof; if (!c) return;
+    if (!DEMO) { const { error } = await sb.from('company_clients').update({ vip_manual: v || null }).eq('id', c.id); if (error) { toast('저장 실패: ' + error.message); return; } }
+    c.vip_manual = v || null; renderProfile(); render(); document.dispatchEvent(new Event('admin:vip'));
+    toast(v ? `${c.name} 등급: ${v} (직접 지정)` : '등급을 자동으로 바꿨습니다.');
+  }
+  // 결제일이 지난 미수 (배차표 결제일 칸 기준)
+  A.overduePay = async () => {
+    await ensureLoaded(); const t = today();
+    const due = r => { const m = String(r.payday || '').match(/(\d+)\D+(\d+)(?:\D+(\d+))?/); return !m ? null : m[3] ? `${m[1]}-${pad(m[2])}-${pad(m[3])}` : `${r.date.slice(0, 4)}-${pad(m[1])}-${pad(m[2])}`; };
+    return runs.filter(r => amountOf(r.amount) && !r.paid && r.kind !== '하나개' && due(r) && due(r) < t).map(r => { const c = clients.find(x => r.cid ? x.id === r.cid : clientKey(x.name) === clientKey(r.client)); return { id: c ? c.id : '', name: r.client || '-', amount: amountOf(r.amount), due: due(r), date: r.date }; }).sort((a, b) => a.due.localeCompare(b.due));
+  };
   A.clientsChanged = () => { loaded = false; };
   const closeProfile = () => { $('clProfile').hidden = true; document.body.style.overflow = ''; prof = null; };
   document.querySelectorAll('[data-cpclose]').forEach(el => el.addEventListener('click', closeProfile));
@@ -292,6 +336,7 @@
     if (kchip) { kchip.parentElement.querySelectorAll('.dp-chip').forEach(x => x.classList.toggle('on', x === kchip)); return; }
     const nin = e.target.closest('[data-nextin]');
     if (nin) { $('cnNext').value = +nin.dataset.nextin ? addDays(today(), +nin.dataset.nextin) : ''; return; }
+    const vp = e.target.closest('[data-vip]'); if (vp) { await setVip(vp.dataset.vip); return; }
     if (e.target.id === 'cnSave') { await saveNote(); return; }
     const dn = e.target.closest('[data-ndone]');
     if (dn) { await updNote(dn.dataset.ndone, { next_done: true }); toast('연락 완료로 표시했습니다. 새 기록을 남기면 다음 연락일도 정할 수 있어요.'); return; }
