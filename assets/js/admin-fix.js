@@ -6,7 +6,10 @@
   if (!A) return;
   const { sb, DEMO, esc, toast } = A, $ = id => document.getElementById(id);
   const KINDS = [['repair', '🔧 정비·수리'], ['tire', '⚙️ 타이어']], isFix = k => k === 'repair' || k === 'tire';
-  const QUICK = ['엔진오일 교환', '브레이크 패드', '타이어 교체', '배터리 교체', '에어컨·히터', '벨트', '냉각수', '리프트 점검'];
+  const ITEMS = ['엔진오일', '부동액', '제네레타', '세루모터', '경유 휠타', '배터리', '디스크', '드라이휠타', '라이닝 전', '라이닝 후', '프리 히터', '라바 휠타', '구리스', '미션오일', '데후 오일'];
+  // 정비내역은 memo 한 칸에 "엔진오일, 배터리, 직접 쓴 내용"으로 저장. 다시 열 때 항목은 버튼으로, 나머지는 기타 칸으로 나눔
+  const splitMemo = m => { const on = new Set(), rest = []; String(m || '').split(', ').forEach(x => { const t = x.trim(), k = t.replace(/ (교환|교체)$/, ''); if (t === '라이닝 전/후') { on.add('라이닝 전'); on.add('라이닝 후'); } else if (ITEMS.includes(k)) on.add(k); else if (t) rest.push(t); }); return { on, rest: rest.join(', ') }; };
+  const joinMemo = (on, rest) => { const both = on.includes('라이닝 전') && on.includes('라이닝 후'); return [...ITEMS.filter(i => on.includes(i) && !(both && i === '라이닝 후')).map(i => (both && i === '라이닝 전' ? '라이닝 전/후' : i)), rest].filter(Boolean).join(', '); };
   const pad = n => String(n).padStart(2, '0'), ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, today = () => ymd(new Date());
   const addD = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
   const digits = v => String(v ?? '').replace(/\D/g, ''), won = n => Number(n || 0).toLocaleString('ko-KR'), dot = s => s.replace(/-/g, '.');
@@ -19,9 +22,9 @@
   let demoDone = false;
   A.loadFixes = async () => {
     if (DEMO) { if (!demoDone) { demoDone = true; const t = today(); list = [
-      { id: 'f1', log_date: addD(t, -3), vehicle_short_no: '3061', driver: '박재원', kind: 'repair', amount: 420000, odometer: 353980, shop: '(예시) 고양대형공업사', memo: '브레이크 패드 앞·뒤 교환', confirmed_on: addD(t, -3) },
+      { id: 'f1', log_date: addD(t, -3), vehicle_short_no: '3061', driver: '박재원', kind: 'repair', amount: 420000, odometer: 353980, shop: '(예시) 고양대형공업사', memo: '라이닝 전/후, 디스크', confirmed_on: addD(t, -3) },
       { id: 'f2', log_date: addD(t, -9), vehicle_short_no: '7573', driver: '황영환', kind: 'tire', amount: 1240000, odometer: 410200, shop: '(예시) 덕양타이어', memo: '뒤 타이어 4본 교체', confirmed_on: null },
-      { id: 'f3', log_date: addD(t, -40), vehicle_short_no: '3061', driver: '박재원', kind: 'repair', amount: 185000, odometer: 351200, shop: '(예시) 고양대형공업사', memo: '엔진오일 교환, 필터 교환', confirmed_on: addD(t, -39) }]; } return sort(); }
+      { id: 'f3', log_date: addD(t, -40), vehicle_short_no: '3061', driver: '박재원', kind: 'repair', amount: 185000, odometer: 351200, shop: '(예시) 고양대형공업사', memo: '엔진오일, 경유 휠타', confirmed_on: addD(t, -39) }]; } return sort(); }
     try { list = await A.allRows(() => sb.from('vehicle_logs').select(COLS).in('kind', ['repair', 'tire']).order('log_date', { ascending: false }).order('id')); sort(); }
     catch (e) { toast('정비 내역을 불러오지 못했습니다: ' + (e.message || e)); }
     return list;
@@ -59,7 +62,7 @@
   // ---------- 입력 창 ----------
   const lastOdo = (no, date, id) => list.filter(l => l.vehicle_short_no === no && l.odometer && l.id !== id && l.log_date <= date).sort((a, b) => b.log_date.localeCompare(a.log_date) || b.odometer - a.odometer)[0];
   function draw(r) {
-    const g = garage(), shops = [...new Set(list.map(l => l.shop).filter(Boolean))], ok = !!r.confirmed_on;
+    const g = garage(), mm = splitMemo(r.memo), shops = [...new Set(list.map(l => l.shop).filter(Boolean))], ok = !!r.confirmed_on;
     $('fxTitle').textContent = edit ? '정비 내역 고치기' : '정비 내역 넣기';
     $('fxBody').innerHTML = `
       <fieldset class="dp-set"><legend>① 버스 · 날짜</legend><div class="dp-two">
@@ -67,8 +70,9 @@
         <label>정비한 날짜<input id="fx_date" type="date" value="${esc(r.log_date)}" max="${today()}" /></label></div></fieldset>
       <fieldset class="dp-set"><legend>② 정비 내용</legend>
         <label>정비업체<input id="fx_shop" value="${esc(r.shop || '')}" list="dl-fx-shops" maxlength="60" placeholder="예: ○○공업사" autocomplete="off" /></label><datalist id="dl-fx-shops">${shops.map(s => `<option value="${esc(s)}"></option>`).join('')}</datalist>
-        <label>정비내역<textarea id="fx_memo" rows="3" maxlength="500" placeholder="예: 엔진오일 교환, 브레이크 패드 앞·뒤 교환">${esc(r.memo || '')}</textarea></label>
-        <div class="fx-quick" aria-label="자주 쓰는 정비내역">${QUICK.map(q => `<button type="button" class="a-btn" data-fxq="${q}">＋ ${q}</button>`).join('')}</div>
+        <div class="dp-lab">정비내역 <small>한 것을 모두 누르세요. 다시 누르면 빠집니다</small><div class="fx-items" id="fxItems">${ITEMS.map(q => `<button type="button" class="fx-item${mm.on.has(q) ? ' on' : ''}" data-fxq="${q}" aria-pressed="${mm.on.has(q)}">${q}</button>`).join('')}<button type="button" class="fx-item etc${mm.rest ? ' on' : ''}" data-fxetc aria-pressed="${!!mm.rest}">✏️ 기타 (직접 작성)</button></div></div>
+        <label id="fxEtcBox"${mm.rest ? '' : ' hidden'}>기타 내용<textarea id="fx_etc" rows="2" maxlength="400" placeholder="예: 뒤 타이어 4본 교체, 리프트 점검">${esc(mm.rest)}</textarea></label>
+        <p class="fx-sel" id="fxSel" aria-live="polite"></p>
         <div class="dp-two"><label>금액 (원)<input id="fx_amount" value="${r.amount || r.amount === 0 ? won(r.amount) : ''}" inputmode="numeric" placeholder="무상 수리면 0" /></label>
           <label>주행거리 (km)<input id="fx_odo" value="${r.odometer ? won(r.odometer) : ''}" inputmode="numeric" placeholder="예: 352,410" /></label></div>
         <p class="e-hint" id="fxOdoHint"></p>
@@ -79,9 +83,11 @@
         <label id="fxOkDate"${ok ? '' : ' hidden'}>확인한 날짜<input id="fx_ok" type="date" value="${esc(r.confirmed_on || today())}" max="${today()}" /></label>
         <p class="e-hint">기사님이 정비 내용을 보고 맞다고 하면 '기사 확인함'을 누르세요. 나중에 목록에서 눌러도 됩니다.</p></fieldset>
       ${edit ? '<button type="button" class="d-delete" id="fxDelete">이 정비 내역 삭제</button>' : ''}`;
-    hint(); $('fxEditor').hidden = false; document.body.style.overflow = 'hidden'; $('fxBody').scrollTop = 0;
+    hint(); sel(); $('fxEditor').hidden = false; document.body.style.overflow = 'hidden'; $('fxBody').scrollTop = 0;
   }
   const picked = g => { const b = $('fxBody').querySelector(`[data-fxg="${g}"] .on`); return b ? b.dataset.val : ''; };
+  const memoNow = () => joinMemo([...$('fxItems').querySelectorAll('[data-fxq].on')].map(b => b.dataset.fxq), $('fxEtcBox').hidden ? '' : $('fx_etc').value.trim().replace(/\s*\n+\s*/g, ', '));
+  function sel() { const m = memoNow(); $('fxSel').innerHTML = m ? `선택한 정비내역: <b>${esc(m)}</b>` : '아직 고른 정비내역이 없습니다.'; }
   function hint() { const no = $('fx_bus').value, l = no && lastOdo(no, $('fx_date').value || today(), edit && edit.id), n = Number(digits($('fx_odo').value)); const low = l && n && n < l.odometer;
     $('fxOdoHint').textContent = l ? `${low ? '⚠️ 지난 정비 때보다 적습니다. ' : ''}지난 정비: ${dot(l.log_date)} · ${won(l.odometer)}km${n && !low ? ` (그 뒤로 ${won(n - l.odometer)}km)` : ''}` : ''; $('fxOdoHint').classList.toggle('bad', !!low); return low; }
   const mainDriver = no => { const d = garage().drivers.find(x => x.active && x.vehicle_short_no === no); return d ? d.name : ''; };
@@ -99,14 +105,14 @@
   async function freeCard(l) { const t = (await cardsNear(l.log_date, Number(l.amount))).find(x => x.kind === 'skip' && x.note === CARD_NOTE); if (t) await setCard(t, { kind: l.kind, note: null }); }
 
   $('fxBody').addEventListener('click', async e => {
-    const q = e.target.closest('[data-fxq]'); if (q) { const m = $('fx_memo'); m.value = [m.value.trim(), q.dataset.fxq].filter(Boolean).join(', '); if (q.dataset.fxq.startsWith('타이어') && m.value === q.dataset.fxq) $('fxBody').querySelector('[data-fxg="kind"] [data-val="tire"]').click(); return; }
+    const q = e.target.closest('.fx-item'); if (q) { const on = q.classList.toggle('on'); q.setAttribute('aria-pressed', on); if (q.hasAttribute('data-fxetc')) { $('fxEtcBox').hidden = !on; if (on) $('fx_etc').focus(); } sel(); return; }
     const c = e.target.closest('.dp-chip'); if (c) { c.parentElement.querySelectorAll('.dp-chip').forEach(x => x.classList.toggle('on', x === c)); if (c.parentElement.dataset.fxg === 'ok') $('fxOkDate').hidden = !c.dataset.val; return; }
     if (e.target.id !== 'fxDelete' || !edit || !confirm('이 정비 내역을 삭제할까요? 비용에서도 빠집니다.')) return;
     const l = edit;
     try { if (!DEMO) { const { error } = await sb.from('vehicle_logs').delete().eq('id', l.id); if (error) throw error; } await freeCard(l); } catch (er) { return toast('삭제하지 못했습니다: ' + (er.message || er)); }
     list = list.filter(x => x.id !== l.id); close(); changed(); toast('삭제했습니다.');
   });
-  $('fxBody').addEventListener('input', e => { if (e.target.id === 'fx_odo') hint(); });
+  $('fxBody').addEventListener('input', e => { if (e.target.id === 'fx_odo') hint(); if (e.target.id === 'fx_etc') sel(); });
   $('fxBody').addEventListener('change', e => {
     if (e.target.id === 'fx_amount' || e.target.id === 'fx_odo') { const n = digits(e.target.value); e.target.value = n ? won(n) : ''; }
     if (e.target.id === 'fx_bus' && !edit) { const names = garage().drivers.map(d => d.name), cur = $('fx_driver').value.trim(); if (!cur || names.includes(cur)) $('fx_driver').value = mainDriver(e.target.value); }
@@ -115,10 +121,12 @@
   $('fxForm').addEventListener('submit', async e => {
     e.preventDefault(); const btn = $('fxSave'); if (btn.disabled) return;
     const v = id => $(id).value.trim(), ok = !!picked('ok');
-    const need = [['fx_bus', '버스를 골라 주세요.'], ['fx_date', '날짜를 넣어 주세요.'], ['fx_shop', '정비업체를 적어 주세요.'], ['fx_memo', '정비내역을 적어 주세요.'], ['fx_amount', '금액을 적어 주세요. 무상 수리면 0을 적으세요.'], ['fx_odo', '주행거리를 적어 주세요.'], ['fx_driver', '확인할 기사 이름을 적어 주세요.']]
+    const need = [['fx_bus', '버스를 골라 주세요.'], ['fx_date', '날짜를 넣어 주세요.'], ['fx_shop', '정비업체를 적어 주세요.'], ['fx_amount', '금액을 적어 주세요. 무상 수리면 0을 적으세요.'], ['fx_odo', '주행거리를 적어 주세요.'], ['fx_driver', '확인할 기사 이름을 적어 주세요.']]
       .find(([id]) => !(id === 'fx_amount' || id === 'fx_odo' ? digits(v(id)) : v(id)));
+    const memo = memoNow(), etcOn = !$('fxEtcBox').hidden && !$('fx_etc').value.trim();
+    if ((!need || ['fx_amount', 'fx_odo', 'fx_driver'].includes(need[0])) && (!memo || etcOn)) { toast(etcOn ? '기타 내용을 적어 주세요.' : '정비내역을 하나 이상 눌러 주세요.'); (etcOn ? $('fx_etc') : $('fxItems').firstElementChild).focus(); return; }
     if (need) { toast(need[1]); $(need[0]).focus(); return; }
-    const rec = { log_date: v('fx_date'), vehicle_short_no: v('fx_bus'), kind: picked('kind') || 'repair', shop: v('fx_shop'), memo: v('fx_memo'), amount: Number(digits(v('fx_amount'))), odometer: Number(digits(v('fx_odo'))), driver: v('fx_driver'), confirmed_on: ok ? v('fx_ok') || today() : null };
+    const rec = { log_date: v('fx_date'), vehicle_short_no: v('fx_bus'), kind: picked('kind') || 'repair', shop: v('fx_shop'), memo, amount: Number(digits(v('fx_amount'))), odometer: Number(digits(v('fx_odo'))), driver: v('fx_driver'), confirmed_on: ok ? v('fx_ok') || today() : null };
     if (!rec.odometer || rec.odometer > 5000000) { toast('주행거리를 확인해 주세요.'); $('fx_odo').focus(); return; }
     if (rec.log_date > today()) { toast('정비한 날짜가 오늘보다 뒤입니다.'); $('fx_date').focus(); return; }
     if (rec.confirmed_on && rec.confirmed_on < rec.log_date) { toast('확인한 날짜가 정비한 날짜보다 빠릅니다.'); $('fx_ok').focus(); return; }
@@ -164,7 +172,9 @@
   A.fixPrintHTML = no => { const one = no || bus, yr = no ? '' : year, wait = no ? '' : only, rows = (no ? list.filter(l => l.vehicle_short_no === no) : shown()).slice().sort((a, b) => a.log_date.localeCompare(b.log_date)), sum = rows.reduce((a, l) => a + Number(l.amount || 0), 0), v = garage().vehicles.find(x => x.short_no === one);
     return `<header class="glp-head"><div><small>(주)홍익관광복지재단</small><h1>${one ? esc(one) + ' 버스 ' : ''}차량 정비 내역</h1></div><p>${yr ? yr + '년' : '전체 기간'}${v ? ` · ${esc(v.plate || '')}` : one ? '' : ' · 전체 버스'}${wait ? ' · 기사 확인 전' : ''}<br />출력일 ${dot(today())}</p></header>
       <p class="glp-sum">정비 <b>${rows.length}건</b> · 합계 <b>${won(sum)}원</b> · 기사 확인 전 <b>${rows.filter(l => !l.confirmed_on).length}건</b></p>
-      <table class="glp-table fx-print"><thead><tr><th>No</th><th>날짜</th><th>버스</th><th>정비업체</th><th>정비내역</th><th>금액</th><th>주행거리</th><th>기사</th><th>기사 확인 (서명)</th></tr></thead><tbody>${rows.map((l, i) => `<tr><td>${i + 1}</td><td>${dot(l.log_date)}</td><td><b>${esc(l.vehicle_short_no || '-')}</b></td><td class="l">${esc(l.shop || '-')}</td><td class="l">${esc(l.memo || '-')}</td><td class="r">${won(l.amount)}</td><td class="r">${l.odometer ? won(l.odometer) + 'km' : '-'}</td><td>${esc(l.driver || '-')}</td><td class="sg">${l.confirmed_on ? `확인 ${dot(l.confirmed_on)}` : ''}</td></tr>`).join('') || '<tr><td colspan="9">정비 내역이 없습니다.</td></tr>'}</tbody>
-      <tfoot><tr><td colspan="5"><b>합계</b></td><td class="r"><b>${won(sum)}</b></td><td colspan="3"></td></tr></tfoot></table><p class="glp-foot">(주)홍익관광복지재단 · 02-3141-8500</p>`; };
+      ${A.fixPrintTable(rows)}<p class="glp-foot">(주)홍익관광복지재단 · 02-3141-8500</p>`; };
+  A.fixPrintTable = xs => { const rows = xs.slice().sort((a, b) => a.log_date.localeCompare(b.log_date)), sum = rows.reduce((a, l) => a + Number(l.amount || 0), 0);
+    return `<table class="glp-table fx-print"><thead><tr><th>No</th><th>날짜</th><th>버스</th><th>정비업체</th><th>정비내역</th><th>금액</th><th>주행거리</th><th>기사</th><th>기사 확인 (서명)</th></tr></thead><tbody>${rows.map((l, i) => `<tr><td>${i + 1}</td><td>${dot(l.log_date)}</td><td><b>${esc(l.vehicle_short_no || '-')}</b></td><td class="l">${esc(l.shop || '-')}</td><td class="l">${esc(l.memo || '-')}</td><td class="r">${won(l.amount)}</td><td class="r">${l.odometer ? won(l.odometer) + 'km' : '-'}</td><td>${esc(l.driver || '-')}</td><td class="sg">${l.confirmed_on ? `확인 ${dot(l.confirmed_on)}` : ''}</td></tr>`).join('') || '<tr><td colspan="9">정비 내역이 없습니다.</td></tr>'}</tbody>
+      <tfoot><tr><td colspan="5"><b>합계</b></td><td class="r"><b>${won(sum)}</b></td><td colspan="3"></td></tr></tfoot></table>`; };
   A._fix = { list: () => list, isFix };
 })();

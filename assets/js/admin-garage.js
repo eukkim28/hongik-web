@@ -14,10 +14,10 @@
   const won = n => Math.round(Number(n) || 0).toLocaleString('ko-KR');
   const money = v => Number(digits(v) || 0);
   const daysLeft = s => s ? Math.round((new Date(s + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 864e5) : null;
-  function dueBadge(label, s) {
+  function dueBadge(label, s, w = 30) {
     const n = daysLeft(s); if (n === null) return '';
-    const cls = n < 0 ? 'due-over' : n <= 30 ? 'due-soon' : 'due-ok';
-    const txt = n < 0 ? `${label} 만료 ${-n}일 지남` : n <= 30 ? `${label} ${n}일 남음` : `${label} ~${s.slice(2).replace(/-/g, '.')}`;
+    const cls = n < 0 ? 'due-over' : n <= w ? 'due-soon' : 'due-ok';
+    const txt = n < 0 ? `${label.replace('만료', '')} 만료 ${-n}일 지남` : n <= w ? `${label} ${n}일 남음` : `${label} ~${s.slice(2).replace(/-/g, '.')}`;
     return `<span class="due ${cls}">${txt}</span>`;
   }
   function fmtPhone(v) { const d = digits(v); if (d.length === 11) return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`; if (d.length === 10) return d.startsWith('02') ? `02-${d.slice(2, 6)}-${d.slice(6)}` : `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`; return String(v || '').trim(); }
@@ -41,8 +41,8 @@
   function addDays(n) { const d = new Date(); d.setDate(d.getDate() + n); return ymd(d); }
   async function load() {
     if (DEMO) {
-      vehicles = [{ id: 'v1', photo_url: '../assets/img/lift-side.webp', photos: [{ slot: 'right', url: '../assets/img/lift-side.webp' }, { slot: 'front', url: '../assets/img/lift-gen-premium-front.webp' }, { slot: 'interior', url: '../assets/img/lift-interior-34.webp' }, { slot: 'seat', url: '../assets/img/interior-44.webp' }, { slot: 'lift', url: '../assets/img/lift-in-use.webp' }, { slot: 'wc', url: '../assets/img/lift-wheelchair-space.webp' }], plate: '경기77바3061', short_no: '3061', vtype: '리프트', model: '기아 그랜버드', seats: 28, wheelchair_seats: 6, year: 2019, reg_date: '2019-03-12', insurer: '전국버스공제조합', insurance_fee: 4800000, insurance_period: '연', insurance_until: addDays(20), inspection_until: addDays(200), loan_company: '현대캐피탈', loan_monthly: 2350000, loan_until: addDays(400), loan_day: 25, extra_costs: [{ name: '차고지비', amount: 150000 }, { name: 'GPS·통신', amount: 22000 }], active: true },
-        { id: 'v2', photo_url: '../assets/img/fleet-premium-studio-v2.webp', plate: '경기70바7573', short_no: '7573', vtype: '우등', model: '기아 그랜버드', seats: 28, year: 2018, insurer: '전국버스공제조합', insurance_fee: 390000, insurance_period: '월', insurance_until: addDays(-3), loan_monthly: 0, extra_costs: [{ name: '차고지비', amount: 150000 }], active: true },
+      vehicles = [{ id: 'v1', photo_url: '../assets/img/lift-side.webp', photos: [{ slot: 'right', url: '../assets/img/lift-side.webp' }, { slot: 'front', url: '../assets/img/lift-gen-premium-front.webp' }, { slot: 'interior', url: '../assets/img/lift-interior-34.webp' }, { slot: 'seat', url: '../assets/img/interior-44.webp' }, { slot: 'lift', url: '../assets/img/lift-in-use.webp' }, { slot: 'wc', url: '../assets/img/lift-wheelchair-space.webp' }], plate: '경기77바3061', short_no: '3061', vtype: '리프트', model: '기아 그랜버드', seats: 28, wheelchair_seats: 6, year: 2019, reg_date: '2019-03-12', insurer: '전국버스공제조합', insurance_fee: 4800000, insurance_period: '연', insurance_until: addDays(20), inspection_until: addDays(200), checkup_until: addDays(12), age_until: addDays(900), fuel: '디젤', notice: '리프트 유압 소음 있음, 다음 점검 때 확인', memo: '복지관 정기 운행', loan_company: '현대캐피탈', loan_monthly: 2350000, loan_until: addDays(400), loan_day: 25, extra_costs: [{ name: '차고지비', amount: 150000 }, { name: 'GPS·통신', amount: 22000 }], active: true },
+        { id: 'v2', photo_url: '../assets/img/fleet-premium-studio-v2.webp', plate: '경기70바7573', short_no: '7573', vtype: '우등', model: '기아 그랜버드', seats: 28, year: 2018, insurer: '전국버스공제조합', insurance_fee: 390000, insurance_period: '월', insurance_until: addDays(-3), inspection_until: addDays(-2), age_until: addDays(60), fuel: 'CNG', loan_monthly: 0, extra_costs: [{ name: '차고지비', amount: 150000 }], active: true },
         { id: 'v3', plate: '경기76자3468', short_no: '3468', vtype: '일반', model: '현대 유니버스', seats: 45, year: 2017, insurance_fee: 0, loan_company: 'KB캐피탈', loan_monthly: 1800000, loan_until: addDays(-40), extra_costs: [], active: true }];
       vehicles.forEach(v => { v.monthly_fixed = fixedOf(v); });
       drivers = [{ id: 'd1', name: '박재원', phone: '01012345678', vehicle_short_no: '3061', emp_type: '정규', monthly_pay: 3800000, can_vtypes: ['리프트', '일반'], active: true },
@@ -100,19 +100,21 @@
   function render() {
     document.querySelectorAll('#gaTabs .dp-chip').forEach(b => b.classList.toggle('on', b.dataset.sub === sub));
     document.querySelectorAll('#gaDFilter .dp-chip').forEach(b => b.classList.toggle('on', b.dataset.f === dfilter));
-    $('gaAdd').textContent = sub === 'fix' ? '＋ 정비 내역 넣기' : sub === 'vehicles' ? '＋ 버스 추가' : '＋ 기사 추가';
-    $('fxBar').hidden = sub !== 'fix'; $('gaPrint').textContent = sub === 'fix' ? '🖨️ 표로 출력' : '🖨️ 출력';
+    $('gaAdd').textContent = sub === 'fix' ? '＋ 정비 내역 넣기' : sub === 'vehicles' ? '＋ 버스 추가' : '＋ 기사 추가'; $('gaAdd').hidden = sub === 'book';
+    $('fxBar').hidden = sub !== 'fix'; $('gaPrint').textContent = sub === 'fix' || sub === 'book' ? '🖨️ 표로 출력' : '🖨️ 출력';
     $('gaDrvBar').hidden = sub !== 'drivers';
     $('gaVBar').hidden = sub !== 'vehicles';
-    if (sub === 'fix') { $('gaAlert').hidden = true; A.renderFix(); } else if (sub === 'vehicles') renderVehicles(); else renderDrivers();
+    if (sub === 'fix') { $('gaAlert').hidden = true; A.renderFix(); } else if (sub === 'book') { renderAlert(); A.renderBook(); } else if (sub === 'vehicles') renderVehicles(); else renderDrivers();
   }
 
-  function renderVehicles() {
-    const on = vehicles.filter(v => v.active);
-    const alerts = on.flatMap(v => [['보험', v.insurance_until], ['검사', v.inspection_until]]
-      .filter(([, s]) => { const n = daysLeft(s); return n !== null && n <= 30; }).map(([l, s]) => `<b>${esc(v.short_no)}</b> ${dueBadge(l, s)}`));
+  const duesOf = v => [dueBadge('보험', v.insurance_until), dueBadge('검사', v.inspection_until), dueBadge('점검', v.checkup_until), dueBadge('차량만료', v.age_until, 90)].filter(s => s && !s.includes('due-ok'));
+  function renderAlert() {
+    const alerts = vehicles.filter(v => v.active).flatMap(v => duesOf(v).map(b => `<b>${esc(v.short_no)}</b> ${b}`));
     $('gaAlert').innerHTML = alerts.length ? `⚠️ 확인이 필요한 차량: ${alerts.join(' · ')}` : '';
     $('gaAlert').hidden = !alerts.length;
+  }
+  function renderVehicles() {
+    const on = vehicles.filter(v => v.active); renderAlert();
     const sum = f => on.reduce((a, v) => a + f(v), 0);
     const tIns = sum(insMonthly), tLoan = sum(v => loanOn(v) ? Number(v.loan_monthly) : 0), tExtra = sum(extraSum), tFixed = sum(fixedOf);
     $('gaCards').innerHTML = vehicles.length ? [
@@ -131,7 +133,7 @@
   function vehicleCards() {
     return `<div class="ga-cards">${vehicles.map(v => {
       const drv = drivers.filter(d => d.vehicle_short_no === v.short_no && d.active).map(d => d.name).join(', ');
-      const dues = [dueBadge('보험', v.insurance_until), dueBadge('검사', v.inspection_until)].filter(s => s && !s.includes('due-ok')).join(' ');
+      const dues = duesOf(v).join(' ');
       return `<button type="button" class="ga-card${v.active ? '' : ' inactive'}" data-id="${v.id}">
         <div class="ga-card-img">${v.photo_url ? `<img src="${esc(v.photo_url)}" alt="${esc(v.short_no)} 버스 사진" loading="lazy" />` : '<span>📷<small>사진 없음</small></span>'}${v.active ? '' : '<em>쉼</em>'}${photoList(v).length > 1 ? `<i class="ga-card-cnt">📷 ${photoList(v).length}</i>` : ''}</div>
         <div class="ga-card-body">
@@ -210,6 +212,7 @@
   $('gaNext').addEventListener('click', () => shiftMonth(1));
   $('gaList').addEventListener('click', e => {
     const el = e.target.closest('[data-id]'); if (!el) return;
+    if (sub === 'fix' || sub === 'book') return;
     if (sub === 'vehicles') openProfile(vehicles.find(x => x.id === el.dataset.id));
     else open(drivers.find(x => x.id === el.dataset.id));
   });
@@ -229,16 +232,17 @@
       tmp.innerHTML = vehicleTable(on, sum(insMonthly), sum(v => loanOn(v) ? Number(v.loan_monthly) : 0), sum(extraSum), sum(fixedOf));
       document.body.appendChild(tmp); table = tmp.querySelector('table');
     }
+    if (sub === 'book' && vehicles.length) { tmp = document.createElement('div'); tmp.style.cssText = 'position:absolute;left:-99999px;top:0;'; tmp.innerHTML = A.bookPrintHTML(); document.body.appendChild(tmp); table = tmp.querySelector('table'); }
     if (sub === 'fix' && table) { tmp = document.createElement('div'); tmp.style.cssText = 'position:absolute;left:-99999px;top:0;'; tmp.innerHTML = A.fixPrintHTML(); document.body.appendChild(tmp); table = tmp.querySelector('table'); }
     if (!table) { alert(sub === 'fix' ? '저장할 정비 내역이 없습니다.' : '먼저 등록해 주세요.'); return; }
-    const title = sub === 'fix' ? `홍익관광복지재단 ${A.fixTitle()}` : sub === 'vehicles' ? `홍익관광복지재단 버스 현황표 (${today()})` : `홍익관광복지재단 기사 관리표 (${$('gaMonth').textContent})`;
+    const title = sub === 'fix' ? `홍익관광복지재단 ${A.fixTitle()}` : sub === 'book' ? `홍익관광복지재단 차량 관리대장 (${today()})` : sub === 'vehicles' ? `홍익관광복지재단 버스 현황표 (${today()})` : `홍익관광복지재단 기사 관리표 (${$('gaMonth').textContent})`;
     const cellsOf = tr => [...tr.children].map(c => `<${c.tagName.toLowerCase()}${c.colSpan > 1 ? ` colspan="${c.colSpan}"` : ''}>${esc(c.innerText.replace(/\s*\n+\s*/g, ' / ').trim())}</${c.tagName.toLowerCase()}>`).join('');
     const html = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><style>td,th{border:1px solid #999;padding:4px 6px;mso-number-format:"\\@";}th{background:#EEF0F3;}</style></head><body><table>
       <tr><td colspan="15" style="font-size:16px;font-weight:bold;border:none;">${esc(title)}</td></tr>
       ${[...table.querySelectorAll('tr')].map(tr => `<tr>${cellsOf(tr)}</tr>`).join('')}</table></body></html>`;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' }));
-    a.download = `${sub === 'fix' ? '정비내역_' + today() : sub === 'vehicles' ? '버스현황표_' + today() : '기사관리표_' + month}.xls`; document.body.appendChild(a); a.click(); a.remove();
+    a.download = `${sub === 'fix' ? '정비내역_' + today() : sub === 'book' ? '차량관리대장_' + today() : sub === 'vehicles' ? '버스현황표_' + today() : '기사관리표_' + month}.xls`; document.body.appendChild(a); a.click(); a.remove();
     if (tmp) tmp.remove();
   });
 
@@ -325,6 +329,7 @@
   window.addEventListener('afterprint', () => document.body.classList.remove('print-ga'));
   $('gaPrint').addEventListener('click', async () => {
     if (sub === 'fix') A.printFix();
+    else if (sub === 'book') { if (!vehicles.length) { alert('먼저 버스를 등록해 주세요.'); return; } A.printBook(); }
     else if (sub === 'drivers') { await loadRuns(); if (withSec()) secAll = await loadAllSecrets(); printSheet(driverListHTML(), 'list'); }
     else { if (!vehicles.length) { alert('먼저 버스를 등록해 주세요.'); return; } printSheet(vehicleListHTML(), 'list'); }
   });
@@ -387,11 +392,10 @@
       </section>
 
       <div class="gp-grid">
-        <section class="gp-sec"><h3>🛡️ 보험 · 검사</h3><dl class="gp-dl">
+        <section class="gp-sec"><h3>🛡️ 보험</h3><dl class="gp-dl">
           ${row2('보험사', esc(v.insurer || '-'))}
           ${row2('보험료', ins ? `${won(ins)}원 <small>(${v.insurance_period === '월' ? '매달' : '1년'} · 한 달 ${won(insMonthly(v))}원)</small>` : '-')}
           ${row2('보험 만료', v.insurance_until ? esc(v.insurance_until.replace(/-/g, '.')) : '-')}
-          ${row2('정기검사 만료', v.inspection_until ? esc(v.inspection_until.replace(/-/g, '.')) : '-')}
         </dl></section>
         <section class="gp-sec"><h3>💳 할부</h3><dl class="gp-dl">
           ${Number(v.loan_monthly || 0) ? `
@@ -400,6 +404,8 @@
           ${row2('끝나는 날', v.loan_until ? `${esc(v.loan_until.replace(/-/g, '.'))} <small>${loanOn(v) ? `(${left}개월 남음 · 남은 금액 약 ${won(left * v.loan_monthly)}원)` : '(완납)'}</small>` : '-')}` : row2('할부', '없음')}
         </dl></section>
       </div>
+
+      ${A.bookSection(v)}
 
       ${A.fixSection(v.short_no)}
 
@@ -423,9 +429,7 @@
 
       <section class="gp-sec"><h3>⛽ ${+m}월 비용 기록 <small>(운행일지)</small></h3>
         ${lg.length ? `<div class="a-table-wrap"><table class="a-table ga-runs"><thead><tr><th>날짜</th><th>종류</th><th>금액</th><th>주유량 · 계기판</th></tr></thead><tbody>${lg.slice().sort((a, b) => a.log_date.localeCompare(b.log_date)).map(l => `<tr><td>${l.log_date.slice(5).replace('-', '/')}</td><td>${LOGK[l.kind] || esc((A.COSTS.find(c => c.k === l.kind) || {}).name || l.kind)}</td><td>${l.kind === 'odo' ? '-' : won(l.amount) + '원'}</td><td>${[l.liters ? l.liters + 'L' : '', l.odometer ? won(l.odometer) + 'km' : ''].filter(Boolean).join(' · ') || '-'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">이달 운행일지 기록이 없습니다.</p>'}
-      </section>
-
-      ${v.memo ? `<section class="gp-sec"><h3>📝 메모</h3><p>${esc(v.memo)}</p></section>` : ''}`;
+      </section>`;
   }
   function slotTile(v, k, label, p) {
     if (!p) return `<button type="button" class="gp-slot gp-slot-empty" data-up="${k}"><span>＋</span><b>${esc(label)}</b></button>`;
@@ -480,7 +484,7 @@
           + tr('차종류', esc(v.kind_label || '-')) + tr('좌석 · 정원', esc([v.seat_desc || (v.seats ? v.seats + '석' : ''), v.capacity ? `정원 ${v.capacity}명` : ''].filter(Boolean).join(' · ') || '-')) + tr('최초 등록일', dot(v.reg_date)))}
         ${box('담당 기사', drv.length ? drv.map(d => tr(esc(d.name), `${d.emp_type === '예비' ? '예비' : '정규'} · ${esc(fmtPhone(d.phone) || '-')}`)).join('') : tr('-', '지정된 기사 없음'))}
         ${box('보험 · 검사', tr('보험사', esc(v.insurer || '-')) + tr('보험료', ins ? `${won(ins)}원 (${v.insurance_period === '월' ? '매달' : '1년'})` : '-')
-          + tr('보험 만료', dot(v.insurance_until)) + tr('정기검사 만료', dot(v.inspection_until)))}
+          + tr('보험 만료', dot(v.insurance_until)) + tr('정기검사일', dot(v.inspection_until)) + tr('정기점검일', dot(v.checkup_until)) + tr('차량만료일', dot(v.age_until)) + tr('디젤 / CNG', esc(v.fuel || '-')))}
         ${box('할부', Number(v.loan_monthly || 0) ? tr('할부 회사', esc(v.loan_company || '-')) + tr('한 달 할부금', `${won(v.loan_monthly)}원${v.loan_day ? ` (매달 ${v.loan_day}일)` : ''}`)
           + tr('끝나는 날', v.loan_until ? `${dot(v.loan_until)} ${loanOn(v) ? `(${left}개월 남음)` : '(완납)'}` : '-') + (loanOn(v) && left ? tr('남은 금액(약)', `${won(left * v.loan_monthly)}원`) : '') : tr('할부', '없음'))}
         ${box('한 달 고정비', tr('보험료 (월 환산)', `${won(insMonthly(v))}원`) + tr('할부금', loanOn(v) ? `${won(v.loan_monthly)}원` : '0원')
@@ -488,7 +492,7 @@
         ${box(`${y}년 ${+m}월 운행 요약`, tr('운행일 · 건수', `${new Set(rs.map(x => x.date)).size}일 · ${rs.length}건`) + tr('배차표 금액', `${won(rs.reduce((a, x) => a + amountOf(x.amount), 0))}원`)
           + tr('운행일지 비용', `${won(lg.reduce((a, l) => a + Number(l.amount || 0), 0))}원 (${lg.length}건)`))}
       </div>
-      ${v.memo ? `<div class="gpp-box gpp-memo"><h3>메모</h3><p>${esc(v.memo)}</p></div>` : ''}
+      ${v.notice ? `<div class="gpp-box gpp-memo"><h3>특이사항</h3><p>${esc(v.notice)}</p></div>` : ''}${v.memo ? `<div class="gpp-box gpp-memo"><h3>비고</h3><p>${esc(v.memo)}</p></div>` : ''}
       <p class="gpp-foot">(주)홍익관광복지재단 · 02-3141-8500</p>`;
   }
   $('gpPrint').addEventListener('click', async () => {
@@ -596,7 +600,7 @@
         <label>보험사${inp('ga_insurer', r.insurer, '예: 전국버스공제조합')}</label>
         <div class="dp-lab">보험료 내는 방식${chips('insper', [['연', '1년에 한 번'], ['월', '매달']], r.insurance_period || '연')}</div>
         <label><span id="ga_ins_lab">보험료 (1년 금액, 원)</span>${moneyInp('ga_insfee', r.insurance_fee, '예: 4,800,000')}</label>
-        <div class="dp-two"><label>보험 만료일${inp('ga_ins', r.insurance_until, '', 'type="date"')}</label><label>정기검사 만료일${inp('ga_insp', r.inspection_until, '', 'type="date"')}</label></div>
+        <div class="dp-two"><label>보험 만료일${inp('ga_ins', r.insurance_until, '', 'type="date"')}</label><label>정기검사일${inp('ga_insp', r.inspection_until, '', 'type="date"')}</label></div>
       </fieldset>
       <fieldset class="dp-set"><legend>💳 할부 <small>(없으면 비워 두세요)</small></legend>
         <div class="dp-two"><label>할부 회사${inp('ga_loanco', r.loan_company, '예: 현대캐피탈')}</label><label>한 달 할부금 (원)${moneyInp('ga_loan', r.loan_monthly, '예: 2,350,000')}</label></div>
@@ -608,7 +612,7 @@
       </fieldset>
       <p class="ga-total">한 달 고정비 합계 <b id="ga_fixedsum">0원</b><small>보험(월 환산) + 할부금 + 기타 — 대시보드 이익 계산에 들어갑니다</small></p>
       <fieldset class="dp-set"><legend>기타</legend>
-        <label>메모${inp('ga_memo', r.memo, '특이사항')}</label>
+        <label>비고${inp('ga_memo', r.memo, '')}</label>
         <label class="a-check"><input type="checkbox" id="ga_active" ${r.active === false ? '' : 'checked'} /> 운행 중 (매각·장기 정비면 체크 해제)</label>
       </fieldset>`;
     } else {
@@ -756,6 +760,8 @@
   document.addEventListener('admin:tab', async e => { if (e.detail !== 'garage') return; if (!started) { started = true; await load(); } if (sub === 'drivers') await loadRuns(); if (sub === 'fix') await A.loadFixes(); render(); });
   // 정비 내역이 바뀌면 보고 있던 화면을 다시 그림
   A.printFix = no => printSheet(A.fixPrintHTML(no), 'list');
+  A.printBook = async id => { if (id) await A.loadFixes(); printSheet(A.bookPrintHTML(id), 'list'); };
+  document.addEventListener('admin:book', () => { if (prof) renderProfile(); render(); });
   A.showFix = () => { closeProfile(); sub = 'fix'; render(); };
   document.addEventListener('admin:fix', async () => { logsMonth = null; if (!started) return; if (prof) { await loadLogsM(); if (prof) renderProfile(); } if (sub === 'fix') render(); });
 })();
