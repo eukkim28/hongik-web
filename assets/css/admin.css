@@ -1244,8 +1244,8 @@ button.bz-r:focus-visible, .td-row:focus-visible, .vp-g:focus-visible, .td-card:
 .fx-dets { display: grid; gap: 8px; } .fx-dets[hidden] { display: none; } .fx-dets p { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); } .fx-dets p small { font-size: 14px; font-weight: 500; color: var(--muted); }
 .dp-set .fx-dets label { grid-template-columns: 108px minmax(0, 1fr); align-items: center; gap: 10px; } .dp-set .fx-dets input { height: 50px; font-size: 17px; }
 .fx-sel { margin: 0; padding: 12px 16px; border-radius: 12px; background: #F2F4F8; font-size: 16.5px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
-#fxBody textarea, #bkBody textarea { width: 100%; padding: 12px 16px; border: 2px solid var(--line); border-radius: 12px; font: inherit; font-size: 18px; line-height: 1.5; resize: vertical; } #fxBody textarea:focus, #bkBody textarea:focus { outline: 0; border-color: var(--blue); }
-#bkBody .e-hint, #fxBody .e-hint { font-size: 15px; } #fxBody .e-hint:empty { display: none; } #fxBody .e-hint.bad, .kpi .bad { color: #B3261E; font-weight: 700; } .fx-conf .dp-chip.on[data-val="1"] { background: #147A4B; border-color: #147A4B; }
+#fxBody textarea, #bkBody textarea, #vdBody textarea { width: 100%; padding: 12px 16px; border: 2px solid var(--line); border-radius: 12px; font: inherit; font-size: 18px; line-height: 1.5; resize: vertical; } #fxBody textarea:focus, #bkBody textarea:focus, #vdBody textarea:focus { outline: 0; border-color: var(--blue); }
+#vdBody .e-hint, #bkBody .e-hint, #fxBody .e-hint { font-size: 15px; } #fxBody .e-hint:empty { display: none; } #fxBody .e-hint.bad, .kpi .bad { color: #B3261E; font-weight: 700; } .fx-conf .dp-chip.on[data-val="1"] { background: #147A4B; border-color: #147A4B; }
 @media (max-width: 640px) {
   #gaTabs { flex-wrap: nowrap; width: 100%; } #gaTabs .dp-chip { flex: 1 1 0; min-width: 0; padding: 0 2px; font-size: 15px; letter-spacing: -.03em; }
   [data-panel="garage"] .ga-actions { flex-wrap: wrap; width: 100%; } [data-panel="garage"] .ga-actions .a-btn { flex: 1; white-space: nowrap; } [data-panel="garage"] .ga-actions .dp-add { flex: 1 0 100%; white-space: nowrap; }
@@ -1264,5 +1264,14 @@ button.bz-r:focus-visible, .td-row:focus-visible, .vp-g:focus-visible, .td-card:
   .bk-table { min-width: 0; } .bk-table td, .bk-table td.bk-t { white-space: normal; max-width: none; min-width: 0; } .bk-table td > * { grid-column: 2; justify-self: start; } .bk-d .due { margin: 0; }
 }
 @media print {
-  .bk-print td, .bk-print th { font-size: 8.5pt; } .bk-print td.l { min-width: 90pt; } .bk-info th { width: 11%; } .bk-h2 { margin: 0 0 4pt; font-size: 12pt; }
+  .bk-print td, .bk-print th { font-size: 8.5pt; } .bk-print td.nw { white-space: nowrap; } .bk-print td.l { min-width: 90pt; } .bk-info th { width: 11%; } .bk-h2 { margin: 0 0 4pt; font-size: 12pt; }
 }
+
+/* ---------- 차량·기사 › 부품 거래처 ---------- */
+#gaTabs .dp-chip { padding: 0 13px; }
+.vd-bar input { width: 100%; max-width: 560px; height: 52px; padding: 0 16px; border: 2px solid var(--line); border-radius: 12px; background: #fff; font: inherit; font-size: 17px; }
+.vd-bar input:focus { outline: 0; border-color: var(--blue); }
+.vd-tel { display: block; width: max-content; max-width: 100%; padding: 4px 0; color: var(--blue); font-weight: 700; white-space: nowrap; }
+.vd-un { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 16px; background: #FFF8E6; border-bottom: 1px solid var(--line); font-size: 16px; } .vd-un .a-btn { height: 44px; font-size: 16px; }
+.vd-fix { margin: 0; padding: 0; list-style: none; } .vd-fix li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px dashed var(--line); font-size: 16px; } .vd-fix li:last-child { border: 0; } .vd-fix span { overflow-wrap: anywhere; }
+@media (max-width: 640px) { #gaVView .dp-chip { font-size: 15px; letter-spacing: -.04em; padding: 0 2px; white-space: nowrap; } #gaTabs .dp-chip { padding: 0 2px; } #gaTabs .dp-chip:last-child:nth-child(odd) { grid-column: 1 / -1; } .vd-table { min-width: 0; } .vd-table td, .vd-table td.bk-t { white-space: normal; max-width: none; min-width: 0; } .vd-table td > * { grid-column: 2; justify-self: start; } .vd-tel { padding: 8px 0; } .vd-fix li { grid-template-columns: 1fr auto; } .vd-fix span { grid-column: 1 / -1; grid-row: 2; } }

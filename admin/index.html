@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>관리자 | 홍익관광복지재단</title>
   <link rel="stylesheet" href="../assets/css/site.css?v=68" />
-  <link rel="stylesheet" href="../assets/css/admin.css?v=73" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=74" />
 </head>
 <body class="admin">
 
@@ -364,6 +364,7 @@
           <button type="button" class="dp-chip" data-sub="drivers">👤 기사 관리표</button>
           <button type="button" class="dp-chip" data-sub="fix">🔧 정비 내역</button>
           <button type="button" class="dp-chip" data-sub="book">📒 차량 관리대장</button>
+          <button type="button" class="dp-chip" data-sub="vendor">🧰 부품 거래처</button>
         </div>
         <div class="ga-actions">
           <button class="a-btn dp-big" id="gaPrint">🖨️ 출력</button>
@@ -395,6 +396,7 @@
         <select id="fxYear" aria-label="기간 고르기"></select>
         <button type="button" class="dp-chip" id="fxWait" aria-pressed="false">기사 확인 전만 보기</button>
       </div>
+      <div class="dp-top ga-drv-bar vd-bar" id="vdBar" hidden><input type="search" id="vdQ" placeholder="🔍 업체 · 담당자 · 부품 이름으로 찾기 (예: 배터리)" aria-label="부품 거래처 찾기" autocomplete="off" /></div>
       <p class="ga-alert" id="gaAlert" hidden></p>
       <div class="kpis" id="gaCards" hidden></div>
       <div class="a-table-wrap ga-list" id="gaList"></div>
@@ -638,6 +640,7 @@
           <li>회사 버스를 한 대씩 등록하세요. <b>차량번호 끝 4자리</b>가 배차표 차량번호와 연결되어 버스별 실적이 계산됩니다.</li>
           <li>버스마다 <b>보험료</b>(1년에 한 번 내면 1년 금액, 매달 내면 한 달 금액), <b>할부금</b>(한 달 금액·끝나는 날), <b>기타 매달 나가는 돈</b>(차고지비·GPS 등, ＋ 항목 추가로 자유롭게)을 넣으면 <b>한 달 고정비</b>가 자동으로 더해집니다.</li>
           <li>표 맨 아래 <b>합계</b> 줄과 위쪽 카드에서 회사 전체 보험료·할부금·고정비를 한눈에 봅니다. 할부가 끝난 버스는 "완납"으로 바뀌고 합계에서 빠집니다.</li>
+          <li><b>🧰 부품 거래처</b>: 버스 수리 부품점과 정비소를 등록합니다. 업체 이름, 담당자·전화, 취급 부품, 주소, 사업자등록번호, 입금 계좌, 비고를 넣고, 위 <b>찾기</b> 칸에 "배터리"처럼 부품 이름을 적으면 그 부품을 파는 곳만 나옵니다. <b>거래 금액</b>은 정비 내역에서 업체 이름이 같은 기록을 자동으로 더합니다. 버스를 빌리는 손님 업체는 여기가 아니라 <b>거래처</b> 탭에 넣으세요.</li>
           <li><b>📒 차량 관리대장</b>: 버스를 누르면 <b>정기검사일 · 정기점검일 · 차량만료일 · 디젤/CNG · 특이사항 · 비고</b>를 넣고 고칩니다. 날짜는 <b>다음에 받을 날</b>을 넣으세요. <b>🖨️ 표로 출력</b>과 <b>📥 엑셀 저장</b>은 모든 버스를 한 표로 뽑고, 버스 프로필의 <b>🖨️ 관리대장 출력</b>은 그 버스의 관리대장과 정비 내역을 함께 뽑습니다.</li>
           <li>보험·정기검사·정기점검은 <b>30일 전부터</b>, 차량만료일은 <b>90일 전부터</b> 빨간 알림이 위에 뜹니다.</li>
           <li><b>🔧 정비 내역</b>: <b>＋ 정비 내역 넣기</b>를 누르고 <b>날짜 · 정비업체 · 정비내역 · 금액 · 주행거리 · 확인할 기사</b>를 모두 적어야 저장됩니다. 정비내역은 엔진오일·부동액·배터리 같은 <b>항목 버튼을 눌러</b> 고르고(여러 개 가능), 제품명·수량 같은 <b>상세 내용</b>은 아래에 나오는 그 항목 칸에 적으세요(안 적어도 됩니다). 목록에 없으면 <b>✏️ 기타 (직접 작성)</b>를 누르고 적으세요. 무상 수리면 금액에 0을 적으세요. 버스 프로필에서도 넣고 볼 수 있습니다.</li>
@@ -898,6 +901,16 @@
     </form>
   </aside>
 
+  <!-- 부품 거래처 입력 창 -->
+  <aside class="drawer editor dp-editor" id="vdEditor" hidden aria-label="부품 거래처">
+    <div class="drawer-bg" data-vdclose></div>
+    <form class="drawer-panel" id="vdForm" role="dialog" aria-modal="true" novalidate autocomplete="off">
+      <header><div><small>차량·기사 › 부품 거래처</small><h2 id="vdTitle"></h2></div><button type="button" class="d-close" data-vdclose aria-label="닫기">✕</button></header>
+      <div class="d-body" id="vdBody"></div>
+      <footer class="e-foot"><button type="button" class="a-btn dp-big" data-vdclose>취소</button><button type="submit" class="btn btn-primary dp-save" id="vdSave">저장</button></footer>
+    </form>
+  </aside>
+
   <!-- 차량 관리대장 고치는 창 -->
   <aside class="drawer editor dp-editor" id="bkEditor" hidden aria-label="차량 관리대장">
     <div class="drawer-bg" data-bkclose></div>
@@ -949,10 +962,11 @@
   <script src="../assets/js/admin-genre.js?v=64"></script>
   <script src="../assets/js/admin-costs.js?v=69"></script>
   <script src="../assets/js/admin-cards.js?v=69"></script>
-  <script src="../assets/js/admin-garage.js?v=72"></script>
+  <script src="../assets/js/admin-garage.js?v=74"></script>
   <script src="../assets/js/admin-logs.js?v=71"></script>
-  <script src="../assets/js/admin-fix.js?v=73"></script>
+  <script src="../assets/js/admin-fix.js?v=74"></script>
   <script src="../assets/js/admin-book.js?v=72"></script>
+  <script src="../assets/js/admin-vendor.js?v=74"></script>
   <script src="../assets/js/admin-biz.js?v=69"></script>
   <script src="../assets/js/admin-dispatch.js?v=70"></script>
   <script src="../assets/js/admin-drivers.js?v=70"></script>

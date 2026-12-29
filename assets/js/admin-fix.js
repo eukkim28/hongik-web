@@ -68,7 +68,7 @@
   // ---------- 입력 창 ----------
   const lastOdo = (no, date, id) => list.filter(l => l.vehicle_short_no === no && l.odometer && l.id !== id && l.log_date <= date).sort((a, b) => b.log_date.localeCompare(a.log_date) || b.odometer - a.odometer)[0];
   function draw(r) {
-    const g = garage(), mm = splitMemo(r.memo); dets = Object.fromEntries(mm.on); const shops = [...new Set(list.map(l => l.shop).filter(Boolean))], ok = !!r.confirmed_on;
+    const g = garage(), mm = splitMemo(r.memo); dets = Object.fromEntries(mm.on); const shops = [...new Set([...(A.vendorNames ? A.vendorNames() : []), ...list.map(l => l.shop).filter(Boolean)])], ok = !!r.confirmed_on;
     $('fxTitle').textContent = edit ? '정비 내역 고치기' : '정비 내역 넣기';
     $('fxBody').innerHTML = `
       <fieldset class="dp-set"><legend>① 버스 · 날짜</legend><div class="dp-two">
@@ -101,7 +101,7 @@
   function hint() { const no = $('fx_bus').value, l = no && lastOdo(no, $('fx_date').value || today(), edit && edit.id), n = Number(digits($('fx_odo').value)); const low = l && n && n < l.odometer;
     $('fxOdoHint').textContent = l ? `${low ? '⚠️ 지난 정비 때보다 적습니다. ' : ''}지난 정비: ${dot(l.log_date)} · ${won(l.odometer)}km${n && !low ? ` (그 뒤로 ${won(n - l.odometer)}km)` : ''}` : ''; $('fxOdoHint').classList.toggle('bad', !!low); return low; }
   const mainDriver = no => { const d = garage().drivers.find(x => x.active && x.vehicle_short_no === no); return d ? d.name : ''; };
-  A.openFix = async (row, pre) => { if (A.loadGarage && !garage().vehicles.length) await A.loadGarage(); if (!list.length) await A.loadFixes();
+  A.openFix = async (row, pre) => { if (A.loadGarage && !garage().vehicles.length) await A.loadGarage(); if (!list.length) await A.loadFixes(); if (A.loadVendors && !A.vendorsReady()) await A.loadVendors();
     edit = row ? list.find(l => l.id === row.id) || row : null; const no = (pre && pre.bus) || '';
     draw(edit || { log_date: (pre && pre.date) || today(), vehicle_short_no: no, kind: (pre && pre.kind) || 'repair', driver: mainDriver(no), amount: '' }); };
   const close = () => { $('fxEditor').hidden = true; edit = null; if ($('gaProfile').hidden) document.body.style.overflow = ''; };
@@ -186,5 +186,6 @@
   A.fixPrintTable = xs => { const rows = xs.slice().sort((a, b) => a.log_date.localeCompare(b.log_date)), sum = rows.reduce((a, l) => a + Number(l.amount || 0), 0);
     return `<table class="glp-table fx-print"><thead><tr><th>No</th><th>날짜</th><th>버스</th><th>정비업체</th><th>정비내역</th><th>금액</th><th>주행거리</th><th>기사</th><th>기사 확인 (서명)</th></tr></thead><tbody>${rows.map((l, i) => `<tr><td>${i + 1}</td><td>${dot(l.log_date)}</td><td><b>${esc(l.vehicle_short_no || '-')}</b></td><td class="l">${esc(l.shop || '-')}</td><td class="l">${esc(l.memo || '-')}</td><td class="r">${won(l.amount)}</td><td class="r">${l.odometer ? won(l.odometer) + 'km' : '-'}</td><td>${esc(l.driver || '-')}</td><td class="sg">${l.confirmed_on ? `확인 ${dot(l.confirmed_on)}` : ''}</td></tr>`).join('') || '<tr><td colspan="9">정비 내역이 없습니다.</td></tr>'}</tbody>
       <tfoot><tr><td colspan="5"><b>합계</b></td><td class="r"><b>${won(sum)}</b></td><td colspan="3"></td></tr></tfoot></table>`; };
+  A.fixItems = ITEMS;
   A._fix = { list: () => list, isFix };
 })();

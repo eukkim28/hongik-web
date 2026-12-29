@@ -100,11 +100,11 @@
   function render() {
     document.querySelectorAll('#gaTabs .dp-chip').forEach(b => b.classList.toggle('on', b.dataset.sub === sub));
     document.querySelectorAll('#gaDFilter .dp-chip').forEach(b => b.classList.toggle('on', b.dataset.f === dfilter));
-    $('gaAdd').textContent = sub === 'fix' ? '＋ 정비 내역 넣기' : sub === 'vehicles' ? '＋ 버스 추가' : '＋ 기사 추가'; $('gaAdd').hidden = sub === 'book';
-    $('fxBar').hidden = sub !== 'fix'; $('gaPrint').textContent = sub === 'fix' || sub === 'book' ? '🖨️ 표로 출력' : '🖨️ 출력';
+    $('gaAdd').textContent = sub === 'fix' ? '＋ 정비 내역 넣기' : sub === 'vendor' ? '＋ 거래처 추가' : sub === 'vehicles' ? '＋ 버스 추가' : '＋ 기사 추가'; $('gaAdd').hidden = sub === 'book';
+    $('fxBar').hidden = sub !== 'fix'; $('vdBar').hidden = sub !== 'vendor'; $('gaPrint').textContent = ['fix', 'book', 'vendor'].includes(sub) ? '🖨️ 표로 출력' : '🖨️ 출력';
     $('gaDrvBar').hidden = sub !== 'drivers';
     $('gaVBar').hidden = sub !== 'vehicles';
-    if (sub === 'fix') { $('gaAlert').hidden = true; A.renderFix(); } else if (sub === 'book') { renderAlert(); A.renderBook(); } else if (sub === 'vehicles') renderVehicles(); else renderDrivers();
+    if (sub === 'fix') { $('gaAlert').hidden = true; A.renderFix(); } else if (sub === 'book') { renderAlert(); A.renderBook(); } else if (sub === 'vendor') { $('gaAlert').hidden = true; A.renderVendor(); } else if (sub === 'vehicles') renderVehicles(); else renderDrivers();
   }
 
   const duesOf = v => [dueBadge('보험', v.insurance_until), dueBadge('검사', v.inspection_until), dueBadge('점검', v.checkup_until), dueBadge('차량만료', v.age_until, 90)].filter(s => s && !s.includes('due-ok'));
@@ -205,19 +205,19 @@
       <tfoot><tr class="lg-total"><td colspan="3"><b>합계</b></td><td class="money"><b>${list.reduce((a, d) => a + runDays(d.name), 0)}일</b></td><td></td><td class="money ga-fixed"><b>${won(list.filter(d => d.active).reduce((a, d) => a + payOf(d), 0))}원</b></td><td colspan="2"></td></tr></tfoot></table>`;
   }
 
-  $('gaTabs').addEventListener('click', async e => { const b = e.target.closest('[data-sub]'); if (!b) return; sub = b.dataset.sub; if (sub === 'drivers') await loadRuns(); if (sub === 'fix') await A.loadFixes(); render(); });
+  $('gaTabs').addEventListener('click', async e => { const b = e.target.closest('[data-sub]'); if (!b) return; sub = b.dataset.sub; if (sub === 'drivers') await loadRuns(); if (sub === 'fix') await A.loadFixes(); if (sub === 'vendor') await Promise.all([A.loadFixes(), A.loadVendors()]); render(); });
   $('gaDFilter').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { dfilter = b.dataset.f; render(); } });
   const shiftMonth = async d => { const [y, m] = month.split('-').map(Number); const t = new Date(y, m - 1 + d, 1); month = `${t.getFullYear()}-${pad(t.getMonth() + 1)}`; await loadRuns(); render(); };
   $('gaPrev').addEventListener('click', () => shiftMonth(-1));
   $('gaNext').addEventListener('click', () => shiftMonth(1));
   $('gaList').addEventListener('click', e => {
     const el = e.target.closest('[data-id]'); if (!el) return;
-    if (sub === 'fix' || sub === 'book') return;
+    if (['fix', 'book', 'vendor'].includes(sub)) return;
     if (sub === 'vehicles') openProfile(vehicles.find(x => x.id === el.dataset.id));
     else open(drivers.find(x => x.id === el.dataset.id));
   });
   $('gaVView').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; vview = b.dataset.v; try { localStorage.setItem('hongik_ga_view', vview); } catch (er) {} render(); });
-  $('gaAdd').addEventListener('click', () => (sub === 'fix' ? A.newFix() : open(null)));
+  $('gaAdd').addEventListener('click', () => (sub === 'fix' ? A.newFix() : sub === 'vendor' ? A.newVendor() : open(null)));
   $('gaExcel').addEventListener('click', async () => {
     let table = $('gaList').querySelector('table'), tmp = null;
     if (sub === 'drivers') {
@@ -232,17 +232,18 @@
       tmp.innerHTML = vehicleTable(on, sum(insMonthly), sum(v => loanOn(v) ? Number(v.loan_monthly) : 0), sum(extraSum), sum(fixedOf));
       document.body.appendChild(tmp); table = tmp.querySelector('table');
     }
+    if (sub === 'vendor') { table = null; if (A.vendorCount()) { tmp = document.createElement('div'); tmp.style.cssText = 'position:absolute;left:-99999px;top:0;'; tmp.innerHTML = A.vendorPrintHTML(); document.body.appendChild(tmp); table = tmp.querySelector('table'); } }
     if (sub === 'book' && vehicles.length) { tmp = document.createElement('div'); tmp.style.cssText = 'position:absolute;left:-99999px;top:0;'; tmp.innerHTML = A.bookPrintHTML(); document.body.appendChild(tmp); table = tmp.querySelector('table'); }
     if (sub === 'fix' && table) { tmp = document.createElement('div'); tmp.style.cssText = 'position:absolute;left:-99999px;top:0;'; tmp.innerHTML = A.fixPrintHTML(); document.body.appendChild(tmp); table = tmp.querySelector('table'); }
     if (!table) { alert(sub === 'fix' ? '저장할 정비 내역이 없습니다.' : '먼저 등록해 주세요.'); return; }
-    const title = sub === 'fix' ? `홍익관광복지재단 ${A.fixTitle()}` : sub === 'book' ? `홍익관광복지재단 차량 관리대장 (${today()})` : sub === 'vehicles' ? `홍익관광복지재단 버스 현황표 (${today()})` : `홍익관광복지재단 기사 관리표 (${$('gaMonth').textContent})`;
+    const title = sub === 'fix' ? `홍익관광복지재단 ${A.fixTitle()}` : sub === 'vendor' ? `홍익관광복지재단 부품 거래처 (${today()})` : sub === 'book' ? `홍익관광복지재단 차량 관리대장 (${today()})` : sub === 'vehicles' ? `홍익관광복지재단 버스 현황표 (${today()})` : `홍익관광복지재단 기사 관리표 (${$('gaMonth').textContent})`;
     const cellsOf = tr => [...tr.children].map(c => `<${c.tagName.toLowerCase()}${c.colSpan > 1 ? ` colspan="${c.colSpan}"` : ''}>${esc(c.innerText.replace(/\s*\n+\s*/g, ' / ').trim())}</${c.tagName.toLowerCase()}>`).join('');
     const html = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><style>td,th{border:1px solid #999;padding:4px 6px;mso-number-format:"\\@";}th{background:#EEF0F3;}</style></head><body><table>
       <tr><td colspan="15" style="font-size:16px;font-weight:bold;border:none;">${esc(title)}</td></tr>
       ${[...table.querySelectorAll('tr')].map(tr => `<tr>${cellsOf(tr)}</tr>`).join('')}</table></body></html>`;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' }));
-    a.download = `${sub === 'fix' ? '정비내역_' + today() : sub === 'book' ? '차량관리대장_' + today() : sub === 'vehicles' ? '버스현황표_' + today() : '기사관리표_' + month}.xls`; document.body.appendChild(a); a.click(); a.remove();
+    a.download = `${sub === 'fix' ? '정비내역_' + today() : sub === 'vendor' ? '부품거래처_' + today() : sub === 'book' ? '차량관리대장_' + today() : sub === 'vehicles' ? '버스현황표_' + today() : '기사관리표_' + month}.xls`; document.body.appendChild(a); a.click(); a.remove();
     if (tmp) tmp.remove();
   });
 
@@ -329,6 +330,7 @@
   window.addEventListener('afterprint', () => document.body.classList.remove('print-ga'));
   $('gaPrint').addEventListener('click', async () => {
     if (sub === 'fix') A.printFix();
+    else if (sub === 'vendor') { if (!A.vendorCount()) { alert('출력할 거래처가 없습니다.'); return; } printSheet(A.vendorPrintHTML(), 'list'); }
     else if (sub === 'book') { if (!vehicles.length) { alert('먼저 버스를 등록해 주세요.'); return; } A.printBook(); }
     else if (sub === 'drivers') { await loadRuns(); if (withSec()) secAll = await loadAllSecrets(); printSheet(driverListHTML(), 'list'); }
     else { if (!vehicles.length) { alert('먼저 버스를 등록해 주세요.'); return; } printSheet(vehicleListHTML(), 'list'); }
@@ -757,7 +759,7 @@
   });
 
   let started = false;
-  document.addEventListener('admin:tab', async e => { if (e.detail !== 'garage') return; if (!started) { started = true; await load(); } if (sub === 'drivers') await loadRuns(); if (sub === 'fix') await A.loadFixes(); render(); });
+  document.addEventListener('admin:tab', async e => { if (e.detail !== 'garage') return; if (!started) { started = true; await load(); } if (sub === 'drivers') await loadRuns(); if (sub === 'fix') await A.loadFixes(); if (sub === 'vendor') await Promise.all([A.loadFixes(), A.loadVendors()]); render(); });
   // 정비 내역이 바뀌면 보고 있던 화면을 다시 그림
   A.printFix = no => printSheet(A.fixPrintHTML(no), 'list');
   A.printBook = async id => { if (id) await A.loadFixes(); printSheet(A.bookPrintHTML(id), 'list'); };
