@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>관리자 | 홍익관광복지재단</title>
   <link rel="stylesheet" href="../assets/css/site.css?v=68" />
-  <link rel="stylesheet" href="../assets/css/admin.css?v=70" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=71" />
 </head>
 <body class="admin">
 
@@ -359,9 +359,10 @@
     <!-- 차량·기사 -->
     <main class="a-main dp" data-panel="garage" hidden>
       <div class="dp-top">
-        <div class="dp-chips" id="gaTabs" style="max-width:480px">
+        <div class="dp-chips" id="gaTabs">
           <button type="button" class="dp-chip on" data-sub="vehicles">🚌 버스 현황표</button>
           <button type="button" class="dp-chip" data-sub="drivers">👤 기사 관리표</button>
+          <button type="button" class="dp-chip" data-sub="fix">🔧 정비 내역</button>
         </div>
         <div class="ga-actions">
           <button class="a-btn dp-big" id="gaPrint">🖨️ 출력</button>
@@ -387,6 +388,11 @@
           <div class="dp-date"><strong id="gaMonth"></strong></div>
           <button class="dp-arrow" id="gaNext" aria-label="다음 달">▶</button>
         </div>
+      </div>
+      <div class="dp-top ga-drv-bar fx-bar" id="fxBar" hidden>
+        <select id="fxBus" aria-label="버스 고르기"></select>
+        <select id="fxYear" aria-label="기간 고르기"></select>
+        <button type="button" class="dp-chip" id="fxWait" aria-pressed="false">기사 확인 전만 보기</button>
       </div>
       <p class="ga-alert" id="gaAlert" hidden></p>
       <div class="kpis" id="gaCards" hidden></div>
@@ -632,6 +638,10 @@
           <li>버스마다 <b>보험료</b>(1년에 한 번 내면 1년 금액, 매달 내면 한 달 금액), <b>할부금</b>(한 달 금액·끝나는 날), <b>기타 매달 나가는 돈</b>(차고지비·GPS 등, ＋ 항목 추가로 자유롭게)을 넣으면 <b>한 달 고정비</b>가 자동으로 더해집니다.</li>
           <li>표 맨 아래 <b>합계</b> 줄과 위쪽 카드에서 회사 전체 보험료·할부금·고정비를 한눈에 봅니다. 할부가 끝난 버스는 "완납"으로 바뀌고 합계에서 빠집니다.</li>
           <li>보험·정기검사 만료일을 넣어 두면 <b>30일 전부터 빨간 알림</b>이 위에 뜹니다.</li>
+          <li><b>🔧 정비 내역</b>: <b>＋ 정비 내역 넣기</b>를 누르고 <b>날짜 · 정비업체 · 정비내역 · 금액 · 주행거리 · 확인할 기사</b>를 모두 적어야 저장됩니다. 무상 수리면 금액에 0을 적으세요. 버스 프로필에서도 넣고 볼 수 있습니다.</li>
+          <li>기사님이 정비 내용을 보고 맞다고 하면 목록의 <b>확인 전 · 눌러서 확인</b>을 누르세요. 확인한 날짜가 남습니다. <b>기사 확인 전만 보기</b>로 남은 건만 모아 볼 수 있습니다. </li>
+          <li><b>🖨️ 표로 출력</b>을 누르면 정비 내역이 <b>A4 가로 표</b>로 인쇄됩니다(PDF 저장도 됩니다). 버스·기간·기사 확인 전만 보기를 고르면 고른 것만 나옵니다. 버스 프로필의 <b>🖨️ 표로 출력</b>은 그 버스의 전체 기간을 뽑습니다. 확인 전인 줄은 <b>기사 서명 칸</b>이 비어 있어 종이로 서명을 받을 수 있습니다.</li>
+          <li>정비비는 <b>운행일지와 대시보드 비용·이익</b>에 자동으로 들어가니 다른 곳에 또 적지 마세요. 법카 엑셀에 같은 금액이 이미 있으면 저장할 때 물어보고, 확인을 누르면 카드 쪽을 빼서 한 번만 계산합니다.</li>
           <li><b>👤 기사 관리표</b>: 기사마다 <b>정규 기사 / 예비 기사</b>를 고르세요. 정규는 한 달 급여, 예비는 <b>일당</b>을 넣습니다.</li>
           <li>기사 창 아래 <b>🔒 주민등록번호 · 면허번호</b>는 <b>👁 눌러서 보기</b>를 눌러야 보이고, 고친 뒤 저장하면 됩니다. 로그인한 관리자만 볼 수 있습니다. 출력·엑셀에 넣으려면 기사 관리표 위쪽 <b>🔒 출력·엑셀에 주민등록번호·면허번호 넣기</b>에 체크하세요(기사 관리표 출력·엑셀, 운행 명세 출력에 함께 나옵니다). 출력물은 회사 밖으로 나가지 않게 보관하세요. 면허 종류(1종 대형 등)는 "기타" 칸에 따로 적습니다.</li>
           <li>예비 기사는 <b>배차표 기사 이름</b>으로 그달 운행일을 자동으로 세서 <b>일당 × 운행일 = 지급 예정액</b>을 보여 줍니다. ◀ ▶로 달을 바꾸고, 기사 줄을 누르면 그달 운행 내역이 나옵니다.</li>
@@ -876,6 +886,16 @@
     </form>
   </aside>
 
+  <!-- 정비 내역 입력 창 -->
+  <aside class="drawer editor dp-editor" id="fxEditor" hidden aria-label="차량 정비 내역">
+    <div class="drawer-bg" data-fxclose></div>
+    <form class="drawer-panel" id="fxForm" role="dialog" aria-modal="true" novalidate autocomplete="off">
+      <header><div><small>차량·기사</small><h2 id="fxTitle"></h2></div><button type="button" class="d-close" data-fxclose aria-label="닫기">✕</button></header>
+      <div class="d-body" id="fxBody"></div>
+      <footer class="e-foot"><button type="button" class="a-btn dp-big" data-fxclose>취소</button><button type="submit" class="btn btn-primary dp-save" id="fxSave">저장</button></footer>
+    </form>
+  </aside>
+
   <!-- 견적서·청구서 인쇄용 (화면에는 안 보임) -->
   <section class="dc-print" id="dcPrintSheet" aria-hidden="true"></section>
 
@@ -913,12 +933,13 @@
   <script src="../assets/js/time-input.js?v=56"></script>
   <script src="../assets/js/receipt.js?v=57"></script>
   <script src="../assets/js/to-top.js?v=1"></script>
-  <script src="../assets/js/admin.js?v=70"></script>
+  <script src="../assets/js/admin.js?v=71"></script>
   <script src="../assets/js/admin-genre.js?v=64"></script>
   <script src="../assets/js/admin-costs.js?v=69"></script>
   <script src="../assets/js/admin-cards.js?v=69"></script>
-  <script src="../assets/js/admin-garage.js?v=44"></script>
-  <script src="../assets/js/admin-logs.js?v=69"></script>
+  <script src="../assets/js/admin-garage.js?v=71"></script>
+  <script src="../assets/js/admin-logs.js?v=71"></script>
+  <script src="../assets/js/admin-fix.js?v=71"></script>
   <script src="../assets/js/admin-biz.js?v=69"></script>
   <script src="../assets/js/admin-dispatch.js?v=70"></script>
   <script src="../assets/js/admin-drivers.js?v=70"></script>

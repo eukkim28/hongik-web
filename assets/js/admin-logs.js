@@ -61,7 +61,7 @@
         <td><b>${esc(l.vehicle_short_no || '-')}</b><small>${esc(l.driver || '')}</small></td>
         <td class="money"><b>${l.kind === 'odo' ? '-' : won(l.amount) + '원'}</b>${l.liters ? `<small>${Number(l.liters)}L</small>` : ''}</td>
         <td>${l.odometer ? Number(l.odometer).toLocaleString('ko-KR') + 'km' : ''}</td>
-        <td class="note">${esc(l.memo || '')}</td>
+        <td class="note">${esc([l.shop, l.memo].filter(Boolean).join(' · '))}</td>
       </tr>`).join('');
     $('lgEmpty').hidden = list.length > 0;
     $('lgListWrap').hidden = list.length === 0;
@@ -104,11 +104,13 @@
     $('lgeBody').querySelector('.lg-liters').hidden = k !== 'fuel';
     $('lgeBody').querySelector('.lg-odo').hidden = !(k === 'odo' || k === 'fuel');
   }
-  A.openLog = async (k, no) => { if (A.loadGarage && !garage().vehicles.length) await A.loadGarage(); open(null, k); if (no && [...$('lg_bus').options].some(o => o.value === no)) $('lg_bus').value = no; };   // 대시보드에서 바로 입력
+  const isFix = k => k === 'repair' || k === 'tire';   // 정비·타이어는 정비 내역 창(admin-fix.js)에서 적음
+  A.openLog = async (k, no) => { if (isFix(k)) return A.openFix(null, { kind: k, bus: no }); if (A.loadGarage && !garage().vehicles.length) await A.loadGarage(); open(null, k); if (no && [...$('lg_bus').options].some(o => o.value === no)) $('lg_bus').value = no; };   // 대시보드에서 바로 입력
   const close = () => { $('lgEditor').hidden = true; document.body.style.overflow = ''; edit = null; };
   document.querySelectorAll('[data-lgclose]').forEach(el => el.addEventListener('click', close));
   $('lgeBody').addEventListener('click', async e => {
     const chip = e.target.closest('.dp-chip');
+    if (chip && !edit && isFix(chip.dataset.val)) { const pre = { kind: chip.dataset.val, bus: $('lg_bus').value, date: $('lg_date').value }; close(); A.openFix(null, pre); return; }
     if (chip) { chip.parentElement.querySelectorAll('.dp-chip').forEach(c => c.classList.toggle('on', c === chip)); syncKind(); return; }
     if (e.target.id !== 'lgeDelete' || !edit) return;
     if (!confirm('이 기록을 삭제할까요?')) return;
@@ -143,8 +145,9 @@
 
   // ---------- 조작 ----------
   $('lgAdd').addEventListener('click', () => open(null));
-  document.querySelectorAll('[data-lgquick]').forEach(b => b.addEventListener('click', () => open(null, b.dataset.lgquick)));
-  $('lgRows').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) open(logs.find(l => l.id === tr.dataset.id)); });
+  document.querySelectorAll('[data-lgquick]').forEach(b => b.addEventListener('click', () => (isFix(b.dataset.lgquick) ? A.openFix(null, { kind: b.dataset.lgquick, bus }) : open(null, b.dataset.lgquick))));
+  $('lgRows').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (!tr) return; const l = logs.find(x => x.id === tr.dataset.id); if (isFix(l.kind)) A.openFix(l); else open(l); });
+  document.addEventListener('admin:fix', async () => { if (started) { await load(); render(); } });
   $('lgPrev').addEventListener('click', async () => { month = addM(month, -1); await load(); render(); });
   $('lgNext').addEventListener('click', async () => { month = addM(month, 1); await load(); render(); });
   $('lgBus').addEventListener('change', e => { bus = e.target.value; render(); });
@@ -177,7 +180,7 @@
       <h2 class="lgp-h">기록 목록 <small>(날짜순 · 금액 단위: 원)</small></h2>
       <table class="glp-table"><thead><tr><th>No</th><th>날짜</th><th>종류</th><th>버스</th><th>기사</th><th>금액</th><th>주유량</th><th>계기판</th><th>메모</th></tr></thead><tbody>
         ${list.map((l, i) => `<tr><td>${i + 1}</td><td>${+l.log_date.slice(5, 7)}/${+l.log_date.slice(8)} (${dow(l.log_date)})</td><td>${KIND[l.kind] ? KIND[l.kind].name : esc(l.kind)}</td><td>${esc(l.vehicle_short_no || '-')}</td><td>${esc(l.driver || '-')}</td>
-          <td class="r">${l.kind === 'odo' ? '-' : won(l.amount)}</td><td class="r">${l.liters ? Number(l.liters) + 'L' : '-'}</td><td class="r">${l.odometer ? Number(l.odometer).toLocaleString('ko-KR') + 'km' : '-'}</td><td class="l">${esc(l.memo || '')}</td></tr>`).join('') || '<tr><td colspan="9">기록이 없습니다.</td></tr>'}
+          <td class="r">${l.kind === 'odo' ? '-' : won(l.amount)}</td><td class="r">${l.liters ? Number(l.liters) + 'L' : '-'}</td><td class="r">${l.odometer ? Number(l.odometer).toLocaleString('ko-KR') + 'km' : '-'}</td><td class="l">${esc([l.shop, l.memo].filter(Boolean).join(' · '))}</td></tr>`).join('') || '<tr><td colspan="9">기록이 없습니다.</td></tr>'}
       </tbody></table>
       <div class="glp-sign"><div><span>작성</span><i></i></div><div><span>확인</span><i></i></div></div>
       <p class="glp-foot">(주)홍익관광복지재단 · 02-3141-8500</p>`;

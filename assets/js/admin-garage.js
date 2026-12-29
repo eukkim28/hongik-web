@@ -100,10 +100,11 @@
   function render() {
     document.querySelectorAll('#gaTabs .dp-chip').forEach(b => b.classList.toggle('on', b.dataset.sub === sub));
     document.querySelectorAll('#gaDFilter .dp-chip').forEach(b => b.classList.toggle('on', b.dataset.f === dfilter));
-    $('gaAdd').textContent = sub === 'vehicles' ? '＋ 버스 추가' : '＋ 기사 추가';
+    $('gaAdd').textContent = sub === 'fix' ? '＋ 정비 내역 넣기' : sub === 'vehicles' ? '＋ 버스 추가' : '＋ 기사 추가';
+    $('fxBar').hidden = sub !== 'fix'; $('gaPrint').textContent = sub === 'fix' ? '🖨️ 표로 출력' : '🖨️ 출력';
     $('gaDrvBar').hidden = sub !== 'drivers';
     $('gaVBar').hidden = sub !== 'vehicles';
-    if (sub === 'vehicles') renderVehicles(); else renderDrivers();
+    if (sub === 'fix') { $('gaAlert').hidden = true; A.renderFix(); } else if (sub === 'vehicles') renderVehicles(); else renderDrivers();
   }
 
   function renderVehicles() {
@@ -202,7 +203,7 @@
       <tfoot><tr class="lg-total"><td colspan="3"><b>합계</b></td><td class="money"><b>${list.reduce((a, d) => a + runDays(d.name), 0)}일</b></td><td></td><td class="money ga-fixed"><b>${won(list.filter(d => d.active).reduce((a, d) => a + payOf(d), 0))}원</b></td><td colspan="2"></td></tr></tfoot></table>`;
   }
 
-  $('gaTabs').addEventListener('click', async e => { const b = e.target.closest('[data-sub]'); if (!b) return; sub = b.dataset.sub; if (sub === 'drivers') await loadRuns(); render(); });
+  $('gaTabs').addEventListener('click', async e => { const b = e.target.closest('[data-sub]'); if (!b) return; sub = b.dataset.sub; if (sub === 'drivers') await loadRuns(); if (sub === 'fix') await A.loadFixes(); render(); });
   $('gaDFilter').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { dfilter = b.dataset.f; render(); } });
   const shiftMonth = async d => { const [y, m] = month.split('-').map(Number); const t = new Date(y, m - 1 + d, 1); month = `${t.getFullYear()}-${pad(t.getMonth() + 1)}`; await loadRuns(); render(); };
   $('gaPrev').addEventListener('click', () => shiftMonth(-1));
@@ -213,7 +214,7 @@
     else open(drivers.find(x => x.id === el.dataset.id));
   });
   $('gaVView').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; vview = b.dataset.v; try { localStorage.setItem('hongik_ga_view', vview); } catch (er) {} render(); });
-  $('gaAdd').addEventListener('click', () => open(null));
+  $('gaAdd').addEventListener('click', () => (sub === 'fix' ? A.newFix() : open(null)));
   $('gaExcel').addEventListener('click', async () => {
     let table = $('gaList').querySelector('table'), tmp = null;
     if (sub === 'drivers') {
@@ -228,15 +229,16 @@
       tmp.innerHTML = vehicleTable(on, sum(insMonthly), sum(v => loanOn(v) ? Number(v.loan_monthly) : 0), sum(extraSum), sum(fixedOf));
       document.body.appendChild(tmp); table = tmp.querySelector('table');
     }
-    if (!table) { alert('먼저 등록해 주세요.'); return; }
-    const title = sub === 'vehicles' ? `홍익관광복지재단 버스 현황표 (${today()})` : `홍익관광복지재단 기사 관리표 (${$('gaMonth').textContent})`;
+    if (sub === 'fix' && table) { tmp = document.createElement('div'); tmp.style.cssText = 'position:absolute;left:-99999px;top:0;'; tmp.innerHTML = A.fixPrintHTML(); document.body.appendChild(tmp); table = tmp.querySelector('table'); }
+    if (!table) { alert(sub === 'fix' ? '저장할 정비 내역이 없습니다.' : '먼저 등록해 주세요.'); return; }
+    const title = sub === 'fix' ? `홍익관광복지재단 ${A.fixTitle()}` : sub === 'vehicles' ? `홍익관광복지재단 버스 현황표 (${today()})` : `홍익관광복지재단 기사 관리표 (${$('gaMonth').textContent})`;
     const cellsOf = tr => [...tr.children].map(c => `<${c.tagName.toLowerCase()}${c.colSpan > 1 ? ` colspan="${c.colSpan}"` : ''}>${esc(c.innerText.replace(/\s*\n+\s*/g, ' / ').trim())}</${c.tagName.toLowerCase()}>`).join('');
     const html = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><style>td,th{border:1px solid #999;padding:4px 6px;mso-number-format:"\\@";}th{background:#EEF0F3;}</style></head><body><table>
       <tr><td colspan="15" style="font-size:16px;font-weight:bold;border:none;">${esc(title)}</td></tr>
       ${[...table.querySelectorAll('tr')].map(tr => `<tr>${cellsOf(tr)}</tr>`).join('')}</table></body></html>`;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' }));
-    a.download = `${sub === 'vehicles' ? '버스현황표_' + today() : '기사관리표_' + month}.xls`; document.body.appendChild(a); a.click(); a.remove();
+    a.download = `${sub === 'fix' ? '정비내역_' + today() : sub === 'vehicles' ? '버스현황표_' + today() : '기사관리표_' + month}.xls`; document.body.appendChild(a); a.click(); a.remove();
     if (tmp) tmp.remove();
   });
 
@@ -322,7 +324,8 @@
   }
   window.addEventListener('afterprint', () => document.body.classList.remove('print-ga'));
   $('gaPrint').addEventListener('click', async () => {
-    if (sub === 'drivers') { await loadRuns(); if (withSec()) secAll = await loadAllSecrets(); printSheet(driverListHTML(), 'list'); }
+    if (sub === 'fix') A.printFix();
+    else if (sub === 'drivers') { await loadRuns(); if (withSec()) secAll = await loadAllSecrets(); printSheet(driverListHTML(), 'list'); }
     else { if (!vehicles.length) { alert('먼저 버스를 등록해 주세요.'); return; } printSheet(vehicleListHTML(), 'list'); }
   });
 
@@ -337,7 +340,7 @@
     $('gpTitle').textContent = `${v.short_no} 버스`;
     $('gpBody').innerHTML = '<p class="muted" style="padding:20px">불러오는 중…</p>';
     $('gaProfile').hidden = false; document.body.style.overflow = 'hidden';
-    await Promise.all([loadRuns(), loadLogsM()]);
+    await Promise.all([loadRuns(), loadLogsM(), A.loadFixes()]);
     if (prof !== v) return;
     renderProfile();
   }
@@ -398,6 +401,8 @@
         </dl></section>
       </div>
 
+      ${A.fixSection(v.short_no)}
+
       <section class="gp-sec"><h3>🧾 한 달 고정비 내역</h3><dl class="gp-dl">
         ${row2('보험료 (한 달 환산)', `${won(insMonthly(v))}원`)}
         ${row2('할부금', loanOn(v) ? `${won(v.loan_monthly)}원` : '0원')}
@@ -417,7 +422,7 @@
       </section>
 
       <section class="gp-sec"><h3>⛽ ${+m}월 비용 기록 <small>(운행일지)</small></h3>
-        ${lg.length ? `<div class="a-table-wrap"><table class="a-table ga-runs"><thead><tr><th>날짜</th><th>종류</th><th>금액</th><th>주유량 · 계기판</th></tr></thead><tbody>${lg.slice().sort((a, b) => a.log_date.localeCompare(b.log_date)).map(l => `<tr><td>${l.log_date.slice(5).replace('-', '/')}</td><td>${LOGK[l.kind] || esc(l.kind)}</td><td>${l.kind === 'odo' ? '-' : won(l.amount) + '원'}</td><td>${[l.liters ? l.liters + 'L' : '', l.odometer ? won(l.odometer) + 'km' : ''].filter(Boolean).join(' · ') || '-'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">이달 운행일지 기록이 없습니다.</p>'}
+        ${lg.length ? `<div class="a-table-wrap"><table class="a-table ga-runs"><thead><tr><th>날짜</th><th>종류</th><th>금액</th><th>주유량 · 계기판</th></tr></thead><tbody>${lg.slice().sort((a, b) => a.log_date.localeCompare(b.log_date)).map(l => `<tr><td>${l.log_date.slice(5).replace('-', '/')}</td><td>${LOGK[l.kind] || esc((A.COSTS.find(c => c.k === l.kind) || {}).name || l.kind)}</td><td>${l.kind === 'odo' ? '-' : won(l.amount) + '원'}</td><td>${[l.liters ? l.liters + 'L' : '', l.odometer ? won(l.odometer) + 'km' : ''].filter(Boolean).join(' · ') || '-'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">이달 운행일지 기록이 없습니다.</p>'}
       </section>
 
       ${v.memo ? `<section class="gp-sec"><h3>📝 메모</h3><p>${esc(v.memo)}</p></section>` : ''}`;
@@ -748,5 +753,9 @@
   });
 
   let started = false;
-  document.addEventListener('admin:tab', async e => { if (e.detail !== 'garage') return; if (!started) { started = true; await load(); } if (sub === 'drivers') await loadRuns(); render(); });
+  document.addEventListener('admin:tab', async e => { if (e.detail !== 'garage') return; if (!started) { started = true; await load(); } if (sub === 'drivers') await loadRuns(); if (sub === 'fix') await A.loadFixes(); render(); });
+  // 정비 내역이 바뀌면 보고 있던 화면을 다시 그림
+  A.printFix = no => printSheet(A.fixPrintHTML(no), 'list');
+  A.showFix = () => { closeProfile(); sub = 'fix'; render(); };
+  document.addEventListener('admin:fix', async () => { logsMonth = null; if (!started) return; if (prof) { await loadLogsM(); if (prof) renderProfile(); } if (sub === 'fix') render(); });
 })();
