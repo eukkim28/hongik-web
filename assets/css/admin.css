@@ -1275,3 +1275,11 @@ button.bz-r:focus-visible, .td-row:focus-visible, .vp-g:focus-visible, .td-card:
 .vd-un { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 16px; background: #FFF8E6; border-bottom: 1px solid var(--line); font-size: 16px; } .vd-un .a-btn { height: 44px; font-size: 16px; }
 .vd-fix { margin: 0; padding: 0; list-style: none; } .vd-fix li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px dashed var(--line); font-size: 16px; } .vd-fix li:last-child { border: 0; } .vd-fix span { overflow-wrap: anywhere; }
 @media (max-width: 640px) { #gaVView .dp-chip { font-size: 15px; letter-spacing: -.04em; padding: 0 2px; white-space: nowrap; } #gaTabs .dp-chip { padding: 0 2px; } #gaTabs .dp-chip:last-child:nth-child(odd) { grid-column: 1 / -1; } .vd-table { min-width: 0; } .vd-table td, .vd-table td.bk-t { white-space: normal; max-width: none; min-width: 0; } .vd-table td > * { grid-column: 2; justify-self: start; } .vd-tel { padding: 8px 0; } .vd-fix li { grid-template-columns: 1fr auto; } .vd-fix span { grid-column: 1 / -1; grid-row: 2; } }
+
+/* ---------- 오늘 할 일 › 답장할 메일 ---------- */
+.td-row.td-mail { cursor: default; align-items: start; padding: 16px 10px; } .td-row.td-mail:hover { background: none; } .td-mail.off { opacity: .7; }
+.td-mail .td-m { min-width: 0; overflow-wrap: anywhere; } .td-mail .td-sub { display: block; margin-top: 4px; font-weight: 600; } .td-mail .td-m small { display: block; margin-top: 4px; }
+.td-mail .td-r { display: grid; gap: 8px; } .td-mail .td-r .a-btn { display: inline-flex; align-items: center; justify-content: center; height: 46px; font-size: 16px; white-space: nowrap; } .td-mail .td-re { background: var(--blue); border-color: var(--blue); color: #fff; }
+.td-tag { display: inline-block; margin-left: 6px; padding: 4px 11px; border: 0; border-radius: 99px; background: #E6EDFF; color: #1F47C8; font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; text-align: left; }
+.td-mfoot { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 10px; } .td-mfoot .a-btn { height: 46px; font-size: 16px; }
+@media (max-width: 640px) { .td-row.td-mail { grid-template-columns: minmax(0, 1fr); gap: 8px; } .td-mail .td-r { grid-template-columns: 1fr 1fr; } .td-tag { margin: 4px 0 0; } }
