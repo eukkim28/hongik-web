@@ -1281,5 +1281,6 @@ button.bz-r:focus-visible, .td-row:focus-visible, .vp-g:focus-visible, .td-card:
 .td-mail .td-m { min-width: 0; overflow-wrap: anywhere; } .td-mail .td-sub { display: block; margin-top: 4px; font-weight: 600; } .td-mail .td-m small { display: block; margin-top: 4px; }
 .td-mail .td-r { display: grid; gap: 8px; } .td-mail .td-r .a-btn { display: inline-flex; align-items: center; justify-content: center; height: 46px; font-size: 16px; white-space: nowrap; } .td-mail .td-re { background: var(--blue); border-color: var(--blue); color: #fff; }
 .td-tag { display: inline-block; margin-left: 6px; padding: 4px 11px; border: 0; border-radius: 99px; background: #E6EDFF; color: #1F47C8; font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; text-align: left; }
+.td-h3 { margin: 10px 10px 8px; font-size: 18px; color: var(--ink); }
 .td-mfoot { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 10px; } .td-mfoot .a-btn { height: 46px; font-size: 16px; }
 @media (max-width: 640px) { .td-row.td-mail { grid-template-columns: minmax(0, 1fr); gap: 8px; } .td-mail .td-r { grid-template-columns: 1fr 1fr; } .td-tag { margin: 4px 0 0; } }
