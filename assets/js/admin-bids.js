@@ -6,6 +6,7 @@
   const { sb, DEMO, esc, toast } = A;
   const COLS = 'bid_no,ord,title,agency,demand,price,close_at,method,url,tel,regions,area,city_only,wheel,cancelled,conds,cond_state,pick';
   const SITE = 'https://www.data.go.kr/data/15129394/openapi.do';
+  const OURS = /고양|마포/;   // 우리 사업자 주소(경기 고양시·서울 마포구): 이 시·구로 좁힌 공고는 노란색으로 표시하지 않음
   const ERR = { 30: '인증키가 아직 등록되지 않았습니다. 발급 직후라면 한두 시간 뒤에 다시 눌러 주세요. 계속되면 인증키를 다시 넣어 주세요.', 31: '인증키 사용 기간이 끝났습니다. 공공데이터포털에서 연장해 주세요.', 20: '활용신청이 아직 승인되지 않았습니다. 공공데이터포털에서 신청 상태를 확인해 주세요.', 22: '오늘 조회할 수 있는 횟수를 다 썼습니다. 내일 다시 나옵니다.' };
   let state = 'idle', rows = [], note = '', at = 0, busy = null, reading = false, far = false, skip = false, keyForm = false, more = new Set();
   const tell = () => document.dispatchEvent(new Event('admin:bids'));
@@ -14,7 +15,7 @@
   const when = s => { const d = new Date(s); return `${d.getMonth() + 1}/${d.getDate()} (${'일월화수목금토'[d.getDay()]}) ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
   const dday = s => { const a = new Date(s), b = new Date(); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0); const n = Math.round((a - b) / 864e5); return n <= 0 ? '<b class="bad">오늘 마감</b>' : n <= 3 ? `<b class="bad">D-${n}</b>` : `<b>D-${n}</b>`; };
   const money = n => { n = Number(n || 0); if (!n) return '금액 미기재'; const e = Math.floor(n / 1e8), m = Math.round((n % 1e8) / 1e4); return (e ? `${e.toLocaleString('ko-KR')}억 ` : '') + (m || !e ? `${m.toLocaleString('ko-KR')}만` : '').trim() + '원'; };
-  const short = r => r.replace('특별시', '').replace('광역시', '').replace('특별자치시', '').replace(/^경기도$/, '경기').replace(/^경기도 /, '');
+  const short = r => r.replace('특별시', '').replace('광역시', '').replace('특별자치시', '').replace(/^경기도$/, '경기').replace(/^(경기도|서울) /, '');
   const area = r => r.regions.includes('확인 필요') ? '지역 제한 확인 필요' : !r.regions.length || r.regions.some(x => /전국/.test(x)) ? '전국 업체 가능' : `${r.regions.slice(0, 3).map(short).join('·')}${r.regions.length > 3 ? ` 외 ${r.regions.length - 3}곳` : ''} 업체만`;
   async function call(body) {
     const { data, error } = await sb.functions.invoke('g2b-bids', { body });
@@ -51,7 +52,7 @@
     const all = more.has(r.bid_no), list = all ? r.conds : r.conds.slice(0, 2);
     return `<span class="bd-cs">${list.map(c => `<span><b>${esc(c.k)}</b>${esc(c.t)}</span>`).join('')}</span>${r.conds.length > 2 ? `<button type="button" class="bd-more" data-bmore="${esc(r.bid_no)}">${all ? '접기' : `조건 ${r.conds.length - 2}개 더 보기`}</button>` : ''}`;
   };
-  const line = r => `<div class="td-row td-mail td-bid${r.pick === 'like' ? ' like' : ''}${r.pick === 'skip' ? ' off' : ''}"><span class="td-l">${dday(r.close_at)}</span><span class="td-m"><b>${esc(r.title)}</b><span class="bd-tags">${r.pick === 'like' ? '<i class="on">⭐ 관심</i>' : ''}${r.wheel ? '<i class="wh">♿ 장애인 차량</i>' : ''}<i${r.city_only || r.regions.includes('확인 필요') ? ' class="am"' : ''}>${esc(area(r))}</i></span>
+  const line = r => `<div class="td-row td-mail td-bid${r.pick === 'like' ? ' like' : ''}${r.pick === 'skip' ? ' off' : ''}"><span class="td-l">${dday(r.close_at)}</span><span class="td-m"><b>${esc(r.title)}</b><span class="bd-tags">${r.pick === 'like' ? '<i class="on">⭐ 관심</i>' : ''}${r.wheel ? '<i class="wh">♿ 장애인 차량</i>' : ''}<i${(r.city_only && !r.regions.some(x => OURS.test(x))) || r.regions.includes('확인 필요') ? ' class="am"' : ''}>${esc(area(r))}</i></span>
       <small class="bd-i">${esc(r.demand || r.agency || '')} · <b>${money(r.price)}</b> · ${when(r.close_at)} 마감</small>${cond(r)}</span>
       <span class="td-r">${/^https:\/\//.test(r.url || '') ? `<a class="a-btn td-re" href="${esc(r.url)}" target="_blank" rel="noopener">공고 보기</a>` : ''}${r.pick === 'skip' ? `<button type="button" class="a-btn" data-bpick="${esc(r.bid_no)}">되돌리기</button>` : `<span class="bd-two"><button type="button" class="a-btn" data-bpick="${esc(r.bid_no)}" data-v="${r.pick === 'like' ? '' : 'like'}">${r.pick === 'like' ? '관심 풀기' : '관심'}</button><button type="button" class="a-btn" data-bpick="${esc(r.bid_no)}" data-v="skip">안 함</button></span>`}</span></div>`;
   const form = () => `<form class="bd-key" id="bdKey" autocomplete="off"><p>나라장터 공고를 받아 오려면 <b>무료 인증키</b>가 한 번 필요합니다. 나라장터 로그인은 필요 없습니다.</p><ol><li><a href="${SITE}" target="_blank" rel="noopener">공공데이터포털 신청 화면</a>을 열고 로그인합니다.</li><li><b>활용신청</b>을 누릅니다. 바로 자동 승인됩니다.</li><li>마이페이지에 나온 <b>인증키</b>를 복사해 아래에 붙여넣고 저장합니다.</li></ol><label>인증키<input type="password" id="bdKeyIn" autocomplete="new-password" spellcheck="false"></label><button type="submit" class="a-btn">저장하고 공고 불러오기</button></form>`;
