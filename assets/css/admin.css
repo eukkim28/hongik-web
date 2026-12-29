@@ -1284,3 +1284,13 @@ button.bz-r:focus-visible, .td-row:focus-visible, .vp-g:focus-visible, .td-card:
 .td-h3 { margin: 10px 10px 8px; font-size: 18px; color: var(--ink); }
 .td-mfoot { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 10px; } .td-mfoot .a-btn { height: 46px; font-size: 16px; }
 @media (max-width: 640px) { .td-row.td-mail { grid-template-columns: minmax(0, 1fr); gap: 8px; } .td-mail .td-r { grid-template-columns: 1fr 1fr; } .td-tag { margin: 4px 0 0; } }
+
+/* 오늘 할 일 › 입찰 공고 */
+.td-bid.like { background: #FFFBEB; } .td-bid.like:hover { background: #FFFBEB !important; } .td-bid .td-r { min-width: 172px; } .bd-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .bd-two .a-btn { padding: 0 10px; }
+.bd-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; } .bd-tags i { font-style: normal; font-size: 14.5px; font-weight: 700; padding: 4px 11px; border-radius: 99px; background: #EEF1F6; color: #3A4456; } .bd-tags .wh { background: #E6EDFF; color: #1F47C8; } .bd-tags .on, .bd-tags .am { background: #FDF0CF; color: #7A4A00; }
+.td-bid .td-m .bd-i { font-size: 16px; color: #3A4456; } .td-bid .bd-i b { color: var(--ink); }
+.bd-cs { display: grid; gap: 6px; margin-top: 10px; padding: 11px 14px; border-radius: 10px; background: #F5F7FB; font-size: 16px; line-height: 1.5; color: #2B3445; } .bd-cs > span { display: grid; grid-template-columns: 54px minmax(0, 1fr); } .bd-cs b { color: #1F47C8; }
+.bd-more { margin-top: 6px; padding: 8px 0; border: 0; background: none; font: inherit; font-size: 15.5px; font-weight: 700; color: #1F47C8; cursor: pointer; }
+.bd-note { margin: 0 10px 12px; padding: 13px 16px; border-radius: 10px; background: #FDF0CF; color: #6B4100; font-size: 16.5px; }
+.bd-key { margin: 6px 10px 16px; padding: 20px 22px; border: 1px solid #D9DFEA; border-radius: 14px; font-size: 17px; line-height: 1.6; } .bd-key p { margin: 0 0 8px; } .bd-key ol { margin: 0 0 14px; padding-left: 22px; } .bd-key a { color: #1F47C8; font-weight: 700; } .bd-key label { display: grid; gap: 6px; font-weight: 700; margin-bottom: 12px; } .bd-key input { height: 50px; padding: 0 14px; border: 1px solid #B9C2D2; border-radius: 10px; font: inherit; width: 100%; box-sizing: border-box; } .bd-key .a-btn { height: 50px; font-size: 17px; }
+@media (max-width: 640px) { .td-bid .td-r { min-width: 0; } .td-row.td-bid .td-r { grid-template-columns: 1fr 1fr; } .bd-key { margin: 6px 0 16px; padding: 16px; } }

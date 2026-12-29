@@ -1,4 +1,4 @@
-// 홍익관광 관리자 — 오늘 할 일 (새 견적 문의 · 답장할 메일(admin-mail.js) · 오늘 운행 · 연락할 고객 · 받을 돈 · 입력이 빠진 곳)
+// 홍익관광 관리자 — 오늘 할 일 (새 견적 문의 · 답장할 메일(admin-mail.js) · 입찰 공고(admin-bids.js) · 오늘 운행 · 연락할 고객 · 받을 돈 · 입력이 빠진 곳)
 (function () {
   const A = window.HADMIN;
   if (!A) return;
@@ -78,6 +78,7 @@
       sec('idle', '🅿️', '오늘 쉬는 버스', idle.length, `<div class="td-buses">${idle.map(v => `<span><b>${esc(v.short_no)}</b> ${esc(v.vtype)}</span>`).join('')}</div>`, '모든 버스가 운행합니다.', '대', md(t)),
     ];
     const ml = A.mailSec && A.mailSec(); if (ml) secs.splice(1, 0, ml);
+    const bd = A.bidSec && A.bidSec(); if (bd) secs.splice(ml ? 2 : 1, 0, bd);
     if (!secs.some(x => x.id === cur)) cur = (secs.find(x => x.n && URGENT.includes(x.id)) || secs.find(x => x.n) || secs[0]).id;
     pick(cur);
   }
@@ -95,12 +96,16 @@
     if ((b = q('[data-cl]'))) return A.showClient(b.dataset.cl);
     if ((b = q('[data-day]'))) { A.dispatchDate(b.dataset.day); A.openTab('dispatch'); }
   });
-  document.addEventListener('admin:tab', e => { open = e.detail === 'today'; if (open) { run(); if (A.loadMail) A.loadMail(); } });
+  document.addEventListener('admin:tab', e => { open = e.detail === 'today'; if (open) { run(); if (A.loadMail) A.loadMail(); if (A.loadBids) A.loadBids(); } });
   document.addEventListener('admin:mail', () => {
     if (!open || !secs.length) return;
     const m = A.mailSec(), i = secs.findIndex(x => x.id === 'mail');
     if (m) secs.splice(i < 0 ? 1 : i, i < 0 ? 0 : 1, m); else if (i >= 0) secs.splice(i, 1);
     pick(secs.some(x => x.id === cur) ? cur : secs[0].id);
+  });
+  document.addEventListener('admin:bids', () => {
+    const i = secs.findIndex(x => x.id === 'bids'); if (!open || i < 0) return;
+    const typing = document.activeElement && document.activeElement.id === 'bdKeyIn'; secs[i] = A.bidSec(); if (!typing) pick(cur);
   });
   ['admin:quotes', 'admin:vip'].forEach(n => document.addEventListener(n, () => { if (open) run(); }));
 })();
