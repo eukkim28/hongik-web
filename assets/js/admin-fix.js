@@ -7,9 +7,15 @@
   const { sb, DEMO, esc, toast } = A, $ = id => document.getElementById(id);
   const KINDS = [['repair', '🔧 정비·수리'], ['tire', '⚙️ 타이어']], isFix = k => k === 'repair' || k === 'tire';
   const ITEMS = ['엔진오일', '부동액', '제네레타', '세루모터', '경유 휠타', '배터리', '디스크', '드라이휠타', '라이닝 전', '라이닝 후', '프리 히터', '라바 휠타', '구리스', '미션오일', '데후 오일'];
-  // 정비내역은 memo 한 칸에 "엔진오일, 배터리, 직접 쓴 내용"으로 저장. 다시 열 때 항목은 버튼으로, 나머지는 기타 칸으로 나눔
-  const splitMemo = m => { const on = new Set(), rest = []; String(m || '').split(', ').forEach(x => { const t = x.trim(), k = t.replace(/ (교환|교체)$/, ''); if (t === '라이닝 전/후') { on.add('라이닝 전'); on.add('라이닝 후'); } else if (ITEMS.includes(k)) on.add(k); else if (t) rest.push(t); }); return { on, rest: rest.join(', ') }; };
-  const joinMemo = (on, rest) => { const both = on.includes('라이닝 전') && on.includes('라이닝 후'); return [...ITEMS.filter(i => on.includes(i) && !(both && i === '라이닝 후')).map(i => (both && i === '라이닝 전' ? '라이닝 전/후' : i)), rest].filter(Boolean).join(', '); };
+  // 정비내역은 memo 한 칸에 "엔진오일 (10W-40 20리터), 배터리, 직접 쓴 내용"으로 저장. 다시 열 때 항목은 버튼, 괄호 안은 상세 내용, 나머지는 기타 칸으로 나눔
+  const cut = m => { const out = []; let d = 0, s = ''; for (const ch of String(m || '')) { if (ch === '(') d++; if (ch === ')' && d) d--; if (ch === ' ' && !d && s.endsWith(',')) { out.push(s.slice(0, -1)); s = ''; } else s += ch; } return [...out, s].map(x => x.trim()).filter(Boolean); };
+  const splitMemo = m => { const on = new Map(), rest = []; cut(m).forEach(x => { const r = x.match(/^([^(]+?)\s*(?:\((.*)\))?$/), k = r ? r[1].replace(/ (교환|교체)$/, '') : '', det = (r && r[2]) || '', ks = k === '라이닝 전/후' ? ['라이닝 전', '라이닝 후'] : [k];
+    if (ks.every(q => ITEMS.includes(q) && !on.has(q))) ks.forEach(q => on.set(q, det)); else rest.push(x); }); return { on, rest: rest.join(', ') }; };
+  const oneLine = s => String(s || '').replace(/\s*\n+\s*/g, ', ').trim();
+  const detail = s => { const v = oneLine(s); let d = 0; for (const ch of v) { if (ch === '(') d++; if (ch === ')') d--; if (d < 0) break; } return d ? v.replace(/[()]/g, ' ').replace(/ {2,}/g, ' ').trim() : v; };   // 짝이 안 맞는 괄호는 뺌
+  const joinMemo = (on, rest) => { const x = '라이닝 전', y = '라이닝 후', both = on.has(x) && on.has(y) && on.get(x) === on.get(y), w = (n, d) => (d ? `${n} (${d})` : n);
+    return [...ITEMS.filter(i => on.has(i) && !(both && i === y)).map(i => w(both && i === x ? '라이닝 전/후' : i, on.get(i))), rest].filter(Boolean).join(', '); };
+  let dets = {};   // 항목별로 적은 상세 내용 (버튼을 껐다 켜도 남아 있음)
   const pad = n => String(n).padStart(2, '0'), ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, today = () => ymd(new Date());
   const addD = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
   const digits = v => String(v ?? '').replace(/\D/g, ''), won = n => Number(n || 0).toLocaleString('ko-KR'), dot = s => s.replace(/-/g, '.');
@@ -24,7 +30,7 @@
     if (DEMO) { if (!demoDone) { demoDone = true; const t = today(); list = [
       { id: 'f1', log_date: addD(t, -3), vehicle_short_no: '3061', driver: '박재원', kind: 'repair', amount: 420000, odometer: 353980, shop: '(예시) 고양대형공업사', memo: '라이닝 전/후, 디스크', confirmed_on: addD(t, -3) },
       { id: 'f2', log_date: addD(t, -9), vehicle_short_no: '7573', driver: '황영환', kind: 'tire', amount: 1240000, odometer: 410200, shop: '(예시) 덕양타이어', memo: '뒤 타이어 4본 교체', confirmed_on: null },
-      { id: 'f3', log_date: addD(t, -40), vehicle_short_no: '3061', driver: '박재원', kind: 'repair', amount: 185000, odometer: 351200, shop: '(예시) 고양대형공업사', memo: '엔진오일, 경유 휠타', confirmed_on: addD(t, -39) }]; } return sort(); }
+      { id: 'f3', log_date: addD(t, -40), vehicle_short_no: '3061', driver: '박재원', kind: 'repair', amount: 185000, odometer: 351200, shop: '(예시) 고양대형공업사', memo: '엔진오일 (10W-40, 20리터), 경유 휠타', confirmed_on: addD(t, -39) }]; } return sort(); }
     try { list = await A.allRows(() => sb.from('vehicle_logs').select(COLS).in('kind', ['repair', 'tire']).order('log_date', { ascending: false }).order('id')); sort(); }
     catch (e) { toast('정비 내역을 불러오지 못했습니다: ' + (e.message || e)); }
     return list;
@@ -62,7 +68,7 @@
   // ---------- 입력 창 ----------
   const lastOdo = (no, date, id) => list.filter(l => l.vehicle_short_no === no && l.odometer && l.id !== id && l.log_date <= date).sort((a, b) => b.log_date.localeCompare(a.log_date) || b.odometer - a.odometer)[0];
   function draw(r) {
-    const g = garage(), mm = splitMemo(r.memo), shops = [...new Set(list.map(l => l.shop).filter(Boolean))], ok = !!r.confirmed_on;
+    const g = garage(), mm = splitMemo(r.memo); dets = Object.fromEntries(mm.on); const shops = [...new Set(list.map(l => l.shop).filter(Boolean))], ok = !!r.confirmed_on;
     $('fxTitle').textContent = edit ? '정비 내역 고치기' : '정비 내역 넣기';
     $('fxBody').innerHTML = `
       <fieldset class="dp-set"><legend>① 버스 · 날짜</legend><div class="dp-two">
@@ -70,7 +76,8 @@
         <label>정비한 날짜<input id="fx_date" type="date" value="${esc(r.log_date)}" max="${today()}" /></label></div></fieldset>
       <fieldset class="dp-set"><legend>② 정비 내용</legend>
         <label>정비업체<input id="fx_shop" value="${esc(r.shop || '')}" list="dl-fx-shops" maxlength="60" placeholder="예: ○○공업사" autocomplete="off" /></label><datalist id="dl-fx-shops">${shops.map(s => `<option value="${esc(s)}"></option>`).join('')}</datalist>
-        <div class="dp-lab">정비내역 <small>한 것을 모두 누르세요. 다시 누르면 빠집니다</small><div class="fx-items" id="fxItems">${ITEMS.map(q => `<button type="button" class="fx-item${mm.on.has(q) ? ' on' : ''}" data-fxq="${q}" aria-pressed="${mm.on.has(q)}">${q}</button>`).join('')}<button type="button" class="fx-item etc${mm.rest ? ' on' : ''}" data-fxetc aria-pressed="${!!mm.rest}">✏️ 기타 (직접 작성)</button></div></div>
+        <div class="dp-lab">정비내역 <small>한 것을 모두 누르세요. 다시 누르면 빠집니다. 누르면 아래에 상세 내용 칸이 나옵니다</small><div class="fx-items" id="fxItems">${ITEMS.map(q => `<button type="button" class="fx-item${mm.on.has(q) ? ' on' : ''}" data-fxq="${q}" aria-pressed="${mm.on.has(q)}">${q}</button>`).join('')}<button type="button" class="fx-item etc${mm.rest ? ' on' : ''}" data-fxetc aria-pressed="${!!mm.rest}">✏️ 기타 (직접 작성)</button></div></div>
+        <div class="fx-dets" id="fxDets" hidden></div>
         <label id="fxEtcBox"${mm.rest ? '' : ' hidden'}>기타 내용<textarea id="fx_etc" rows="2" maxlength="400" placeholder="예: 뒤 타이어 4본 교체, 리프트 점검">${esc(mm.rest)}</textarea></label>
         <p class="fx-sel" id="fxSel" aria-live="polite"></p>
         <div class="dp-two"><label>금액 (원)<input id="fx_amount" value="${r.amount || r.amount === 0 ? won(r.amount) : ''}" inputmode="numeric" placeholder="무상 수리면 0" /></label>
@@ -83,10 +90,13 @@
         <label id="fxOkDate"${ok ? '' : ' hidden'}>확인한 날짜<input id="fx_ok" type="date" value="${esc(r.confirmed_on || today())}" max="${today()}" /></label>
         <p class="e-hint">기사님이 정비 내용을 보고 맞다고 하면 '기사 확인함'을 누르세요. 나중에 목록에서 눌러도 됩니다.</p></fieldset>
       ${edit ? '<button type="button" class="d-delete" id="fxDelete">이 정비 내역 삭제</button>' : ''}`;
-    hint(); sel(); $('fxEditor').hidden = false; document.body.style.overflow = 'hidden'; $('fxBody').scrollTop = 0;
+    hint(); drawDets(); sel(); $('fxEditor').hidden = false; document.body.style.overflow = 'hidden'; $('fxBody').scrollTop = 0;
   }
   const picked = g => { const b = $('fxBody').querySelector(`[data-fxg="${g}"] .on`); return b ? b.dataset.val : ''; };
-  const memoNow = () => joinMemo([...$('fxItems').querySelectorAll('[data-fxq].on')].map(b => b.dataset.fxq), $('fxEtcBox').hidden ? '' : $('fx_etc').value.trim().replace(/\s*\n+\s*/g, ', '));
+  const picks = () => [...$('fxItems').querySelectorAll('[data-fxq].on')].map(b => b.dataset.fxq);
+  const memoNow = () => joinMemo(new Map(picks().map(k => [k, detail(dets[k])])), $('fxEtcBox').hidden ? '' : oneLine($('fx_etc').value));
+  function drawDets() { const ks = picks(); $('fxDets').hidden = !ks.length;
+    $('fxDets').innerHTML = ks.length ? `<p>상세 내용 <small>안 적어도 됩니다</small></p>${ks.map(k => `<label><span>${k}</span><input data-fxd="${k}" value="${esc(dets[k] || '')}" maxlength="150" placeholder="예: 제품명, 수량, 교환·수리" autocomplete="off" /></label>`).join('')}` : ''; }
   function sel() { const m = memoNow(); $('fxSel').innerHTML = m ? `선택한 정비내역: <b>${esc(m)}</b>` : '아직 고른 정비내역이 없습니다.'; }
   function hint() { const no = $('fx_bus').value, l = no && lastOdo(no, $('fx_date').value || today(), edit && edit.id), n = Number(digits($('fx_odo').value)); const low = l && n && n < l.odometer;
     $('fxOdoHint').textContent = l ? `${low ? '⚠️ 지난 정비 때보다 적습니다. ' : ''}지난 정비: ${dot(l.log_date)} · ${won(l.odometer)}km${n && !low ? ` (그 뒤로 ${won(n - l.odometer)}km)` : ''}` : ''; $('fxOdoHint').classList.toggle('bad', !!low); return low; }
@@ -105,14 +115,14 @@
   async function freeCard(l) { const t = (await cardsNear(l.log_date, Number(l.amount))).find(x => x.kind === 'skip' && x.note === CARD_NOTE); if (t) await setCard(t, { kind: l.kind, note: null }); }
 
   $('fxBody').addEventListener('click', async e => {
-    const q = e.target.closest('.fx-item'); if (q) { const on = q.classList.toggle('on'); q.setAttribute('aria-pressed', on); if (q.hasAttribute('data-fxetc')) { $('fxEtcBox').hidden = !on; if (on) $('fx_etc').focus(); } sel(); return; }
+    const q = e.target.closest('.fx-item'); if (q) { const on = q.classList.toggle('on'); q.setAttribute('aria-pressed', on); if (q.hasAttribute('data-fxetc')) { $('fxEtcBox').hidden = !on; if (on) $('fx_etc').focus(); } else drawDets(); sel(); return; }
     const c = e.target.closest('.dp-chip'); if (c) { c.parentElement.querySelectorAll('.dp-chip').forEach(x => x.classList.toggle('on', x === c)); if (c.parentElement.dataset.fxg === 'ok') $('fxOkDate').hidden = !c.dataset.val; return; }
     if (e.target.id !== 'fxDelete' || !edit || !confirm('이 정비 내역을 삭제할까요? 비용에서도 빠집니다.')) return;
     const l = edit;
     try { if (!DEMO) { const { error } = await sb.from('vehicle_logs').delete().eq('id', l.id); if (error) throw error; } await freeCard(l); } catch (er) { return toast('삭제하지 못했습니다: ' + (er.message || er)); }
     list = list.filter(x => x.id !== l.id); close(); changed(); toast('삭제했습니다.');
   });
-  $('fxBody').addEventListener('input', e => { if (e.target.id === 'fx_odo') hint(); if (e.target.id === 'fx_etc') sel(); });
+  $('fxBody').addEventListener('input', e => { if (e.target.id === 'fx_odo') hint(); if (e.target.dataset.fxd) dets[e.target.dataset.fxd] = e.target.value; if (e.target.dataset.fxd || e.target.id === 'fx_etc') sel(); });
   $('fxBody').addEventListener('change', e => {
     if (e.target.id === 'fx_amount' || e.target.id === 'fx_odo') { const n = digits(e.target.value); e.target.value = n ? won(n) : ''; }
     if (e.target.id === 'fx_bus' && !edit) { const names = garage().drivers.map(d => d.name), cur = $('fx_driver').value.trim(); if (!cur || names.includes(cur)) $('fx_driver').value = mainDriver(e.target.value); }

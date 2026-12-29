@@ -1241,6 +1241,8 @@ button.bz-r:focus-visible, .td-row:focus-visible, .vp-g:focus-visible, .td-card:
 .fx-item { min-height: 52px; padding: 4px 8px; border: 2px solid var(--line); border-radius: 12px; background: #fff; color: var(--text); font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
 .fx-item.on { background: #147A4B; border-color: #147A4B; color: #fff; } .fx-item.on:not(.etc)::before { content: '✓ '; } .fx-item.etc { grid-column: span 2; }
 .fx-item:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.fx-dets { display: grid; gap: 8px; } .fx-dets[hidden] { display: none; } .fx-dets p { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); } .fx-dets p small { font-size: 14px; font-weight: 500; color: var(--muted); }
+.dp-set .fx-dets label { grid-template-columns: 108px minmax(0, 1fr); align-items: center; gap: 10px; } .dp-set .fx-dets input { height: 50px; font-size: 17px; }
 .fx-sel { margin: 0; padding: 12px 16px; border-radius: 12px; background: #F2F4F8; font-size: 16.5px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
 #fxBody textarea, #bkBody textarea { width: 100%; padding: 12px 16px; border: 2px solid var(--line); border-radius: 12px; font: inherit; font-size: 18px; line-height: 1.5; resize: vertical; } #fxBody textarea:focus, #bkBody textarea:focus { outline: 0; border-color: var(--blue); }
 #bkBody .e-hint, #fxBody .e-hint { font-size: 15px; } #fxBody .e-hint:empty { display: none; } #fxBody .e-hint.bad, .kpi .bad { color: #B3261E; font-weight: 700; } .fx-conf .dp-chip.on[data-val="1"] { background: #147A4B; border-color: #147A4B; }
