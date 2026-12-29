@@ -1232,3 +1232,23 @@ html:not(.has-kakao) .mobile-bar { grid-template-columns: 1fr 1.6fr; }
 .side-check .go-arrow { grid-column: 2; grid-row: 1 / span 2; width: 42px; height: 42px; font-size: 22px; background: var(--blue); color: #fff; }
 @keyframes goNudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(6px); } }
 @media (prefers-reduced-motion: reduce) { .go-arrow { animation: none; } }
+
+/* 로고: 두 회사 이름 (2026-12-29) */
+.logo { flex-shrink: 0; }
+.logo-text strong { font-size: 17px; white-space: nowrap; letter-spacing: -.03em; }
+.logo-text strong b { font-weight: 800; }
+.logo-text strong i { font-style: normal; font-weight: 500; color: #9AA3B5; }
+.logo-text span { margin-top: 3px; }
+.nav a { white-space: nowrap; }
+@media (min-width: 961px) and (max-width: 1180px) { .header-tel { display: none; } }
+@media (min-width: 961px) and (max-width: 1239px) {
+  .site-header .logo-text strong { display: grid; gap: 3px; font-size: 16px; }
+  .site-header .logo-text strong i, .site-header .logo-text > span { display: none; }
+}
+@media (max-width: 960px) { .site-header .container { gap: 12px; } }
+@media (max-width: 420px) { .logo { gap: 9px; } .logo-text strong { font-size: 14.5px; letter-spacing: -.045em; } }
+@media (max-width: 380px) { .logo { gap: 8px; } .site-header .logo-mark { width: 36px; height: 36px; } .logo-text strong { font-size: 13.5px; } }
+@media (max-width: 359px) {
+  .logo-text strong { display: grid; gap: 2px; font-size: 14px; }
+  .logo-text strong i, .site-header .logo-text > span { display: none; }
+}

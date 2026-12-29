@@ -32,7 +32,7 @@
     kakao: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.9 5.3 4.7 6.7l-1 3.6c-.1.3.3.6.6.4l4.2-2.8c.5.1 1 .1 1.5.1 5.5 0 10-3.6 10-8S17.5 3 12 3z"/></svg>',
     doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>',
   };
-  const logo = `<a href="index.html" class="logo" aria-label="홍익관광복지재단 홈"><span class="logo-mark">H</span><span class="logo-text"><strong>홍익관광복지재단</strong><span>HONGIK TOUR · 1987</span></span></a>`;
+  const logo = `<a href="index.html" class="logo" aria-label="(주)홍익관광복지재단, (주)홍익여행사 홈"><span class="logo-mark">H</span><span class="logo-text"><strong><b>(주)홍익관광복지재단</b><i> / </i><b>(주)홍익여행사</b></strong><span>HONGIK TOUR · 1987</span></span></a>`;
   const nav = SITE.menu.map(m => `<a href="${m.href}"${m.key === page ? ' class="active" aria-current="page"' : ''}>${m.label}</a>`).join('');
 
   const top = document.getElementById('layout-top');
