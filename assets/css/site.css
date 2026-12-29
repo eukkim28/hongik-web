@@ -1204,6 +1204,7 @@ html:not(.has-kakao) .mobile-bar { grid-template-columns: 1fr 1.6fr; }
 .aw-medal { width: 104px; height: 104px; margin: 0 0 auto -6px; color: #A5802F; }
 .aw-year { display: block; color: #7A5D1E; font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; }
 .aw-main .aw-year { margin-top: 28px; font-size: 22px; }
+.aw-main b + .aw-year { margin-top: 18px; }
 .aw-main b { font-size: clamp(44px, 5vw, 64px); font-weight: 800; line-height: 1.15; letter-spacing: -.03em; }
 .aw-main strong { margin-top: 6px; font-size: clamp(24px, 2.4vw, 30px); font-weight: 800; letter-spacing: -.02em; }
 .aw-main p { margin: 14px 0 0; font-size: 17px; color: var(--text); }
