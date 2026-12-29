@@ -10,6 +10,9 @@
   const FIELDS = ['driver', 'car', 'kind', 't1', 'commute', 't2', 'origin', 'dest', 'gubun', 'vtype', 's', 'd', 'j', 'period', 'client', 'manager', 'phone', 'amount', 'payday', 'paid', 'note', 'tip'];
   // 운행 종류를 안 골랐으면 내용으로 짐작 (대시보드 집계용)
   const guessKind = r => r.kind || (/하나개/.test((r.client || '') + (r.dest || '') + (r.commute || '')) ? '하나개' : (r.commute && !r.origin && !r.dest) ? '통근' : '전세');
+  // 수고비·도로비·주차비: true = 포함, 'no' = 불포함, 그 밖 = 아직 안 정함 (엑셀·인쇄 양식의 수·도·주 칸)
+  const INCL = [['s', '수고비'], ['d', '도로비'], ['j', '주차비']], inclWord = v => (v === 'no' ? '불포함' : v ? '포함' : '');
+  const inclText = r => ['포함', '불포함'].map(w => { const l = INCL.filter(([k]) => inclWord(r[k]) === w).map(x => x[1]); return l.length ? `${l.join('·')} ${w}` : ''; }).filter(Boolean);
   const DOW = ['일', '월', '화', '수', '목', '금', '토'];
   const pad = n => String(n).padStart(2, '0');
   const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -54,7 +57,7 @@
   let editing = null;                // 편집 중인 줄 번호 (-1 = 새 줄)
   let insertAt = -1;                 // 새 줄을 넣을 자리 (-1 = 맨 아래)
   const rows = () => (sheets[cur] ? sheets[cur].rows : []);
-  A.dispatch = { rows, date: () => cur, fmtPhone: v => fmtPhone(v), fmtMoney, guessKind, splitNote };   // 기사용 배차표(admin-drivers.js)가 씀
+  A.dispatch = { rows, date: () => cur, fmtPhone: v => fmtPhone(v), fmtMoney, guessKind, splitNote, inclText };   // 기사용 배차표(admin-drivers.js)가 씀
 
   // ---------- 서버 ----------
   async function loadMasters() {
@@ -113,14 +116,13 @@
     $('dpCount').textContent = list.length ? `${list.length}건` : '';
     // 같은 기사가 하루에 여러 번 운행하면 몇 번째인지 표시
     const nth = (r, i) => { const all = list.filter(x => r.driver && x.driver === r.driver); return all.length > 1 ? `<small class="nth">${list.slice(0, i + 1).filter(x => x.driver === r.driver).length}번째 운행 (총 ${all.length}건)</small>` : ''; };
-    const inc = r => ['s', 'd', 'j'].filter(k => r[k]).map(k => ({ s: '수', d: '도', j: '주' }[k])).join('·');
     $('dpRows').innerHTML = list.map((r, i) => `
       <tr data-i="${i}" class="${r.driver ? '' : 'need'}">
         <td class="no">${i + 1}<small class="kind k-${guessKind(r)}">${A.kindName(guessKind(r))}</small></td>
         <td><b>${esc(r.driver) || '<span class="todo">기사 미정</span>'}</b><small>${esc(r.car) || ''}</small>${nth(r, i)}</td>
         <td class="nowrap"><b>${esc(fmtTime(r.t2 || r.t1)) || '-'}</b>${r.t1 && r.t2 ? `<small>통근 ${esc(fmtTime(r.t1))}</small>` : ''}</td>
         <td>${r.commute ? `<small class="commute">${esc(r.commute)}</small>` : ''}<b>${esc(r.origin)}${r.dest ? ' → ' + esc(r.dest) : ''}</b></td>
-        <td class="nowrap">${r.gubun ? `<span class="pill st-quoted">${esc(r.gubun)}</span>` : ''}${r.vtype ? ` <span class="pill vt-${r.vtype === '리프트' ? 'lift' : r.vtype === '우등' ? 'prem' : 'std'}">${esc(r.vtype)}</span>` : ''}${inc(r) ? `<small>포함: ${inc(r)}</small>` : ''}</td>
+        <td class="nowrap">${r.gubun ? `<span class="pill st-quoted">${esc(r.gubun)}</span>` : ''}${r.vtype ? ` <span class="pill vt-${r.vtype === '리프트' ? 'lift' : r.vtype === '우등' ? 'prem' : 'std'}">${esc(r.vtype)}</span>` : ''}${inclText(r).map(t => `<small>${t}</small>`).join('')}</td>
         <td><b>${esc(r.client)}</b><small>${esc([r.manager, fmtPhone(r.phone)].filter(Boolean).join(' · '))}</small></td>
         <td class="nowrap money"><b>${guessKind(r) === '하나개' && !r.amount ? '<span class="muted">예약 매출</span>' : esc(fmtMoney(r.amount))}</b>${r.amount ? (r.paid ? '<small class="paid-ok">입금 완료</small>' : `<small class="paid-no">${r.payday ? '결제 ' + esc(r.payday) : '미입금'}</small>`) : ''}</td>
         <td class="note">${r.tip ? `<b class="tip">🚍 ${esc(r.tip)}</b>` : ''}<div class="clamp" title="${esc(r.note || '')}">${esc(shortNote(r.note))}</div>${r.period ? `<small>기간 ${esc(r.period)}</small>` : ''}</td>
@@ -163,7 +165,7 @@
   const HEAD = ['연번', '차량번호', '시간', '출근/퇴근', '시간', '출발지', '행선지', '구분', '차종', '수', '도', '주', '기간', '업체', '담당자', '연락처', '금액', '결제일', '비고'];
   // (운행 종류·입금 여부는 화면과 대시보드용 — 인쇄 양식은 엑셀과 같게 유지)
   const cells = (r, i) => [r.driver || i + 1, r.car, fmtTime(r.t1), r.commute, fmtTime(r.t2), r.origin, r.dest, r.gubun, r.vtype,
-    r.s ? '포함' : '', r.d ? '포함' : '', r.j ? '포함' : '', r.period, r.client, r.manager, fmtPhone(r.phone), fmtMoney(r.amount), r.payday, r.note];
+    inclWord(r.s), inclWord(r.d), inclWord(r.j), r.period, r.client, r.manager, fmtPhone(r.phone), fmtMoney(r.amount), r.payday, r.note];
 
   // ---------- 날짜 이동 ----------
   async function go(date) { cur = date; await loadSheet(cur); render(); }
@@ -210,14 +212,10 @@
           <div class="dp-lab">구분${chipGroup('gubun', ['왕복', '편도'], r.gubun)}</div>
           <div class="dp-lab">차종${chipGroup('vtype', ['일반', '우등', '리프트'], r.vtype)}</div>
         </div>
-        <div class="dp-two">
-          <div class="dp-lab">포함 사항 <small>(해당되는 것만 누르기)</small>
-            <div class="dp-chips multi">
-              ${[['s', '수'], ['d', '도'], ['j', '주']].map(([k, l]) => `<button type="button" class="dp-chip${r[k] ? ' on' : ''}" data-flag="${k}">${l} 포함</button>`).join('')}
-            </div>
-          </div>
-          <label>기간${inp('period', '당일 / 1박2일', 'list="dl-dp-period"')}</label>
+        <div class="dp-lab">금액에 포함되나요? <small>안 정했으면 비워 두세요. 다시 누르면 선택이 풀립니다.</small>
+          <div class="dp-incl">${INCL.map(([k, l]) => `<div role="group" aria-label="${l}"><b>${l}</b>${chipGroup(k, ['포함', '불포함'], inclWord(r[k]))}</div>`).join('')}</div>
         </div>
+        <label>기간${inp('period', '당일 / 1박2일', 'list="dl-dp-period"')}</label>
       </fieldset>
       <fieldset class="dp-set"><legend>④ 업체 · 금액</legend>
         <div class="dp-two">
@@ -304,7 +302,7 @@
     const flag = k => !!$('dpeBody').querySelector(`[data-flag="${k}"].on`);
     const old = editing >= 0 ? rows()[editing] : {};
     const r = { driver: v('driver'), car: v('car'), t1: times.t1.value, commute: v('commute'), t2: times.t2.value, origin: v('origin'), dest: v('dest'),
-      kind: pick('kind') || '전세', gubun: pick('gubun'), vtype: pick('vtype'), s: flag('s'), d: flag('d'), j: flag('j'), period: v('period'), paid: flag('paid'),
+      kind: pick('kind') || '전세', gubun: pick('gubun'), vtype: pick('vtype'), ...Object.fromEntries(INCL.map(([k]) => [k, { 포함: true, 불포함: 'no' }[pick(k)] || false])), period: v('period'), paid: flag('paid'),
       client: v('client'), manager: v('manager'), phone: fmtPhone(v('phone')), amount: v('amount'), payday: fmtPayday(v('payday')), note: v('note'), tip: v('tip') };
     if (pick('sub')) r.sub = pick('sub');
     if (old.ref) r.ref = old.ref;

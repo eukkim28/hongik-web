@@ -47,7 +47,7 @@
       out.push({ i, time: r.t1 || '', from: p.length === 2 ? p[0] : r.commute || '통근', to: p.length === 2 ? p[1] : '', gubun: '통근', client: charter ? '' : r.client || '', manager: charter ? '' : r.manager, phone: charter ? '' : D.fmtPhone(r.phone), tip: charter ? '' : r.tip || '', own: charter ? '' : r.tip || '', legs: [], ...(charter ? {} : { ...moneyOf(r), note: ownNote(r.note), period: r.period || '', inc: '' }) });
     }
     if (!charter) return out;
-    const p = fromQuote(r, date), x = { i, time: r.t2 || (r.commute ? '' : r.t1) || '', from: r.origin || '', to: r.dest || '', gubun: r.gubun || (D.guessKind(r) === '하나개' ? '셔틀' : ''), client: r.client || '', manager: r.manager || '', phone: D.fmtPhone(r.phone), own: r.tip || '', inc: [r.s && '수', r.d && '도', r.j && '주'].filter(Boolean).join('·'), legs: [], end: '', ...moneyOf(r), note: ownNote(r.note, p), period: r.period || '' };
+    const p = fromQuote(r, date), x = { i, time: r.t2 || (r.commute ? '' : r.t1) || '', from: r.origin || '', to: r.dest || '', gubun: r.gubun || (D.guessKind(r) === '하나개' ? '셔틀' : ''), client: r.client || '', manager: r.manager || '', phone: D.fmtPhone(r.phone), own: r.tip || '', inc: D.inclText(r).join(', '), legs: [], end: '', ...moneyOf(r), note: ownNote(r.note, p), period: r.period || '' };
     if (!x.from && !x.to) x.from = r.client || D.guessKind(r);
     if (!p) {
       x.stale = !!r.ref && !!quotes[r.ref];
@@ -167,7 +167,7 @@
     };
     const detail = x => {
       const legs = x.legs.map(([, l], i) => legText(l, i > 0 && names(l) === names(x.legs[0][1])));
-      const head = [x.people ? `${x.people}명` : '', esc(x.chair || ''), x.inc ? `포함: ${esc(x.inc)}` : ''];
+      const head = [x.people ? `${x.people}명` : '', esc(x.chair || ''), x.inc ? `<span class="nb">${esc(x.inc)}</span>` : ''];
       if (!x.legs.length) legs.push((x.full || []).filter(t => t !== x.period).map(esc).join(' · '));
       return [[...head, legs.shift()].filter(Boolean).join(dot), ...legs, x.own ? `<b>기사님께: ${esc(x.own)}</b>` : '', esc(x.note || '')].filter(Boolean).join('<br/>');
     };
@@ -218,7 +218,7 @@
       const tips = [x.own, x.chair, ...(!x.own && !x.legs.length ? x.full || [] : [])].filter(Boolean);
       const who = [[x.client, x.manager].filter(Boolean).join(' '), x.people ? `${x.people}명` : ''].filter(Boolean).join(' · ');
       return `${u.runs.length > 1 ? `<h2>${n + 1}번째 운행${x.gubun ? ` · ${esc(x.gubun)}` : ''}${u.cars.length > 1 && x.car ? ` · 차량 ${esc(x.car)}` : ''}</h2>` : ''}${stops}
-        ${tips.length ? `<div class="tip">${tips.map(esc).join('<br/>')}</div>` : ''}${who || x.phone || x.inc ? `<div class="tel">${esc(who)}${x.inc ? `${who ? '<br/>' : ''}포함: ${esc(x.inc)}` : ''}${x.phone ? `<b>${esc(x.phone)}</b>` : ''}</div>` : ''}`;
+        ${tips.length ? `<div class="tip">${tips.map(esc).join('<br/>')}</div>` : ''}${who || x.phone || x.inc ? `<div class="tel">${esc(who)}${x.inc ? `${who ? '<br/>' : ''}${esc(x.inc)}` : ''}${x.phone ? `<b>${esc(x.phone)}</b>` : ''}</div>` : ''}`;
     };
     return `<style>${css}</style><div class="w"><header><p>${md(date)} (${dow(date)}) 운행 안내${u.runs.length > 1 ? ` · 운행 ${u.runs.length}건` : ''}</p><b>${u.driver ? esc(u.driver) + ' 기사님' : '기사 미정'}${u.cars.length === 1 ? ` · ${esc(u.cars[0])}` : ''}</b></header><main>${u.runs.map(one).join('')}</main><footer>홍익관광복지재단 02-3141-8500</footer></div>`;
   }

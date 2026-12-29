@@ -258,6 +258,9 @@ a.a-btn { display: inline-flex; align-items: center; }
 .dp-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .dp-chip { flex: 1; min-width: 84px; height: 56px; border-radius: 12px; border: 2px solid var(--line); background: #fff; font-size: 18px; font-weight: 700; color: var(--text); }
 .dp-chip.on { background: var(--navy-900); border-color: var(--navy-900); color: #fff; }
+.dp-incl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } .dp-incl > div { display: grid; gap: 6px; } .dp-incl b { font-size: 16px; }
+.dp-incl .dp-chip { min-width: 0; height: 52px; padding: 0 4px; font-size: 17px; } .dp-incl .dp-chip.on[data-val="포함"] { background: #147A4B; border-color: #147A4B; }
+@media (max-width: 640px) { .dp-incl { grid-template-columns: 1fr; gap: 10px; } .dp-incl > div { grid-template-columns: 64px 1fr; align-items: center; } }
 .dp-chips.multi .dp-chip.on { background: #147A4B; border-color: #147A4B; }
 .dp-editor .e-foot { padding: 16px 26px; }
 .dp-save { height: 60px !important; padding: 0 56px !important; font-size: 20px !important; border-radius: 16px; }
