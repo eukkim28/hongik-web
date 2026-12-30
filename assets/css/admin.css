@@ -1363,7 +1363,7 @@ button.bz-r:focus-visible, .td-row:focus-visible, .vp-g:focus-visible, .td-card:
 .dc-match .dc-alt { justify-self: center; min-height: 44px; padding: 8px 12px; border: 0; background: none; font: inherit; font-size: 16px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .dc-form { scroll-padding-bottom: 120px; } .dc-form input, .dc-form select, .dc-form textarea, .dc-form button { scroll-margin-bottom: 120px; }
 .dc-hl td { background-color: #FFF4C9 !important; }
-@media (max-width: 640px) { [data-panel="clients"] .ga-actions { flex-wrap: wrap; } }
+@media (max-width: 640px) { .cl-toolbar .a-tools { flex-wrap: wrap; width: 100%; } .cl-toolbar .a-tools > * { flex: 1 1 100%; width: 100%; max-width: none; min-width: 0; } }
 .cm-state { margin: 0 0 14px; font-size: 17px; line-height: 1.6; color: var(--ink); font-weight: 600; word-break: keep-all; } .cm-rows { display: grid; gap: 12px; }
 .cm-row { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; padding: 16px; border: 2px solid var(--line); border-radius: 14px; background: #fff; } .cm-row.on { border-color: var(--blue); background: #F7F9FF; }
 .cm-row .cm-on { width: 26px; height: 26px; margin-top: 32px; accent-color: var(--blue); } .cm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .cm-grid label { display: grid; gap: 4px; font-size: 15px; font-weight: 600; color: var(--text); min-width: 0; }
