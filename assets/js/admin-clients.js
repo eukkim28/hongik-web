@@ -521,27 +521,30 @@
   $('clAdd').addEventListener('click', () => openEditor(null));
 
   // ---------- 메일에서 거래처 찾기: 주고받은 분들을 보여 주고, 고른 것만 등록 ----------
-  let found = [], finding = 0;
+  let found = [], finding = 0, onlySent = false;
+  const ORG_NAME = /협회|복지관|체육회|주식회사|㈜|\(주\)|\(사\)|사단법인|재단|센터|관광|투어|여행|학교|유치원|병원|교회|공단|공사|은행|요양원|구청|시청|군청|연맹|연합|조합|기획/;
   const closeFind = () => { finding++; $('cmFinder').hidden = true; document.body.style.overflow = ''; };
   document.querySelectorAll('[data-cmclose]').forEach(el => el.addEventListener('click', closeFind));
   const cmCount = () => { const n = found.filter(x => x.on).length; $('cmSave').textContent = n ? `고른 ${n}곳 거래처에 넣기` : '거래처에 넣기'; $('cmSave').disabled = !n; };
   function drawFind(msg) {
     $('cmState').textContent = msg;
-    $('cmRows').innerHTML = found.map((x, i) => `<div class="cm-row${x.on ? ' on' : ''}" data-i="${i}"><input type="checkbox" class="cm-on" ${x.on ? 'checked' : ''} aria-label="${esc(x.name || x.mail)} 고르기" />
+    const rest = found.filter(x => !x.got).length;
+    $('cmRows').innerHTML = found.map((x, i) => !x.got && !onlySent ? '' : `<div class="cm-row${x.on ? ' on' : ''}" data-i="${i}"><input type="checkbox" class="cm-on" ${x.on ? 'checked' : ''} aria-label="${esc(x.name || x.mail)} 고르기" />
       <div class="cm-main"><div class="cm-grid"><label>업체 이름<input data-k="org" value="${esc(x.org)}" placeholder="업체 이름을 적어 주세요" /></label><label>담당자<input data-k="name" value="${esc(x.name)}" /></label><label>전화<input data-k="phone" value="${esc(x.phone)}" inputmode="tel" /></label><label>종류<select data-k="kind">${KINDS.map(k => `<option${k === x.kind ? ' selected' : ''}>${k}</option>`).join('')}</select></label></div>
-      <p>${esc(x.mail)} · 메일 ${x.n}건 · 마지막 ${dot(x.at)} ${x.id ? `<a href="${A.mailUrl(x.id)}" target="_blank" rel="noopener">${esc(x.subject || '메일 보기')}</a>` : ''}</p></div></div>`).join('');
+      <p>${esc(x.mail)} · 메일 ${x.n}건 · 마지막 ${dot(x.at)} ${x.id ? `<a href="${A.mailUrl(x.id)}" target="_blank" rel="noopener">${esc(x.subject || '메일 보기')}</a>` : ''}</p></div></div>`).join('') + (rest && !onlySent ? `<button type="button" class="a-btn dp-big" id="cmMore">우리가 보내기만 하고 답이 없던 ${rest}명도 보기</button>` : '');
     cmCount();
   }
   const guessKind = s => /학교|유치원|어린이집|교육청/.test(s) ? '학교' : /복지|장애인|요양/.test(s) ? '복지관·장애인단체' : /여행|투어|관광/.test(s) ? '여행사' : /시청|구청|군청|도청|공사$|공단|국회|관세|세관|경찰|보건소|\.go\.kr/.test(s) ? '관공서' : '기업';
   $('clFind').addEventListener('click', async () => {
-    const my = ++finding; found = []; $('cmFinder').hidden = false; document.body.style.overflow = 'hidden'; drawFind('Gmail에서 주고받은 분들을 찾는 중입니다…');
+    const my = ++finding; found = []; $('cmFinder').hidden = false; document.body.style.overflow = 'hidden'; onlySent = false; drawFind('Gmail에서 주고받은 분들을 찾는 중입니다. 1년 치라 3분쯤 걸립니다…');
     await ensureLoaded();
-    const have = new Set((await A.clientPeople()).map(p => p.email)), r = await A.mailSenders(n => { if (my === finding) $('cmState').textContent = `Gmail에서 찾는 중입니다… 메일 ${n}건을 읽었습니다.`; });
+    const have = new Set((await A.clientPeople()).map(p => p.email)), r = await A.mailSenders(n => { if (my === finding) $('cmState').textContent = `Gmail에서 찾는 중입니다. 1년 치라 3분쯤 걸립니다… 메일 ${n}건을 읽었습니다.`; });
     if (my !== finding) return;
     if (!r) { drawFind('메일을 불러오지 못했습니다. 잠시 후 다시 눌러 주세요.'); return; }
-    found = r.filter(x => !have.has(x.mail)).map(x => ({ ...x, org: x.org || '', phone: fmtPhone(x.phone), kind: guessKind(`${x.org} ${x.name} ${x.mail}`), on: !!(x.org && x.biz && x.sent) })).sort((a, b) => b.on - a.on || b.at.localeCompare(a.at));
-    drawFind(found.length ? `거래처에 없는 분 ${found.length}명을 찾았습니다. 버스 이야기를 주고받은 곳은 미리 골라 두었습니다. 업체 이름을 확인하고 아래 버튼을 눌러 주세요.` : '새로 넣을 분이 없습니다. 메일을 주고받은 분이 모두 거래처에 있습니다.');
+    found = r.filter(x => !have.has(x.mail)).map(x => { const isOrg = ORG_NAME.test(x.name), org = isOrg ? x.name : x.org || ''; return { ...x, org, name: isOrg ? '' : x.name, phone: fmtPhone(x.phone), kind: guessKind(`${org} ${x.mail}`), on: !!(org && x.biz && x.sent && x.got) }; }).sort((a, b) => b.on - a.on || b.at.localeCompare(a.at));
+    drawFind(found.length ? `메일을 주고받은 분 중 거래처에 없는 분이 ${found.filter(x => x.got).length}명입니다. 버스 이야기를 나눈 곳은 미리 골라 두었습니다. 업체 이름을 확인하고 아래 버튼을 눌러 주세요.` : '새로 넣을 분이 없습니다. 메일을 주고받은 분이 모두 거래처에 있습니다.');
   });
+  $('cmRows').addEventListener('click', e => { if (e.target.id === 'cmMore') { onlySent = true; drawFind($('cmState').textContent); } });
   $('cmRows').addEventListener('input', e => {
     const el = e.target, box = el.closest('[data-i]'); if (!box) return; const x = found[+box.dataset.i];
     if (el.classList.contains('cm-on')) x.on = el.checked; else { x[el.dataset.k] = el.value; if (el.dataset.k === 'org' && el.value.trim()) x.on = true; }

@@ -7,7 +7,7 @@
   const { sb, DEMO, esc, toast } = A;
   const KEEP = 3 * 60 * 1000, FREE = /^(gmail|naver|daum|hanmail|kakao|nate|hotmail|outlook|yahoo|icloud|live|korea|me|msn)\.|(^|\.)[a-z]{2,4}\.(go|sc|es|ms|hs)\.kr$/;   // 공용 주소와 교육청 주소(여러 학교가 같이 씀)는 정확히 같을 때만
   // 답장할 필요가 없는 안내 메일(계산서·명세서·알림): 숨기지 않고 아래에 접어 둠. 회신(Re:)이거나 문의·거래처 주소면 사람 메일로 봄
-  const BOT_FROM = /@(.+\.)?(hometax\.go\.kr|makebill\.com|bill36524\.com|logisbill\.com|smileedi\.com|gabia\.com|nicepg\.co\.kr|alba\.co\.kr|sta\.or\.kr)$|@[^@]*(card|capital|bill|tax)\.(com|co\.kr|go\.kr)$|^(webmaster|admin|mailsender|service-?mail|notice|customer|help)@|notice@/;
+  const BOT_FROM = /@(.+\.)?(hometax\.go\.kr|makebill\.com|bill36524\.com|logisbill\.com|smileedi\.com|gabia\.com|nicepg\.co\.kr|alba\.co\.kr|sta\.or\.kr|s2b\.kr)$|@[^@]*(card|capital|bill|tax)\.(com|co\.kr|go\.kr)$|^(webmaster|admin|mailsender|service-?mail|notice|customer|help)@|notice@/;
   const BOT_SUBJ = /^\s*[([](광고|수신확인)[)\]]|이용대금 ?명세서|세금계산서.{0,12}(도착했|발행되|발행하였|발행 되)|로그인 ?되었습니다/;
   const isBot = m => !/^\s*(re|답장|회신) ?:/i.test(m.subject || '') && !match(m.mail) && (/발신 ?전용/.test(m.name) || BOT_FROM.test(m.mail) || BOT_SUBJ.test(m.subject || ''));
   let url = '', state = 'idle', rows = [], done = {}, people = null, made = {}, at = 0, busy = null, showDone = false, showBot = false;
@@ -47,12 +47,12 @@
   A.clientMailLine = async id => { const r = await A.clientMails(id), m = r.list[0]; return m ? `<p class="dc-brief-h">마지막 메일 <small>누르면 열립니다</small></p>${A.mailLine(m, true)}` : ''; };
   // 메일을 주고받은 분들 (거래처 미리 넣기용)
   A.mailSenders = async tick => {
-    if (DEMO) return [{ mail: 'park@example-school.kr', name: '박행정', org: '(예시) 한들초등학교', phone: '032-123-4567', n: 6, at: new Date().toISOString(), subject: '2027년 통학버스 견적', id: 'aaaaaaaa21', biz: true, sent: true }, { mail: 'choi@example.net', name: '최담당', org: '', phone: '', n: 1, at: new Date(Date.now() - 9e8).toISOString(), subject: '안내드립니다', id: 'aaaaaaaa22', biz: false, sent: false }];
+    if (DEMO) return [{ mail: 'park@example-school.kr', name: '박행정', org: '(예시) 한들초등학교', phone: '032-123-4567', n: 6, at: new Date().toISOString(), subject: '2027년 통학버스 견적', id: 'aaaaaaaa21', biz: true, sent: true, got: true }, { mail: 'choi@example.net', name: '최담당', org: '', phone: '', n: 1, at: new Date(Date.now() - 9e8).toISOString(), subject: '안내드립니다', id: 'aaaaaaaa22', biz: false, sent: false, got: true }, { mail: 'song@example.net', name: '(예시) 가람복지관', org: '', phone: '', n: 1, at: new Date(Date.now() - 9e9).toISOString(), subject: '홍익관광입니다', id: 'aaaaaaaa23', biz: false, sent: true, got: false }];
     try {
       const all = {}; let start = 0, n = 0;
       for (let k = 0; k < 30; k++) {
         const r = await call({ action: 'people', start }, 120000); n += r.threads || 0; tick(n);
-        r.people.forEach(p => { const o = all[p.mail]; if (!o) all[p.mail] = p; else { o.n += p.n; o.biz = o.biz || p.biz; o.sent = o.sent || p.sent; ['org', 'phone', 'name'].forEach(f => { if (!o[f]) o[f] = p[f]; }); } });   // 최근 메일부터 읽으므로 먼저 나온 값이 최신
+        r.people.forEach(p => { const o = all[p.mail]; if (!o) all[p.mail] = p; else { o.n += p.n; o.biz = o.biz || p.biz; o.sent = o.sent || p.sent; o.got = o.got || p.got; ['org', 'phone', 'name'].forEach(f => { if (!o[f]) o[f] = p[f]; }); } });   // 최근 메일부터 읽으므로 먼저 나온 값이 최신
         if (r.next === null || r.next === undefined) break; start = r.next;
       }
       return Object.values(all).filter(p => !BOT_FROM.test(p.mail));
