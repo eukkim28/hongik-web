@@ -523,15 +523,20 @@
   // ---------- 메일에서 거래처 찾기: 주고받은 분들을 보여 주고, 고른 것만 등록 ----------
   let found = [], finding = 0, onlySent = false;
   const ORG_NAME = /협회|복지관|체육회|주식회사|㈜|\(주\)|\(사\)|사단법인|재단|센터|관광|투어|여행|학교|유치원|병원|교회|공단|공사|은행|요양원|구청|시청|군청|연맹|연합|조합|기획/;
+  // 보낸 견적서·청구서 파일 이름에서 업체 이름 짐작: "견적서- 평택동방학교261113 일.hwp" → 평택동방학교
+  const docOrg = docs => { for (const f of [...(docs || [])].sort((a, b) => /타견|세일여행/.test(a) - /타견|세일여행/.test(b))) { const s = f.replace(/\.[a-z]+$/i, '').replace(/^.*(?:견적서|견저서|거래명세서|거래내역서|청구서|계약서)[\s\-_–]*/, '').replace(/\d{4,}.*$/, '').replace(/[\s\-_(]+$/, '').trim(); if (/[가-힣]{3}/.test(s)) return s; } return ''; };
+  // 연락처 이름 나누기: "양주도담학교-홍효선주무관님" → 업체 + 담당자, 뒤에 붙은 메일 아이디는 뺌
+  const splitName = raw => { const s = String(raw || '').replace(/\S*@\S*/g, '').replace(/[A-Za-z0-9_.]{5,}$/, '').trim(), p = s.split(/\s*[-–ㅡ]\s*/); if (!ORG_NAME.test(s)) return ['', s]; return p.length > 1 && ORG_NAME.test(p[0]) ? [p[0], p.slice(1).join(' ')] : p.length > 1 && !ORG_NAME.test(p[0]) && ORG_NAME.test(p[p.length - 1]) ? [p[p.length - 1], p[0]] : [s, '']; };
+  const talked = x => x.got || (x.docs || []).length;
   const closeFind = () => { finding++; $('cmFinder').hidden = true; document.body.style.overflow = ''; };
   document.querySelectorAll('[data-cmclose]').forEach(el => el.addEventListener('click', closeFind));
   const cmCount = () => { const n = found.filter(x => x.on).length; $('cmSave').textContent = n ? `고른 ${n}곳 거래처에 넣기` : '거래처에 넣기'; $('cmSave').disabled = !n; };
   function drawFind(msg) {
     $('cmState').textContent = msg;
-    const rest = found.filter(x => !x.got).length;
-    $('cmRows').innerHTML = found.map((x, i) => !x.got && !onlySent ? '' : `<div class="cm-row${x.on ? ' on' : ''}" data-i="${i}"><input type="checkbox" class="cm-on" ${x.on ? 'checked' : ''} aria-label="${esc(x.name || x.mail)} 고르기" />
+    const rest = found.filter(x => !talked(x)).length;
+    $('cmRows').innerHTML = found.map((x, i) => !talked(x) && !onlySent ? '' : `<div class="cm-row${x.on ? ' on' : ''}" data-i="${i}"><input type="checkbox" class="cm-on" ${x.on ? 'checked' : ''} aria-label="${esc(x.name || x.mail)} 고르기" />
       <div class="cm-main"><div class="cm-grid"><label>업체 이름<input data-k="org" value="${esc(x.org)}" placeholder="업체 이름을 적어 주세요" /></label><label>담당자<input data-k="name" value="${esc(x.name)}" /></label><label>전화<input data-k="phone" value="${esc(x.phone)}" inputmode="tel" /></label><label>종류<select data-k="kind">${KINDS.map(k => `<option${k === x.kind ? ' selected' : ''}>${k}</option>`).join('')}</select></label></div>
-      <p>${esc(x.mail)} · 메일 ${x.n}건 · 마지막 ${dot(x.at)} ${x.id ? `<a href="${A.mailUrl(x.id)}" target="_blank" rel="noopener">${esc(x.subject || '메일 보기')}</a>` : ''}</p></div></div>`).join('') + (rest && !onlySent ? `<button type="button" class="a-btn dp-big" id="cmMore">우리가 보내기만 하고 답이 없던 ${rest}명도 보기</button>` : '');
+      <p>${esc(x.mail)} · 메일 ${x.n}건 · 마지막 ${dot(x.at)} ${x.id ? `<a href="${A.mailUrl(x.id)}" target="_blank" rel="noopener">${esc(x.subject || '메일 보기')}</a>` : ''}${(x.docs || []).length ? `<br />보낸 서류: ${esc(x.docs[0])}` : ''}</p></div></div>`).join('') + (rest && !onlySent ? `<button type="button" class="a-btn dp-big" id="cmMore">견적서도 답장도 없던 ${rest}명도 보기</button>` : '');
     cmCount();
   }
   const guessKind = s => /학교|유치원|어린이집|교육청/.test(s) ? '학교' : /복지|장애인|요양/.test(s) ? '복지관·장애인단체' : /여행|투어|관광/.test(s) ? '여행사' : /시청|구청|군청|도청|공사$|공단|국회|관세|세관|경찰|보건소|\.go\.kr/.test(s) ? '관공서' : '기업';
@@ -541,8 +546,8 @@
     const have = new Set((await A.clientPeople()).map(p => p.email)), r = await A.mailSenders(n => { if (my === finding) $('cmState').textContent = `Gmail에서 찾는 중입니다. 1년 치라 2분쯤 걸립니다… 메일 ${n}건을 읽었습니다.`; });
     if (my !== finding) return;
     if (!r) { drawFind('메일을 불러오지 못했습니다. 잠시 후 다시 눌러 주세요.'); return; }
-    found = r.filter(x => !have.has(x.mail)).map(x => { const isOrg = ORG_NAME.test(x.name), org = isOrg ? x.name : x.org || ''; return { ...x, org, name: isOrg ? '' : x.name, phone: fmtPhone(x.phone), kind: guessKind(`${org} ${x.mail}`), on: !!(org && x.biz && x.sent && x.got) }; }).sort((a, b) => b.on - a.on || b.at.localeCompare(a.at));
-    drawFind(found.length ? `메일을 주고받은 분 중 거래처에 없는 분이 ${found.filter(x => x.got).length}명입니다. 버스 이야기를 나눈 곳은 미리 골라 두었습니다. 업체 이름을 확인하고 아래 버튼을 눌러 주세요.${r.miss ? ` (메일 일부 ${r.miss}묶음은 읽지 못했습니다. 나중에 한 번 더 눌러 주세요.)` : ''}` : '새로 넣을 분이 없습니다. 메일을 주고받은 분이 모두 거래처에 있습니다.');
+    found = r.filter(x => !have.has(x.mail)).map(x => { const [on, who] = splitName(x.name), org = on || docOrg(x.docs) || x.org || ''; return { ...x, org, name: who, phone: fmtPhone(x.phone), kind: guessKind(`${org} ${x.mail}`), on: !!(org && x.sent && ((x.docs || []).length || (x.biz && x.got))) }; }).sort((a, b) => b.on - a.on || b.at.localeCompare(a.at));
+    drawFind(found.length ? `메일을 주고받은 분 중 거래처에 없는 분이 ${found.filter(talked).length}명입니다. 견적서나 청구서를 보낸 곳과 버스 이야기를 나눈 곳은 미리 골라 두었습니다. 업체 이름을 확인하고 아래 버튼을 눌러 주세요.${r.miss ? ` (메일 일부 ${r.miss}묶음은 읽지 못했습니다. 나중에 한 번 더 눌러 주세요.)` : ''}` : '새로 넣을 분이 없습니다. 메일을 주고받은 분이 모두 거래처에 있습니다.');
   });
   $('cmRows').addEventListener('click', e => { if (e.target.id === 'cmMore') { onlySent = true; drawFind($('cmState').textContent); } });
   $('cmRows').addEventListener('input', e => {
