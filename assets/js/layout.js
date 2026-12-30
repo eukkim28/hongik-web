@@ -6,6 +6,7 @@
     telRaw: '0231418500',
     email: 'hongiktour@gmail.com',
     hanagaeUrl: 'https://hongiktour.vercel.app/',
+    hanagaeOpen: Date.now() >= Date.parse('2027-03-01T00:00:00+09:00'),   // 겨울 휴운이 끝나는 날. 다음 휴운 때는 이 줄만 고칩니다
     menu: [
       { key: 'services', label: '서비스', href: 'services.html' },
       { key: 'fleet', label: '차량 안내', href: 'fleet.html' },
@@ -39,7 +40,7 @@
   if (top) top.outerHTML = `
   <div class="topbar">
     <div class="container">
-      <a class="hanagae" href="${SITE.hanagaeUrl}" target="_blank" rel="noopener"><span class="badge">운행중</span> <b>하나개 해수욕장 셔틀버스</b> 예약하기 →</a>
+      <a class="hanagae" href="${SITE.hanagaeUrl}" target="_blank" rel="noopener"><span class="badge">${SITE.hanagaeOpen ? '운행중' : '3월 운행'}</span> <b>하나개 해수욕장 셔틀버스</b> ${SITE.hanagaeOpen ? '예약하기' : '안내 보기'} →</a>
       <a class="tel" href="mailto:${SITE.email}">${SITE.email}</a>
     </div>
   </div>

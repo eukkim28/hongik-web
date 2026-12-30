@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>관리자 | 홍익관광복지재단</title>
   <link rel="stylesheet" href="../assets/css/site.css?v=68" />
-  <link rel="stylesheet" href="../assets/css/admin.css?v=78" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=82" />
 </head>
 <body class="admin">
 
@@ -299,11 +299,16 @@
             <fieldset class="dp-set"><legend>③ 메모 <small>(문서 아래쪽에 표시)</small></legend>
               <textarea id="dc_memo" rows="3" placeholder="예: 통행료·주차비 포함, 기사 식사 별도"></textarea>
             </fieldset>
+            <fieldset class="dp-set" id="dcCalcSet"><legend>④ 산출내역서 <small>(요구하는 곳에만)</small></legend>
+              <label class="dc-send"><input type="checkbox" id="dcCalcOn" /> <span><b>산출내역서 만들기</b> 금액이 어떻게 나왔는지 항목별로 계산해 보여 주는 문서입니다.</span></label>
+              <div id="dcCalc" class="dc-calc" hidden></div>
+            </fieldset>
             <div class="dc-actions">
               <div class="dc-next" id="dcNext" role="status" hidden></div>
               <button class="btn btn-primary dp-save" id="dcSave">저장</button>
               <button class="a-btn dp-big" id="dcPrint">🖨️ 인쇄 · PDF</button>
               <button class="a-btn dp-big" id="dcMail">✉️ 이메일로 보내기</button>
+              <button class="a-btn dp-big" id="dcCalcOnly" hidden>산출내역서만 인쇄</button>
               <select id="dcCopy" class="dp-jump" aria-label="다른 종류로 복제">
                 <option value="">📄 복제해서 새로 만들기…</option>
                 <option value="estimate">견적서로 복제</option>
@@ -320,6 +325,7 @@
           </div>
         </div>
         <datalist id="dl-dc-clients"></datalist>
+        <datalist id="dl-dc-calc"></datalist>
       </div>
     </main>
 
@@ -677,6 +683,16 @@
           <li>품목마다 <b>대수 × 단가 = 금액</b>이 자동 계산되고, 아래 <b>합계</b>도 자동입니다. 출발일은 직접 쓰거나(10/14) 달력에서 고를 수 있습니다.</li>
           <li>맨 위 버튼으로 <b>문서 종류</b>(견적서·청구서·거래명세서·입금표)를 바꾸면 제목과 안내 문구만 바뀝니다.</li>
           <li><b>저장</b>을 눌러야 보관됩니다. <b>🖨️ 인쇄 · PDF</b>는 A4 세로 한 장으로 나오며, 인쇄 창에서 "PDF로 저장"을 고르면 파일로 저장해 메일·카톡으로 보낼 수 있습니다. 회사 인감이 자동으로 찍힙니다.</li>
+          <li><b>산출내역서</b>(금액이 어떻게 나왔는지 보여 주는 문서)를 요구하는 곳이면 <b>④ 산출내역서 만들기</b>를 켜세요. 항목마다 <b>단가 × 수량(대·일·회 등)</b>을 넣으면 금액이 계산되고, <b>일반관리비·이윤</b>은 비율(%)만 넣으면 됩니다. <b>유류비</b>는 기름값·거리(km)·연비를 넣어 계산합니다.
+            <ul>
+              <li><b>양식 고르기</b>: <b>학교·입찰 원가계산</b>(재료비·노무비·경비), <b>월·기간 셔틀</b>(기본급·수당·보험·경비), <b>하루·단기 전세</b> 세 가지입니다. 항목 이름만 들어가고 금액은 비어 있습니다. 비워 둔 항목은 문서에 나오지 않습니다. 관리비 5%, 이윤 10%는 예전 문서 기준이니 공고에 맞게 고치세요.</li>
+              <li>항목 줄을 누르면 펼쳐집니다. 이미 계산된 금액이면 <b>단가 칸에 금액만</b> 넣고 수량은 비우세요. 근거 문구를 직접 쓰려면 <b>산출 근거 직접 쓰기</b>에 적습니다.</li>
+              <li>이윤을 계산할 때 재료비를 빼야 하면 비율 옆에서 <b>재료비 빼고</b>를 고르세요. 공고에서 정한 보험료는 <b>금액 고정</b>을 켜 두면 금액 맞추기에서 빠집니다.</li>
+              <li><b>견적 품목으로 채우기</b>는 위에 적은 품목을 옮겨 오고, <b>지난 산출내역서 불러오기</b>는 예전에 만든 항목을 그대로 가져옵니다.</li>
+              <li><b>산출 합계와 견적서 합계가 같아야</b> 인쇄하거나 메일로 보낼 수 있습니다. 다르면 <b>산출 금액을 견적서 단가에 넣기</b>를 누르거나, <b>정해진 금액에 맞추기</b>에서 조절할 항목을 고르세요. 공고의 기초금액과 비율(예: 99.99%)을 넣으면 고른 항목의 단가만 바뀝니다.</li>
+              <li><b>견적서와 함께 보내기</b>가 켜져 있으면 인쇄·PDF·이메일에 <b>둘째 장</b>으로 붙습니다. 끄면 저장만 되고 나가지 않습니다. 산출내역서만 따로 뽑으려면 <b>산출내역서만 인쇄</b>를 누르세요.</li>
+              <li>고객이 홈페이지 <b>견적 확인</b> 화면에서 보는 견적서에는 산출내역서가 나오지 않습니다.</li>
+            </ul></li>
           <li><b>복제해서 새로 만들기</b>: 견적서를 보낸 뒤 같은 내용으로 <b>청구서</b>나 <b>입금표</b>를 만들 때 쓰세요. 원래 문서는 그대로 남습니다.</li>
           <li>견적 문의에서 만든 견적서를 처음 저장하면, 그 견적이 자동으로 <b>"견적 발송"</b> 단계로 바뀝니다.</li>
           <li>회사 정보(등록번호·주소·입금계좌)나 인감을 바꿔야 하면 알려주세요.</li>
@@ -977,7 +993,7 @@
   <script src="../assets/js/admin-mail.js?v=77"></script>
   <script src="../assets/js/admin-bids.js?v=79"></script>
   <script src="../assets/js/admin-today.js?v=78"></script>
-  <script src="../assets/js/admin-docs.js?v=50"></script>
+  <script src="../assets/js/admin-docs.js?v=82"></script>
   <script src="../assets/js/admin-content.js?v=45"></script>
 </body>
 </html>
