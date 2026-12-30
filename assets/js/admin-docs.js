@@ -188,6 +188,7 @@
       rows: [...['기본급', '시간외근무수당', '연차수당', '퇴직급여충당금'].map(n => ['노무비', n]), ...['국민연금', '건강보험', '장기요양보험', '고용보험', '산재보험'].map(n => ['복리후생비', n]), ...['자동차보험료', '공과금', '차량유지비', '감가상각비', '유류비'].map(n => ['경비', n])] }) },
     day: { label: '하루·단기 전세', make: () => ({ title: '산출내역서', vat: 'incl', rates: [], rows: ['차량 임차료', '유류비', '기사 인건비', '통행료', '주차비'].map(n => ['', n]) }) },
   };
+  const SHORT = '부족 금액';
   const calcOn = d => !!(d.calc && d.calc.on && d.type !== 'receipt');
   const qtys = r => [[r.q1, r.u1], [r.q2, r.u2], [r.q3, r.u3]].filter(([q]) => String(q ?? '').trim() !== '');
   const rowAmt = r => won(qtys(r).reduce((s, [q]) => s * dec(q), num(r.price)) / (isFuel(r) && dec(r.div) ? dec(r.div) : 1));
@@ -199,20 +200,27 @@
     const gsum = {}; c.rows.forEach((r, i) => { if (r.g) gsum[r.g] = (gsum[r.g] || 0) + rows[i]; });
     let run = sub; const rates = c.rates.map(r => { const base = run - (gsum[r.ex] || 0), amt = won(run * dec(r.pct) / 100); run += amt; return { base, amt }; });
     const bySupply = c.vat === 'add' && vatOut(d), trim = n => (+c.cut ? Math.floor(n / +c.cut) * +c.cut : n) + (+c.adj || 0);
-    let supply = run, vat = 0, sum = run, fix = 0;
+    let supply = run, vat = 0, sum = run, fix = 0, pre = bySupply;
     if (c.vat === 'add') {
       if (bySupply) { supply = trim(run); fix = supply - run; }
       vat = won(supply * .1); sum = supply + vat;
-      if (!bySupply) { const t = trim(sum); fix = t - sum; sum = t; }
+      if (!bySupply) {
+        const t = trim(sum), S = Math.round(t / 1.1);
+        if (t !== sum && S >= run && S + won(S * .1) === t) { fix = S - run; supply = S; vat = t - S; pre = true; }   // 부족 금액을 부가세 앞에 두어 공급가액·세액이 견적서와 같게
+        else fix = t - sum;
+        sum = t;
+      }
     } else { sum = trim(run); fix = sum - run; supply = c.vat === 'incl' ? Math.round(sum / 1.1) : sum; vat = sum - supply; }
-    return { rows, sub, gsum, rates, run, supply, vat, sum, fix, bySupply, key: bySupply ? supply : sum };
+    return { rows, sub, gsum, rates, run, supply, vat, sum, fix, pre, bySupply, key: bySupply ? supply : sum };
   }
   const calcGap = d => sums(d).key - total(d);
   // 함께 보낼 때는 두 문서 금액이 같아야 함
   function calcBlock(d) {
     if (!calcOn(d) || !d.calc.send) return '';
     if (!sums(d).sub) return '산출내역서 항목의 금액이 비어 있습니다. 채우거나 ‘함께 보내기’를 꺼 주세요.';
-    const g = calcGap(d); return g ? `산출내역서가 ${TYPES[d.type].name}보다 ${comma(Math.abs(g))}원 ${g > 0 ? '많습니다' : '적습니다'}. 금액을 맞추거나 ‘함께 보내기’를 꺼 주세요.` : '';
+    const g = calcGap(d), n = TYPES[d.type].name, f = sums(d).fix;
+    if (g > 0 || f < 0) return `산출내역서의 계산 값이 ${n} 합계보다 ${comma(g > 0 ? g : -f)}원 높습니다. 합계를 넘으면 안 되니 단가를 내려 맞춰 주세요.`;
+    return g ? `산출내역서가 ${n} 합계보다 ${comma(-g)}원 부족합니다. ‘부족 금액’을 넣거나 ‘함께 보내기’를 꺼 주세요.` : '';
   }
   const docName = d => TYPES[d.type].name + (calcOn(d) && d.calc.send ? `·${d.calc.title || '산출내역서'}` : '');
 
@@ -260,14 +268,13 @@
         ${c.rates.map((r, i) => `<div class="dc-rate" data-rate="${i}"><input data-t="name" value="${esc(r.name)}" aria-label="비율 항목 이름" /><span class="dc-pct"><input data-t="pct" value="${esc(r.pct)}" inputmode="decimal" placeholder="0" aria-label="${esc(r.name)} 비율" /> %</span><select data-t="ex" aria-label="${esc(r.name)} 계산 기준"><option value="">위 금액 전체</option>${[...new Set([...c.rows.map(x => x.g), r.ex].filter(Boolean))].map(g => `<option value="${esc(g)}"${g === r.ex ? ' selected' : ''}>${esc(g)} 빼고</option>`).join('')}</select><b data-rateamt></b><button type="button" class="a-btn sm" data-cact="delrate" aria-label="${esc(r.name)} 빼기">✕</button></div>`).join('')}
         <button type="button" class="a-btn sm" data-cact="addrate">＋ 비율 항목</button>
       </div>
-      <div class="dp-two">
+      <div>
         <label>부가세<select data-g="vat"><option value="incl">합계에 포함 (나눠서 표시)</option><option value="add">10% 더하기 (별도)</option><option value="none">표시 안 함 · 면세</option></select></label>
-        <label>끝자리 버림<select data-g="cut"><option value="0">안 함</option><option value="10">10원 미만</option><option value="100">100원 미만</option><option value="1000">1,000원 미만</option><option value="10000">10,000원 미만</option></select></label>
       </div>
       <label>산출내역서 메모<textarea data-g="note" rows="2" placeholder="예: 운행일수는 학사일정에 따라 바뀔 수 있습니다">${esc(c.note)}</textarea></label>
       <div class="dc-match" id="dcMatch" role="status"></div>
       <details class="dc-fit"><summary>공고 기초금액의 몇 %로 맞추기 (입찰용)</summary>
-        <p>고른 항목의 단가(또는 금액)만 바꿔 합계를 맞춥니다. 나머지는 바뀌지 않고, ‘금액 고정’ 항목은 고를 수 없습니다.</p>
+        <p>고른 항목의 단가(또는 금액)만 바꿔 합계를 넘지 않게 맞추고, 남는 돈은 ‘부족 금액’으로 적습니다. 나머지는 바뀌지 않고, ‘금액 고정’ 항목은 고를 수 없습니다.</p>
         <div class="dc-grid">
           <label class="wide">기준 금액 (원)<input id="dcFitAmt" inputmode="numeric" value="${total(doc) ? comma(total(doc)) : ''}" placeholder="예: 공고의 기초금액" /></label>
           <label>비율 (%)<input id="dcFitPct" inputmode="decimal" value="100" /></label>
@@ -276,7 +283,7 @@
         <button type="button" class="a-btn dp-big" data-cact="fit">이 금액에 맞추기</button>
       </details>
       <label class="dc-send"><input type="checkbox" data-g="send"${c.send ? ' checked' : ''} /> <span><b>견적서와 함께 보내기</b> 인쇄·PDF·이메일에 둘째 장으로 붙습니다. 끄면 저장만 됩니다.</span></label>`;
-    $('dcCalc').querySelector('[data-g="vat"]').value = c.vat; $('dcCalc').querySelector('[data-g="cut"]').value = String(c.cut || 0);
+    $('dcCalc').querySelector('[data-g="vat"]').value = c.vat;
     paintCalc();
   }
   function paintCalc() {
@@ -287,8 +294,8 @@
     const busy = document.activeElement && document.activeElement.id === 'dcEasyRow'; if (busy) return;
     const m = $('dcMatch'), T0 = total(doc), er = easyPick(doc.calc); m.className = 'dc-match ' + (!s.sub ? '' : g ? 'bad' : 'ok');
     m.innerHTML = `<div><span>산출 ${s.bySupply ? '공급가액' : '합계'}</span><b>${comma(s.key)}원</b></div><div><span>${t} 합계</span><b>${comma(total(doc))}원</b></div>
-      <p>${!s.sub ? '항목의 단가와 수량을 넣으면 자동으로 계산됩니다.' : g ? `${comma(Math.abs(g))}원 차이가 납니다.` : '✓ 두 금액이 같습니다.'}</p>${!s.sub || !g ? '' : T0 ? `<label class="dc-easy">어느 항목에서 맞출까요?<select id="dcEasyRow">${fitRows(doc.calc).map(r => `<option value="${doc.calc.rows.indexOf(r)}"${r === er ? ' selected' : ''}>${esc(r.name || '이름 없는 항목')}</option>`).join('')}</select></label>
-      <button type="button" class="btn btn-primary dc-easybtn" data-cact="easyfit">${t} 금액 ${comma(T0)}원은 그대로 두고 맞추기</button>
+      <p>${!s.sub ? '항목의 단가와 수량을 넣으면 자동으로 계산됩니다.' : g > 0 ? `계산 값이 합계보다 ${comma(g)}원 높습니다. 넘으면 안 됩니다.` : g ? `부족 금액 ${comma(-g)}원` : `✓ 두 금액이 같습니다.${s.fix ? ` (부족 금액 ${comma(s.fix)}원 포함${s.pre && !s.bySupply ? ', 부가세 전' : ''})` : ''}`}</p>${!s.sub || !g ? '' : T0 ? `${g < 0 ? `<button type="button" class="btn btn-primary dc-easybtn" data-cact="short">단가는 그대로 두고 부족 금액으로 적기</button>` : ''}<label class="dc-easy">${g < 0 ? '또는 단가를 올려서 맞출 항목' : '단가를 내릴 항목'}<select id="dcEasyRow">${fitRows(doc.calc).map(r => `<option value="${doc.calc.rows.indexOf(r)}"${r === er ? ' selected' : ''}>${esc(r.name || '이름 없는 항목')}</option>`).join('')}</select></label>
+      <button type="button" class="${g < 0 ? 'a-btn' : 'btn btn-primary'} dc-easybtn" data-cact="easyfit">${g < 0 ? '이 항목 단가를 올려 맞추기' : `단가를 내려 ${comma(T0)}원에 맞추기`}</button>
       <button type="button" class="dc-alt" data-cact="toprice">반대로, ${t} 금액을 ${comma(s.key)}원으로 바꾸기</button>` : `<button type="button" class="btn btn-primary dc-easybtn" data-cact="toprice">산출 금액 ${comma(s.key)}원을 ${t}에 넣기</button>`}`;
   }
   $('dcCalcOn').addEventListener('change', e => {
@@ -336,19 +343,23 @@
       if (c.rows.some(r => num(r.price)) && !confirm('지금 적은 산출 항목이 견적 품목으로 바뀝니다. 계속할까요?')) return;
       c.rows = xs.map(it => ({ ...blankRow('차량 임차료'), price: it.price, q1: it.qty || '1', note: [it.car, it.d].filter(Boolean).join(' · ') })); openR = -1; c.adj = 0;
     } else if (act === 'toprice') { if (total(doc) && !confirm(`${TYPES[doc.type].name} 금액이 ${comma(total(doc))}원에서 ${comma(sums(doc).key)}원으로 바뀝니다. 바꿀까요?`)) return; toPrice(); return; }
+    else if (act === 'short') { const g = calcGap(doc); if (g < 0) c.adj = (+c.adj || 0) - g; }
     else if (act === 'easyfit') { const er = easyPick(c); if (!fit(er, total(doc))) return; easyRow = er; }
     else if (act === 'fit') { if (!fit($('dcFitRow').value === '' ? null : c.rows[+$('dcFitRow').value], won(num($('dcFitAmt').value) * dec($('dcFitPct').value) / 100))) return; }
     renderCalc(); touch();
     if (act === 'add') $('dcCalc').querySelector('.dc-rows').lastElementChild.scrollIntoView({ block: 'center', behavior: 'smooth' });
   });
-  // 산출 금액 → 견적서 단가 (품목이 하나이고 대수로 나누어떨어질 때)
+  // 산출 금액 → 견적서 첫 품목의 단가. 나누어떨어지지 않으면 단가는 내리고 남는 돈은 '부족 금액' 품목으로
   function toPrice() {
-    const xs = doc.items.filter(it => it.dest || it.d || num(it.price)), it = xs[0], n = it ? num(it.qty) || 1 : 0, key = sums(doc).key;
-    if (xs.length !== 1) { toast(xs.length ? '품목이 여러 개라 자동으로 나누지 않습니다. 품목 단가를 직접 고쳐 주세요.' : '위의 품목을 먼저 적어 주세요.'); return; }
-    if (key % n) { toast(`${comma(key)}원은 ${n}대로 나누어떨어지지 않습니다. 끝자리 버림을 쓰거나 단가를 직접 고쳐 주세요.`); return; }
-    it.qty = String(n); it.price = String(key / n); renderItems(); renderCalc(); touch(); toast('견적서 단가에 넣었습니다.');
+    const xs = doc.items.filter(it => (it.dest || it.d || num(it.price)) && it.dest !== SHORT), it = xs[0], n = it ? num(it.qty) || 1 : 0;
+    if (!it) { toast('위의 품목을 먼저 적어 주세요.'); return; }
+    const rest = sums(doc).key - xs.slice(1).reduce((s, x) => s + lineAmt(x), 0), p = Math.floor(rest / n), left = rest - p * n;
+    if (p < 1) { toast('다른 품목 금액이 산출 금액보다 큽니다. 품목 단가를 먼저 확인해 주세요.'); return; }
+    it.qty = String(n); it.price = String(p);
+    doc.items = [it, ...(left ? [{ ...blankItem(), dest: SHORT, qty: '1', price: String(left), note: it.note }] : []), ...xs.slice(1)];
+    renderItems(); renderCalc(); touch(); toast(left ? `단가 ${comma(p)}원, 부족 금액 ${comma(left)}원으로 넣었습니다.` : '견적서 단가에 넣었습니다.');
   }
-  // 고른 항목의 단가를 올리거나 내려 목표 금액에 맞춤. 단가는 원 단위라 남는 몇 원은 '끝자리 조정'으로 보여 줌
+  // 고른 항목의 단가를 목표를 넘지 않는 가장 큰 값으로 맞추고, 남는 돈은 '부족 금액'으로 보여 줌 (대표님 규칙 12/30: 초과는 안 됨)
   function fit(r, goal) {
     const c = doc.calc;
     if (!goal) { toast('기준 금액을 적어 주세요.'); return false; }
@@ -357,10 +368,11 @@
     const old = { price: r.price, cut: c.cut, adj: c.adj }; c.cut = 0; c.adj = 0;
     const at = p => { r.price = String(p); return sums(doc).key; };
     if (at(0) > goal) { Object.assign(r, { price: old.price }); c.cut = old.cut; c.adj = old.adj; toast('다른 항목만으로도 목표 금액을 넘습니다. 조절할 항목을 바꾸거나 다른 단가를 낮춰 주세요.'); return false; }
-    let lo = 0, hi = goal; while (at(hi) < goal) hi *= 2;
-    while (lo < hi) { const m = Math.floor((lo + hi) / 2); if (at(m) >= goal) hi = m; else lo = m + 1; }   // 목표 이상이 되는 가장 작은 단가
+    let lo = 0, hi = goal; while (at(hi) <= goal) hi *= 2;
+    while (lo < hi - 1) { const m = Math.floor((lo + hi) / 2); if (at(m) <= goal) lo = m; else hi = m; }
+    if (!lo) { r.price = old.price; c.cut = old.cut; c.adj = old.adj; toast('이 항목은 수량이 많아 1원만 올려도 넘습니다. 다른 항목을 골라 주세요.'); return false; }
     c.adj = goal - at(lo);
-    toast(`${r.name || '고른 항목'} ${qtys(r).length ? '단가를' : '금액을'} ${comma(num(old.price))}원에서 ${comma(lo)}원으로 바꿔 ${comma(goal)}원에 맞췄습니다.`);
+    toast(`${r.name || '고른 항목'} ${qtys(r).length ? '단가를' : '금액을'} ${comma(num(old.price))}원에서 ${comma(lo)}원으로 바꿨습니다.${c.adj ? ` 부족 금액은 ${comma(c.adj)}원입니다.` : ' 합계와 딱 맞습니다.'}`);
     return true;
   }
 
@@ -487,11 +499,11 @@
     }).join('');
     const rates = c.rates.map((r, i) => ({ r, x: s.rates[i] })).filter(x => dec(x.r.pct));
     const subject = c.subject || [...new Set(doc.items.map(it => it.dest).filter(Boolean))].join(', ');
-    const fixRow = s.fix ? line('끝자리 조정', '', s.fix) : '';
+    const fixRow = s.fix ? line(s.fix > 0 ? SHORT : '끝자리 조정', s.fix > 0 ? '합계에 맞추고 남은 금액' : '', s.fix) : '';
     const body = (items || `<tr><td colspan="${N}" style="border:${bd};padding:14px;color:#999;text-align:center;">산출 항목을 입력하세요</td></tr>`)
       + (rates.length || (grouped && c.vat === 'add') ? line('계', '위 항목의 합', s.sub, bg) : '')
       + rates.map(({ r, x }) => line(esc(r.name || '비율 항목'), `${comma(x.base)}원 × ${dec(r.pct)}%${s.gsum[r.ex] ? ` (${esc(r.ex)} 제외)` : ''}`, x.amt)).join('')
-      + (c.vat === 'add' ? (s.bySupply ? fixRow : '') + line(c.title === '원가계산서' ? '총원가 (공급가액)' : '공급가액', '', s.supply, bg) + line('부가가치세', `${comma(s.supply)}원 × 10%`, s.vat) + (s.bySupply ? '' : fixRow) : fixRow);
+      + (c.vat === 'add' ? (s.pre ? fixRow : '') + line(c.title === '원가계산서' ? '총원가 (공급가액)' : '공급가액', '', s.supply, bg) + line('부가가치세', `${comma(s.supply)}원 × 10%`, s.vat) + (s.pre ? '' : fixRow) : fixRow);
     return `
     <div style="max-width:820px;margin:0 auto;color:#111;font-size:14px;font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;">
       ${headHTML(doc, (c.title || '산출내역서').split('').join(' '), '아래와 같이 산출하였습니다.', s.sum)}
@@ -612,7 +624,7 @@
     printPages(pagesOf(doc));
   });
   const printPages = pages => { $('dcPrintSheet').innerHTML = pages.map((p, i) => `<div${i ? ' style="break-before:page"' : ''}>${p}</div>`).join(''); document.body.classList.add('print-doc'); window.print(); };
-  $('dcCalcOnly').addEventListener('click', async () => { if (dirty || !doc.id) { if (!(await save())) return; } printPages([calcHTML()]); });
+  $('dcCalcOnly').addEventListener('click', async () => { const o = total(doc) ? calcGap(doc) : 0; if (o > 0) { toast(`계산 값이 합계보다 ${comma(o)}원 높습니다. 단가를 내려 맞춘 뒤 인쇄해 주세요.`); return; } if (dirty || !doc.id) { if (!(await save())) return; } printPages([calcHTML()]); });
   window.addEventListener('afterprint', () => document.body.classList.remove('print-doc'));
   $('dcCopy').addEventListener('change', e => {
     const type = e.target.value; e.target.value = ''; if (!type) return;

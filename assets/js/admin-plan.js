@@ -41,11 +41,14 @@
   A.planDispatch = (d, onDone) => {
     doc = d; done = onDone; busy = false;
     const text = i => [i.dest, i.d, i.car].join(' '), want = i => { const m = /(\d{2,3})\s*일/.exec(`${i.dest || ''} ${i.d || ''}`); return m ? +m[1] : 0; };
-    items = d.items.filter(i => i.dest || num(i.price)).map(i => {
-      const [s, e] = dates(i.d, d.doc_date), x = { name: i.dest || '운행', start: s, end: e || s, off: [], flip: {}, hol: true, days: new Set([1, 2, 3, 4, 5]), kind: guess(text(i) + ' ' + d.client), time: /^\d{1,2}:\d\d$/.test(i.t || '') ? i.t.padStart(5, '0') : '', driver: '', car: '', count: Math.max(1, Math.min(30, num(i.qty) || 1)), total: num(i.qty) * num(i.price), vtype: /리프트/.test(i.car) ? '리프트' : /우등|28/.test(i.car) ? '우등' : /대형/.test(i.car) ? '일반' : '', want: want(i), open: false };
+    // 버스가 아닌 줄(도우미·통행료·부족 금액 등)은 따로 배차하지 않고 첫 버스 금액에 합침
+    const all = d.items.filter(i => i.dest || num(i.price)), sub = i => !/→/.test(i.dest || '') && /부족 금액|조정액|도우미|지도요원|통행료|주차비|식비|숙박비/.test(i.dest || ''), bus = all.some(i => !sub(i)) ? all.filter(i => !sub(i)) : all.slice(0, 1), plus = all.filter(i => !bus.includes(i));
+    items = bus.map(i => {
+      const [s, e] = dates(i.d, d.doc_date), x = { name: i.dest || '운행', start: s, end: e || s, off: [], flip: {}, hol: true, days: new Set([1, 2, 3, 4, 5]), kind: guess(text(i) + ' ' + d.client), time: /^\d{1,2}:\d\d$/.test(i.t || '') ? i.t.padStart(5, '0') : '', driver: '', car: '', count: num(i.qty) > 20 ? 1 : Math.max(1, num(i.qty)), total: num(i.qty) * num(i.price), vtype: /리프트/.test(i.car) ? '리프트' : /우등|28/.test(i.car) ? '우등' : /대형/.test(i.car) ? '일반' : '', want: want(i), open: false };
       if (isShort(x)) { x.days = new Set([0, 1, 2, 3, 4, 5, 6]); x.hol = false; }
       return x;
     });
+    if (items[0]) { items[0].total += plus.reduce((s, i) => s + num(i.qty) * num(i.price), 0); items[0].plus = plus.map(i => i.dest).filter(Boolean); }
     if (!items.length) { toast('견적서에 품목이 없습니다. 품목을 먼저 넣어 주세요.'); return; }
     $('ctPlan').hidden = false; document.body.style.overflow = 'hidden'; $('ctSub').textContent = `${d.client} · ${won(items.reduce((s, x) => s + x.total, 0))}원`;
     draw();
@@ -71,7 +74,7 @@
     if (s < 1) return '<b class="bad">끝나는 날이 시작하는 날보다 빠릅니다.</b>'; if (s > 400) return '<b class="bad">한 번에 400일까지만 넣을 수 있습니다. 기간을 나눠 주세요.</b>';
     if (!n) return '<b class="bad">운행하는 날이 없습니다. 요일을 골라 주세요.</b>';
     const each = x.total / (n * x.count), diff = n - x.want;
-    return `<b>운행일 ${n}일${x.count > 1 ? ` × 버스 ${x.count}대` : ''}</b>${x.total ? ` · ${x.count > 1 ? '한 대에 ' : ''}하루 약 ${won(each)}원씩 나눠 적습니다` : ' · 금액은 비워 둡니다'}${x.want && diff ? `<br><span class="warn">견적서에는 ${x.want}일로 적혀 있습니다. ${Math.abs(diff)}일을 ${diff > 0 ? '더 빼야' : '더 넣어야'} 맞습니다.</span>` : x.want ? '<br><span class="good">견적서의 운행 일수와 같습니다 ✓</span>' : ''}`;
+    return `<b>운행일 ${n}일${x.count > 1 ? ` × 버스 ${x.count}대` : ''}</b>${x.total ? ` · ${x.count > 1 ? '한 대에 ' : ''}하루 약 ${won(each)}원씩 나눠 적습니다` : ' · 금액은 비워 둡니다'}${x.plus && x.plus.length ? `<br>${esc(x.plus.join(', '))} 금액도 합쳐서 나눕니다` : ''}${x.want && diff ? `<br><span class="warn">견적서에는 ${x.want}일로 적혀 있습니다. ${Math.abs(diff)}일을 ${diff > 0 ? '더 빼야' : '더 넣어야'} 맞습니다.</span>` : x.want ? '<br><span class="good">견적서의 운행 일수와 같습니다 ✓</span>' : ''}`;
   }
   const foot = () => { const ok = items.every(x => list(x).length), n = new Set(items.flatMap(list)).size; $('ctSave').disabled = !ok || busy; $('ctSave').textContent = ok ? `배차표에 넣기 (${n}일)` : '배차표에 넣기'; };
   function draw() {
@@ -81,6 +84,7 @@
       <label class="dc-send"><input type="checkbox" data-k="hol"${x.hol ? ' checked' : ''} /> <span><b>공휴일은 빼기</b></span></label>
       <div class="dp-lab">쉬는 기간 빼기 <small>방학처럼 여러 날 쉬는 때</small><div class="ct-off"><input type="date" data-o="a" aria-label="쉬기 시작하는 날" /><span>~</span><input type="date" data-o="b" aria-label="쉬는 마지막 날" /><button type="button" class="a-btn" data-offadd>빼기</button></div>
         ${x.off.length ? `<div class="ct-offs">${x.off.map(([a, b], k) => `<button type="button" data-offdel="${k}" aria-label="${md(a)}부터 ${md(b)}까지 쉬는 기간 취소">${md(a)} ~ ${md(b)} ✕</button>`).join('')}</div>` : ''}</div>`}
+      <label>하루에 가는 버스 <small>몇 대</small><input data-k="count" inputmode="numeric" value="${x.count}" /></label>
       <p class="ct-sum" role="status">${sumLine(x)}</p>
       ${span(x) > 0 && span(x) <= 400 ? `<details class="ct-cal"${x.open ? ' open' : ''}><summary>달력에서 하루씩 넣고 빼기</summary><div class="ct-ms">${x.open ? months(x) : ''}</div></details>` : ''}
       <div class="dp-two"><label>기사 이름 <small>정해졌으면</small><input data-k="driver" value="${esc(x.driver)}" list="dl-ct-drivers" autocomplete="off" placeholder="나중에 정해도 됩니다" /></label><label>차량번호 <small>정해졌으면</small><input data-k="car" value="${esc(x.car)}" list="dl-ct-cars" inputmode="numeric" autocomplete="off" placeholder="예: 2351" /></label></div>
@@ -103,6 +107,7 @@
   $('ctBody').addEventListener('change', e => {
     const i = of(e), x = items[i], k = e.target.dataset.k; if (!x || !k) return;
     if (k === 'hol') { x.hol = e.target.checked; x.flip = {}; draw(); return; }
+    if (k === 'count') { x.count = Math.max(1, Math.min(30, num(e.target.value) || 1)); draw(); return; }
     x[k] = e.target.value.trim();
     if (k === 'start' || k === 'end') { if (k === 'start' && (!x.end || x.end < x.start)) x.end = x.start; x.flip = {}; const was = x.days.size === 7 && !x.hol; if (isShort(x) && !was) { x.days = new Set([0, 1, 2, 3, 4, 5, 6]); x.hol = false; } else if (!isShort(x) && was) { x.days = new Set([1, 2, 3, 4, 5]); x.hol = true; } draw(); }
     const g = A.garage ? A.garage() : { drivers: [], vehicles: [] };

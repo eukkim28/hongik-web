@@ -43,7 +43,7 @@
   // 그 날짜의 예년 값: 달 가운데 값끼리 이어서 계산
   function normal(day) {
     const p = PLACES.find(x => x[0] === place), n = NORM[p[2] || p[0]], d = at(day), m = d.getMonth(), len = new Date(d.getFullYear(), m + 1, 0).getDate(), x = (d.getDate() - .5) / len - .5, o = (m + (x < 0 ? 11 : 1)) % 12, w = Math.abs(x), mix = a => a[m] * (1 - w) + a[o] * w;
-    return { hi: mix(n[0]), lo: mix(n[1]), wet: Math.round(n[2][m] / len * 100), snow: n[3] ? Math.round(n[3][m] / len * 100) : 0 };
+    return { hi: mix(n[0]), lo: mix(n[1]), wet: Math.round(Math.max(n[2][m], n[3] ? n[3][m] : 0) / len * 100) };   // 겨울은 강수일수보다 눈 온 날이 많아 큰 쪽을 씀
   }
   // 예보로 볼 만큼 시간이 채워졌는지 (맨 끝 날은 몇 시간치뿐이라 뺌)
   const span = r => Object.values(r.hours || {}).reduce((s, o) => s + (o.p || 1), 0);
