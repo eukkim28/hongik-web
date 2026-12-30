@@ -42,8 +42,8 @@
     const [c, ct, q, d, s, nt, vs] = await Promise.all([
       sb.from('company_clients').select('*').order('name'),
       sb.from('client_contacts').select('*').order('sort_order').order('created_at'),
-      sb.from('quote_requests').select('id,ref_code,created_at,status,client_id,org_name,contact_name,phone,service,trip_type,origin,destination,depart_date,vehicle_type,vehicle_count,passengers,wheelchairs').order('created_at', { ascending: false }).limit(3000),
-      sb.from('biz_documents').select('id,type,doc_date,client,client_id,total').order('doc_date', { ascending: false }).limit(3000),
+      sb.from('quote_requests').select('id,ref_code,created_at,status,client_id,org_name,contact_name,phone,email,service,trip_type,origin,destination,depart_date,vehicle_type,vehicle_count,passengers,wheelchairs').order('created_at', { ascending: false }).limit(3000),
+      sb.from('biz_documents').select('id,type,doc_date,client,client_id,total,client_email,mail_thread').order('doc_date', { ascending: false }).limit(3000),
       sb.from('dispatch_sheets').select('sheet_date,rows').gte('sheet_date', from),
       sb.from('client_notes').select('*').order('note_date', { ascending: false }).order('created_at', { ascending: false }).limit(5000),
       sb.from('biz_settings').select('vip').eq('id', 1).maybeSingle(),
@@ -73,8 +73,14 @@
     return data;
   };
   // 자동완성용: [{ id, name, manager, phone }]
-  A.clientOptions = () => clients.filter(c => c.active !== false).map(c => { const p = primaryOf(c.id); return { id: c.id, name: c.name, manager: p ? p.name || '' : '', phone: p ? fmtPhone(p.phone) : '' }; });
+  A.clientOptions = () => clients.filter(c => c.active !== false).map(c => { const p = primaryOf(c.id); return { id: c.id, name: c.name, manager: p ? p.name || '' : '', phone: p ? fmtPhone(p.phone) : '', email: (p && p.email) || c.email || '' }; });
   A.ensureClientOptions = async () => { try { await ensureLoaded(); } catch (e) {} return A.clientOptions(); };
+
+  // 메일 연결용: 이 거래처의 이메일 주소들 · 모든 거래처의 주소 목록
+  const low = v => String(v || '').trim().toLowerCase();
+  A.clientEmails = async id => { await ensureLoaded(); const c = clients.find(x => x.id === id); if (!c) return []; const { qs, ds } = linked(c); return [...new Set([...contactsOf(id).map(p => p.email), c.email, ...qs.map(q => q.email), ...ds.map(d => d.client_email)].map(low).filter(e => /@.+\./.test(e)))]; };
+  A.clientPeople = async () => { await ensureLoaded(); return [...contacts.map(p => ({ id: p.client_id, email: low(p.email), name: (clients.find(c => c.id === p.client_id) || {}).name, manager: p.name || '', phone: fmtPhone(p.phone) })), ...clients.map(c => ({ id: c.id, email: low(c.email), name: c.name, manager: '', phone: '' }))].filter(x => x.email && x.name); };
+  A.CLIENT_KINDS = KINDS;
 
   // ---------- 계산 ----------
   const contactsOf = id => contacts.filter(x => x.client_id === id).sort((a, b) => (b.is_primary - a.is_primary) || (a.sort_order - b.sort_order));
@@ -205,13 +211,21 @@
     const routes = top(s.rs.map(route)), vts = top(s.rs.map(r => r.vtype));
     // 거래 흐름
     const ev = [];
-    s.qs.forEach(q => ev.push({ d: q.created_at.slice(0, 10), html: `<span class="cl-ev q">📝 견적 문의</span> <b>${esc(q.ref_code)}</b> · ${esc([q.origin, q.destination].filter(Boolean).join(' → '))}${q.depart_date ? ` · 출발 ${dot(q.depart_date)}` : ''} <span class="pill st-${q.status}">${QST[q.status] || q.status}</span>` }));
-    s.ds.forEach(d => ev.push({ d: d.doc_date, html: `<span class="cl-ev d">🧾 ${DTYPE[d.type] || d.type}</span> 합계 <b>${won(d.total)}원</b>` }));
+    s.qs.forEach(q => ev.push({ d: q.created_at.slice(0, 10), go: `data-oq="${q.id}"`, html: `<span class="cl-ev q">📝 견적 문의</span> <b>${esc(q.ref_code)}</b> · ${esc([q.origin, q.destination].filter(Boolean).join(' → '))}${q.depart_date ? ` · 출발 ${dot(q.depart_date)}` : ''} <span class="pill st-${q.status}">${QST[q.status] || q.status}</span>` }));
+    s.ds.forEach(d => ev.push({ d: d.doc_date, go: `data-od="${d.id}"`, mail: d.mail_thread, html: `<span class="cl-ev d">🧾 ${DTYPE[d.type] || d.type}</span> 합계 <b>${won(d.total)}원</b>` }));
     const byDate = {}; s.rs.forEach(r => (byDate[r.date] = byDate[r.date] || []).push(r));
     Object.entries(byDate).forEach(([d, rs]) => { const amt = rs.reduce((a, r) => a + amountOf(r.amount), 0), unpaid = rs.some(r => amountOf(r.amount) && !r.paid && r.kind !== '하나개');
       ev.push({ d, html: `<span class="cl-ev r">🚌 운행</span> ${rs.length}건 · ${esc(route(rs[0]))}${rs[0].car ? ` · ${esc(rs[0].car)}` : ''}${amt ? ` · <b>${won(amt)}원</b> ${unpaid ? '<span class="bad">미수</span>' : '<span class="paid-ok">입금</span>'}` : ''}` }); });
     ev.sort((a, b) => b.d.localeCompare(a.d));
     const evShow = showAll ? ev : ev.slice(0, 15);
+    // 한눈에 보기: 마지막 견적 · 진행 중인 문의 (마지막 메일은 Gmail에서 읽어 와 아래에 채움)
+    const lastDoc = s.ds.slice().sort((a, b) => b.doc_date.localeCompare(a.doc_date))[0], openQ = s.qs.filter(q => ['new', 'contacted', 'quoted'].includes(q.status)).sort((a, b) => b.created_at.localeCompare(a.created_at))[0], lastNote = s.ns[0];
+    const brief = `<section class="gp-sec cp-brief"><h3>👀 한눈에 보기</h3><dl>
+        <div><dt>마지막 대화</dt><dd id="cpLastMail">${lastNote ? `${dot(lastNote.note_date)} ${esc(lastNote.kind)} · ${esc((lastNote.body || '').slice(0, 60))}` : '기록이 없습니다'}</dd></div>
+        <div><dt>마지막 서류</dt><dd>${lastDoc ? `<span>${dot(lastDoc.doc_date)} ${DTYPE[lastDoc.type] || ''} · <b>${won(lastDoc.total)}원</b></span><button type="button" class="a-btn" data-od="${lastDoc.id}">열기</button>` : '만든 서류가 없습니다'}</dd></div>
+        ${openQ ? `<div><dt>진행 중</dt><dd><span>${esc([openQ.origin, openQ.destination].filter(Boolean).join(' → ') || openQ.ref_code)} <span class="pill st-${openQ.status}">${QST[openQ.status]}</span></span><button type="button" class="a-btn" data-oq="${openQ.id}">열기</button></dd></div>` : ''}
+        ${s.lastRun ? `<div><dt>마지막 운행</dt><dd>${dot(s.lastRun)} · 총 ${s.runDates.length}일</dd></div>` : ''}</dl></section>
+      <section class="gp-sec" id="cpMails"></section>`;
     $('cpBody').innerHTML = `
       <div class="cp-head">
         <div class="cp-tags">${vipBadge(s.grade)}${stPill(s.status)}<span class="pill cl-kind">${esc(c.kind)}</span>${c.active === false ? '<span class="pill st-lost">거래 안 함</span>' : ''}</div>
@@ -228,6 +242,7 @@
         <button type="button" class="a-btn dp-big" data-go="dispatch">🚌 배차 추가</button>
         <button type="button" class="a-btn dp-big" data-go="invoice">📄 청구서</button>
       </div>
+      ${brief}
       <section class="gp-sec"><h3>👤 담당자 <small>${cts.length}명</small></h3>
         ${cts.length ? `<ul class="gp-drivers">${cts.map(p => `<li><b>${esc(p.name || '(이름 없음)')}</b>${p.title ? `<span class="muted">${esc(p.title)}</span>` : ''}${p.is_primary ? '<span class="pill ga-reg">대표 담당</span>' : ''}${p.email ? `<a href="mailto:${esc(p.email)}" class="cp-mail">✉️ ${esc(p.email)}</a>` : ''}${p.phone ? `<a href="tel:${esc(digits(p.phone))}">📞 ${esc(fmtPhone(p.phone))}</a>` : ''}</li>`).join('')}</ul>` : '<p class="muted">등록된 담당자가 없습니다. ✏️ 정보 고치기에서 추가하세요.</p>'}
       </section>
@@ -237,7 +252,7 @@
           <div class="dp-chips cn-kinds" data-group="nkind">${Object.keys(NKIND).map((k, i) => `<button type="button" class="dp-chip${i === 0 ? ' on' : ''}" data-val="${k}">${NKIND[k]} ${k}</button>`).join('')}</div>
           <div class="cn-row"><input type="date" id="cnDate" value="${today()}" aria-label="날짜" />
             <input id="cnWho" list="dl-cn-who" placeholder="통화한 사람 (선택)" /><datalist id="dl-cn-who">${cts.map(p => `<option value="${esc(p.name || '')}"></option>`).join('')}</datalist></div>
-          <textarea id="cnBody" rows="3" placeholder="예: 11월 워크숍 예정, 45인승 2대 문의 — 다음 주에 견적 보내기로 함"></textarea>
+          <textarea id="cnBody" rows="3" placeholder="예: 11월 워크숍 예정, 대형 2대 문의 — 다음 주에 견적 보내기로 함"></textarea>
           <div class="cn-next"><span>📅 다시 연락할 날</span>
             ${[['1주 뒤', 7], ['2주 뒤', 14], ['1달 뒤', 30], ['3달 뒤', 91]].map(([l, n]) => `<button type="button" class="a-btn" data-nextin="${n}">${l}</button>`).join('')}
             <input type="date" id="cnNext" aria-label="다시 연락할 날" /><button type="button" class="a-btn" data-nextin="0">없음</button></div>
@@ -259,8 +274,21 @@
         <div class="a-table-wrap"><table class="a-table ga-runs"><thead><tr><th>운행일</th><th>구간</th><th>결제일</th><th>금액</th></tr></thead><tbody>
         ${s.unpaidRuns.sort((a, b) => a.date.localeCompare(b.date)).map(r => `<tr><td>${dot(r.date)}</td><td>${esc(route(r))}</td><td>${esc(r.payday || '-')}</td><td><b>${won(amountOf(r.amount))}원</b></td></tr>`).join('')}</tbody></table></div></section>` : ''}
       <section class="gp-sec"><h3>🕘 거래 흐름 <small>문의 → 견적서 → 운행 → 입금 (최근 순)</small></h3>
-        ${ev.length ? `<ul class="cl-timeline">${evShow.map(e => `<li><time>${dot(e.d)}</time><div>${e.html}</div></li>`).join('')}</ul>${ev.length > evShow.length ? `<button type="button" class="a-btn" id="cpMore">더 보기 (${ev.length - evShow.length}건)</button>` : ''}` : '<p class="muted">아직 기록이 없습니다.</p>'}
+        ${ev.length ? `<ul class="cl-timeline">${evShow.map(e => `<li><time>${dot(e.d)}</time><div>${e.html}${e.go ? ` <button type="button" class="a-btn sm" ${e.go}>열기</button>` : ''}${e.mail && A.mailUrl ? ` <a class="a-btn sm" href="${A.mailUrl(e.mail)}" target="_blank" rel="noopener">요청 메일</a>` : ''}</div></li>`).join('')}</ul>${ev.length > evShow.length ? `<button type="button" class="a-btn" id="cpMore">더 보기 (${ev.length - evShow.length}건)</button>` : ''}` : '<p class="muted">아직 기록이 없습니다.</p>'}
       </section>`;
+    fillMails(c.id);
+  }
+  // 주고받은 메일: 누르면 Gmail의 그 메일이 열림. 내용은 저장하지 않고 볼 때마다 읽어 옴
+  async function fillMails(id, force) {
+    const el = $('cpMails'); if (!el || !A.clientMails) return;
+    const head = '<h3>✉️ 주고받은 메일 <small>누르면 그 메일이 열립니다</small></h3>';
+    el.innerHTML = head + '<p class="muted">Gmail에서 찾는 중입니다…</p>';
+    const r = await A.clientMails(id, force); if (!prof || prof.id !== id || !el.isConnected) return;
+    if (r.state === 'noaddr') { el.innerHTML = head + '<p class="muted">등록된 이메일이 없습니다. 아래 ✏️ 정보 고치기에서 담당자 이메일을 넣으면 주고받은 메일이 나옵니다.</p>'; return; }
+    if (r.state !== 'ok') { el.innerHTML = head + '<p class="muted">메일을 불러오지 못했습니다.</p><button type="button" class="a-btn" data-remail>다시 불러오기</button>'; return; }
+    el.innerHTML = head + (r.list.length ? `<div class="cp-mails">${r.list.map(m => A.mailLine(m)).join('')}</div>` : '<p class="muted">최근 2년 동안 주고받은 메일이 없습니다.</p>');
+    const m = r.list[0], n = $('cpLastMail'), ln = (notes.filter(x => x.client_id === id)[0] || {}).note_date || '';
+    if (m && n && m.at.slice(0, 10) >= ln) n.innerHTML = A.mailLine(m, true);
   }
   function noteItem(n) {
     const late = n.next_date && !n.next_done && n.next_date <= today();
@@ -335,6 +363,9 @@
   document.querySelectorAll('[data-cpclose]').forEach(el => el.addEventListener('click', closeProfile));
   $('cpEdit').addEventListener('click', () => { const c = prof; closeProfile(); openEditor(c); });
   $('cpBody').addEventListener('click', async e => {
+    const od = e.target.closest('[data-od]'); if (od) { closeProfile(); A.openDocById(od.dataset.od); return; }
+    const oq = e.target.closest('[data-oq]'); if (oq) { closeProfile(); A.openQuote(oq.dataset.oq); return; }
+    if (e.target.closest('[data-remail]')) { fillMails(prof.id, true); return; }
     if (e.target.id === 'cpMore') { showAll = true; renderProfile(); return; }
     const kchip = e.target.closest('[data-group="nkind"] .dp-chip');
     if (kchip) { kchip.parentElement.querySelectorAll('.dp-chip').forEach(x => x.classList.toggle('on', x === kchip)); return; }
@@ -348,7 +379,7 @@
     if (dl) { if (!confirm('이 상담 기록을 지울까요?')) return; if (!DEMO) { const { error } = await sb.from('client_notes').delete().eq('id', dl.dataset.ndel); if (error) { toast('삭제 실패: ' + error.message); return; } } notes = notes.filter(n => n.id !== dl.dataset.ndel); renderProfile(); render(); return; }
     const go = e.target.closest('[data-go]');
     if (go) {
-      const c = prof, p = primaryOf(c.id), info = { id: c.id, name: c.name, manager: p ? p.name || '' : '', phone: p ? fmtPhone(p.phone) : '' };
+      const c = prof, p = primaryOf(c.id), info = { id: c.id, name: c.name, manager: p ? p.name || '' : '', phone: p ? fmtPhone(p.phone) : '', email: (p && p.email) || c.email || '' };
       closeProfile();
       if (go.dataset.go === 'dispatch') { if (A.newDispatchForClient) A.newDispatchForClient(info); }
       else if (A.newDocForClient) A.newDocForClient(info, go.dataset.go);
@@ -488,6 +519,46 @@
   $('clKind').addEventListener('change', e => { fKind = e.target.value; render(); });
   $('clSearch').addEventListener('input', e => { term = e.target.value; render(); });
   $('clAdd').addEventListener('click', () => openEditor(null));
+
+  // ---------- 메일에서 거래처 찾기: 주고받은 분들을 보여 주고, 고른 것만 등록 ----------
+  let found = [], finding = 0;
+  const closeFind = () => { finding++; $('cmFinder').hidden = true; document.body.style.overflow = ''; };
+  document.querySelectorAll('[data-cmclose]').forEach(el => el.addEventListener('click', closeFind));
+  const cmCount = () => { const n = found.filter(x => x.on).length; $('cmSave').textContent = n ? `고른 ${n}곳 거래처에 넣기` : '거래처에 넣기'; $('cmSave').disabled = !n; };
+  function drawFind(msg) {
+    $('cmState').textContent = msg;
+    $('cmRows').innerHTML = found.map((x, i) => `<div class="cm-row${x.on ? ' on' : ''}" data-i="${i}"><input type="checkbox" class="cm-on" ${x.on ? 'checked' : ''} aria-label="${esc(x.name || x.mail)} 고르기" />
+      <div class="cm-main"><div class="cm-grid"><label>업체 이름<input data-k="org" value="${esc(x.org)}" placeholder="업체 이름을 적어 주세요" /></label><label>담당자<input data-k="name" value="${esc(x.name)}" /></label><label>전화<input data-k="phone" value="${esc(x.phone)}" inputmode="tel" /></label><label>종류<select data-k="kind">${KINDS.map(k => `<option${k === x.kind ? ' selected' : ''}>${k}</option>`).join('')}</select></label></div>
+      <p>${esc(x.mail)} · 메일 ${x.n}건 · 마지막 ${dot(x.at)} ${x.id ? `<a href="${A.mailUrl(x.id)}" target="_blank" rel="noopener">${esc(x.subject || '메일 보기')}</a>` : ''}</p></div></div>`).join('');
+    cmCount();
+  }
+  const guessKind = s => /학교|유치원|어린이집|교육청/.test(s) ? '학교' : /복지|장애인|요양/.test(s) ? '복지관·장애인단체' : /여행|투어|관광/.test(s) ? '여행사' : /시청|구청|군청|도청|공사$|공단|국회|관세|세관|경찰|보건소|\.go\.kr/.test(s) ? '관공서' : '기업';
+  $('clFind').addEventListener('click', async () => {
+    const my = ++finding; found = []; $('cmFinder').hidden = false; document.body.style.overflow = 'hidden'; drawFind('Gmail에서 주고받은 분들을 찾는 중입니다…');
+    await ensureLoaded();
+    const have = new Set((await A.clientPeople()).map(p => p.email)), r = await A.mailSenders(n => { if (my === finding) $('cmState').textContent = `Gmail에서 찾는 중입니다… 메일 ${n}건을 읽었습니다.`; });
+    if (my !== finding) return;
+    if (!r) { drawFind('메일을 불러오지 못했습니다. 잠시 후 다시 눌러 주세요.'); return; }
+    found = r.filter(x => !have.has(x.mail)).map(x => ({ ...x, org: x.org || '', phone: fmtPhone(x.phone), kind: guessKind(`${x.org} ${x.name} ${x.mail}`), on: !!(x.org && x.biz && x.sent) })).sort((a, b) => b.on - a.on || b.at.localeCompare(a.at));
+    drawFind(found.length ? `거래처에 없는 분 ${found.length}명을 찾았습니다. 버스 이야기를 주고받은 곳은 미리 골라 두었습니다. 업체 이름을 확인하고 아래 버튼을 눌러 주세요.` : '새로 넣을 분이 없습니다. 메일을 주고받은 분이 모두 거래처에 있습니다.');
+  });
+  $('cmRows').addEventListener('input', e => {
+    const el = e.target, box = el.closest('[data-i]'); if (!box) return; const x = found[+box.dataset.i];
+    if (el.classList.contains('cm-on')) x.on = el.checked; else { x[el.dataset.k] = el.value; if (el.dataset.k === 'org' && el.value.trim()) x.on = true; }
+    box.classList.toggle('on', x.on); box.querySelector('.cm-on').checked = x.on; cmCount();
+  });
+  $('cmSave').addEventListener('click', async () => {
+    const xs = found.filter(x => x.on), no = xs.find(x => !clientKey(x.org)); if (no) { toast(`${no.name || no.mail}의 업체 이름을 적어 주세요.`); const el = $('cmRows').querySelector(`[data-i="${found.indexOf(no)}"] [data-k="org"]`); el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); return; }
+    $('cmSave').disabled = true; let ok = 0;
+    for (const x of xs) {
+      $('cmState').textContent = `거래처에 넣는 중입니다… ${ok + 1} / ${xs.length}`;
+      if (DEMO) { await A.ensureClient(x.org, x.name, x.phone, x.mail); }
+      else { const { error } = await sb.rpc('client_ensure', { p_name: x.org.trim(), p_manager: x.name.trim() || null, p_phone: x.phone || null, p_email: x.mail, p_kind: x.kind, p_source: 'mail' }); if (error) { toast('저장 실패: ' + error.message); break; } }
+      x.saved = true; ok++;
+    }
+    found = found.filter(x => !x.saved); await load(); render(); toast(`${ok}명을 거래처에 넣었습니다.`);
+    if (found.length) drawFind(`${ok}명을 넣었습니다. 남은 ${found.length}명은 필요할 때 넣으세요.`); else closeFind();
+  });
   $('clList').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) openProfile(tr.dataset.id); });
   $('clRefresh').addEventListener('click', async () => { await load(); render(); toast('새로 불러왔습니다.'); });
 
@@ -535,7 +606,7 @@
     contacts.push({ id: 'p7', client_id: 'c6', name: '정하늘', title: '2학년 부장', phone: '031-900-1234', is_primary: true, sort_order: 10 });
     runs.push({ date: d(-360), client: '(예시) 일산고등학교', origin: '일산고', dest: '경주', car: '2410', vtype: '일반', kind: '전세', amount: '2,400,000', paid: true });
     notes = [
-      { id: 'n1', client_id: 'c1', note_date: d(-8), kind: '전화', contact_name: '김민지', body: '11월 워크숍 45인승 2대 문의. 이번 주 안에 견적서 보내기로 함', next_date: d(-1), next_done: false },
+      { id: 'n1', client_id: 'c1', note_date: d(-8), kind: '전화', contact_name: '김민지', body: '11월 워크숍 대형 2대 문의. 이번 주 안에 견적서 보내기로 함', next_date: d(-1), next_done: false },
       { id: 'n2', client_id: 'c1', note_date: d(-60), kind: '방문', contact_name: '박준호', body: '연간 행사 일정 받음 (5월 체육대회, 10월 워크숍)', next_date: d(-45), next_done: true },
       { id: 'n3', client_id: 'c2', note_date: d(-1), kind: '전화', contact_name: '이정훈', body: '을왕리 리프트 차량 견적 요청 확인 — 휠체어 5명', next_date: d(0), next_done: false },
       { id: 'n4', client_id: 'c3', note_date: d(-3), kind: '메일', body: '11월 통근 계약 연장 문의', next_date: d(20), next_done: false },

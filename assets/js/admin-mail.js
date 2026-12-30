@@ -5,12 +5,12 @@
   const A = window.HADMIN;
   if (!A) return;
   const { sb, DEMO, esc, toast } = A;
-  const KEEP = 3 * 60 * 1000, FREE = /^(gmail|naver|daum|hanmail|kakao|nate|hotmail|outlook|yahoo|icloud|live|korea|me|msn)\./;
+  const KEEP = 3 * 60 * 1000, FREE = /^(gmail|naver|daum|hanmail|kakao|nate|hotmail|outlook|yahoo|icloud|live|korea|me|msn)\.|(^|\.)[a-z]{2,4}\.(go|sc|es|ms|hs)\.kr$/;   // 공용 주소와 교육청 주소(여러 학교가 같이 씀)는 정확히 같을 때만
   // 답장할 필요가 없는 안내 메일(계산서·명세서·알림): 숨기지 않고 아래에 접어 둠. 회신(Re:)이거나 문의·거래처 주소면 사람 메일로 봄
   const BOT_FROM = /@(.+\.)?(hometax\.go\.kr|makebill\.com|bill36524\.com|logisbill\.com|smileedi\.com|gabia\.com|nicepg\.co\.kr|alba\.co\.kr|sta\.or\.kr)$|@[^@]*(card|capital|bill|tax)\.(com|co\.kr|go\.kr)$|^(webmaster|admin|mailsender|service-?mail|notice|customer|help)@|notice@/;
   const BOT_SUBJ = /^\s*[([](광고|수신확인)[)\]]|이용대금 ?명세서|세금계산서.{0,12}(도착했|발행되|발행하였|발행 되)|로그인 ?되었습니다/;
   const isBot = m => !/^\s*(re|답장|회신) ?:/i.test(m.subject || '') && !match(m.mail) && (/발신 ?전용/.test(m.name) || BOT_FROM.test(m.mail) || BOT_SUBJ.test(m.subject || ''));
-  let url = '', state = 'idle', rows = [], done = {}, people = null, at = 0, busy = null, showDone = false, showBot = false;
+  let url = '', state = 'idle', rows = [], done = {}, people = null, made = {}, at = 0, busy = null, showDone = false, showBot = false;
   const tell = () => document.dispatchEvent(new Event('admin:mail'));
   const isDone = m => done[m.id] && new Date(done[m.id]) >= new Date(m.at);
   const days = s => { const d = Math.floor((Date.now() - new Date(s)) / 864e5); return d < 1 ? '오늘 받음' : d >= 3 ? `<b class="bad">${d}일 지남</b>` : `${d}일 지남`; };
@@ -19,10 +19,45 @@
   function match(mail) {
     const same = f => { const xs = f.filter(x => x.email); return xs.find(x => x.email === mail) || (dom(mail) && !FREE.test(dom(mail)) ? xs.find(x => dom(x.email) === dom(mail)) : null); };
     const q = same(A.quoteList().map(x => ({ id: x.id, name: x.org_name || x.contact_name, ref: x.ref_code, email: String(x.email || '').trim().toLowerCase() })));
-    if (q) return { attr: `data-quote="${q.id}"`, label: `견적 문의 · ${q.name || q.ref}` };
+    if (q) return { q: q.id, attr: `data-quote="${q.id}"`, label: `견적 문의 · ${q.name || q.ref}` };
     const c = same(people || []);
-    return c ? { attr: `data-cl="${c.id}"`, label: `거래처 · ${c.name}` } : null;
+    return c ? { attr: `data-cl="${c.id}"`, label: `거래처 · ${c.name}`, c, exact: c.email === mail } : null;
   }
+  A.mailUrl = id => `https://mail.google.com/mail/u/?authuser=hongiktour%40gmail.com#all/${encodeURIComponent(id)}`;
+  // Apps Script에 물어보기 (로그인한 관리자만)
+  async function call(body, ms) {
+    if (!url) { const cfg = await sb.from('biz_settings').select('mail').eq('id', 1).maybeSingle(); url = (cfg.data && cfg.data.mail && cfg.data.mail.url) || ''; if (!url) throw new Error('메일 연결 없음'); }
+    const { data: { session } } = await sb.auth.getSession(), stop = new AbortController(), timer = setTimeout(() => stop.abort(), ms || 45000);
+    try { const r = await (await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ session: session.access_token, ...body }), signal: stop.signal })).json(); if (!r.ok) throw new Error(r.error || '응답 오류'); return r; } finally { clearTimeout(timer); }
+  }
+  // 거래처와 주고받은 메일 (최근 것부터). 저장하지 않고 5분만 기억
+  const seen = {};
+  A.clientMails = async (id, force) => {
+    if (!force && seen[id] && Date.now() - seen[id].t < 3e5) return seen[id].v;
+    const emails = await A.clientEmails(id); if (!emails.length) return { state: 'noaddr', list: [] };
+    try {
+      const ago = h => new Date(Date.now() - h * 36e5).toISOString();
+      const r = DEMO ? { mails: [{ id: 'aaaaaaaa11', subject: 'Re: 워크숍 버스 견적', text: '보내 주신 견적서 확인했습니다. 내부 결재 후 연락드리겠습니다.', at: ago(30), mine: false, n: 4 }, { id: 'aaaaaaaa12', subject: '10월 운행 세금계산서', text: '세금계산서 발행해 보내 드립니다.', at: ago(700), mine: true, n: 2 }] } : await call({ action: 'history', emails: emails.slice(0, 12) });
+      if (!Array.isArray(r.mails)) throw new Error('응답 오류');
+      seen[id] = { t: Date.now(), v: { state: 'ok', list: r.mails } }; return seen[id].v;
+    } catch (e) { console.warn('client mails', e); return { state: 'err', list: [] }; }
+  };
+  const day = s => { const d = new Date(s); return `${d.getFullYear() === new Date().getFullYear() ? '' : d.getFullYear() + '년 '}${d.getMonth() + 1}월 ${d.getDate()}일`; };
+  A.mailLine = (m, short) => `<a class="cp-mline${short ? ' short' : ''}" href="${A.mailUrl(m.id)}" target="_blank" rel="noopener"><span><b>${day(m.at)}</b> ${m.mine ? '우리가 보냄' : '상대가 보냄'}</span><strong>${esc(m.subject || '(제목 없음)')}</strong>${m.text ? `<small>${esc(m.text)}</small>` : ''}</a>`;
+  A.clientMailLine = async id => { const r = await A.clientMails(id), m = r.list[0]; return m ? `<p class="dc-brief-h">마지막 메일 <small>누르면 열립니다</small></p>${A.mailLine(m, true)}` : ''; };
+  // 메일을 주고받은 분들 (거래처 미리 넣기용)
+  A.mailSenders = async tick => {
+    if (DEMO) return [{ mail: 'park@example-school.kr', name: '박행정', org: '(예시) 한들초등학교', phone: '032-123-4567', n: 6, at: new Date().toISOString(), subject: '2027년 통학버스 견적', id: 'aaaaaaaa21', biz: true, sent: true }, { mail: 'choi@example.net', name: '최담당', org: '', phone: '', n: 1, at: new Date(Date.now() - 9e8).toISOString(), subject: '안내드립니다', id: 'aaaaaaaa22', biz: false, sent: false }];
+    try {
+      const all = {}; let start = 0, n = 0;
+      for (let k = 0; k < 30; k++) {
+        const r = await call({ action: 'people', start }, 120000); n += r.threads || 0; tick(n);
+        r.people.forEach(p => { const o = all[p.mail]; if (!o) all[p.mail] = p; else { o.n += p.n; o.biz = o.biz || p.biz; o.sent = o.sent || p.sent; ['org', 'phone', 'name'].forEach(f => { if (!o[f]) o[f] = p[f]; }); } });   // 최근 메일부터 읽으므로 먼저 나온 값이 최신
+        if (r.next === null || r.next === undefined) break; start = r.next;
+      }
+      return Object.values(all).filter(p => !BOT_FROM.test(p.mail));
+    } catch (e) { console.warn('people', e); return null; }
+  };
   async function load() {
     if (DEMO) {
       const ago = h => new Date(Date.now() - h * 36e5).toISOString();
@@ -36,14 +71,14 @@
     if (!url) { state = 'off'; return; }
     const { data: { session } } = await sb.auth.getSession(), stop = new AbortController(), timer = setTimeout(() => stop.abort(), 45000);
     try {
-      const [r, d, c] = await Promise.all([
+      const [r, d, c, b] = await Promise.all([
         fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ session: session.access_token, action: 'inbox' }), signal: stop.signal }).then(x => x.json()),
         sb.from('mail_done').select('thread_id,last_at').gte('last_at', new Date(Date.now() - 20 * 864e5).toISOString()),
-        sb.from('company_clients').select('id,name,email').not('email', 'is', null)]);
+        A.clientPeople(), sb.from('biz_documents').select('id,mail_thread').not('mail_thread', 'is', null)]);
       if (!r.ok || !Array.isArray(r.mails)) throw new Error(r.error || '응답 오류');
-      if (d.error || c.error) throw (d.error || c.error);
+      if (d.error || b.error) throw (d.error || b.error);
       rows = r.mails.map(m => ({ ...m, name: String(m.name || '').replace(/^[\\"\s]+|[\\"\s]+$/g, '') })); done = Object.fromEntries(d.data.map(x => [x.thread_id, x.last_at]));
-      people = c.data.map(x => ({ id: x.id, name: x.name, email: String(x.email).trim().toLowerCase() }));
+      people = c; made = Object.fromEntries(b.data.map(x => [x.mail_thread, x.id]));
       state = 'ok'; at = Date.now();
     } finally { clearTimeout(timer); }
   }
@@ -56,7 +91,7 @@
   const line = (m, off) => {
     const k = match(m.mail);
     return `<div class="td-row td-mail${off ? ' off' : ''}"><span class="td-l">${days(m.at)}</span><span class="td-m"><b>${esc(m.name || m.mail)}</b>${k ? ` <button type="button" class="td-tag" ${k.attr}>${esc(k.label)}</button>` : ''}<span class="td-sub">${esc(m.subject || '(제목 없음)')}</span><small>${esc(m.text)}</small>${m.name ? `<small class="td-ad">${esc(m.mail)}</small>` : ''}</span>
-      <span class="td-r">${off ? `<button type="button" class="a-btn" data-mundo="${esc(m.id)}">되돌리기</button>` : `<a class="a-btn td-re" href="https://mail.google.com/mail/u/?authuser=hongiktour%40gmail.com#all/${encodeURIComponent(m.id)}" target="_blank" rel="noopener">✉️ 답장하기</a><button type="button" class="a-btn" data-mdone="${esc(m.id)}">처리함</button>`}</span></div>`;
+      <span class="td-r">${off ? `<button type="button" class="a-btn" data-mundo="${esc(m.id)}">되돌리기</button>` : `<a class="a-btn td-re" href="https://mail.google.com/mail/u/?authuser=hongiktour%40gmail.com#all/${encodeURIComponent(m.id)}" target="_blank" rel="noopener">✉️ 답장하기</a>${isBot(m) ? '' : `<button type="button" class="a-btn td-mk" data-mquote="${esc(m.id)}">🧾 견적서 ${made[m.id] ? '열기' : '만들기'}</button>`}<button type="button" class="a-btn" data-mdone="${esc(m.id)}">처리함</button>`}</span></div>`;
   };
   A.mailSec = () => {
     if (state === 'off') return null;
@@ -68,10 +103,17 @@
     return { id: 'mail', icon: '✉️', title: '답장할 메일', n: state === 'ok' ? list.length : 0, badge: state === 'ok' ? '' : state === 'err' ? '!' : '…', unit: '건', sub: 'hongiktour@gmail.com', html };
   };
   document.getElementById('tdPanel').addEventListener('click', async e => {
-    const b = e.target.closest('[data-mdone], [data-mundo], [data-mload], [data-mold], [data-mbot]'); if (!b) return;
+    const b = e.target.closest('[data-mquote], [data-mdone], [data-mundo], [data-mload], [data-mold], [data-mbot]'); if (!b) return;
     if (b.dataset.mload !== undefined) return void A.loadMail(true);
     if (b.dataset.mbot !== undefined) { showBot = !showBot; return tell(); }
     if (b.dataset.mold !== undefined) { showDone = !showDone; return tell(); }
+    if (b.dataset.mquote) {   // 보낸 분의 이름·이메일을 채워 견적서 화면으로
+      const m = rows.find(x => x.id === b.dataset.mquote); if (!m) return;
+      if (made[m.id]) return A.openDocById(made[m.id]);
+      const k = match(m.mail) || {}, q = k.q && A.quoteList().find(x => x.id === k.q); at = 0;   // 돌아오면 '열기'로 바뀌게 새로 읽음
+      if (q) return A.newDocFromQuote({ ...q, email: m.mail, mail_thread: m.id });
+      return A.newDocForClient({ id: (k.c && k.c.id) || null, name: (k.c && k.c.name) || m.org || '', manager: (k.exact && k.c.manager) || m.name || '', phone: (k.exact && k.c.phone) || m.phone || '', email: m.mail, thread: m.id }, 'estimate');
+    }
     const id = b.dataset.mdone || b.dataset.mundo, m = rows.find(x => x.id === id); if (!m) return;
     b.disabled = true;
     if (!DEMO) {

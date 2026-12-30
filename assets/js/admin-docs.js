@@ -13,7 +13,7 @@
     receipt: { name: '입금표', title: '거래내역서 / 입금표', intro: '아래 내역과 같이 거래(입금) 확인합니다.', last: '세금' },
   };
   const ORDER = ['estimate', 'invoice', 'statement', 'receipt'];
-  const CARS = ['대형', '우등', '리프트', '중형', '소형', '45인승', '28인승', '25인승'];
+  const CARS = ['대형', '우등', '우등 리프트', '중형', '중형 리프트', '소형', '28인승', '25인승'];
   const NOTES = ['포함', '별도', '면세'];
   const DEFAULT_SUP = { reg: '312-81-15332', company: '(주)홍익관광복지재단', ceo: '전인자', addr1: '경기도 고양시 덕양구 동헌로 321-44', addr2: '서울시 마포구 서강로 137 신촌코업레지던스 1501',
     bizType: '서비스(운수관련)', bizItem: '전세버스, 여행알선', tel: '(02) 3141-8500', bank: '하나은행 297-810007-78104 (주)홍익관광복지재단', site: 'hongiktour.co.kr', stamp: '' };
@@ -37,7 +37,7 @@
   const lineAmt = it => num(it.qty) * num(it.price);
   const total = d => d.items.reduce((s, it) => s + lineAmt(it), 0);
   const blankItem = () => ({ d: '', t: '', dest: '', car: '', qty: '1', price: '', note: '포함' });
-  const blankDoc = type => ({ id: null, type, doc_date: todayISO(), client: '', client_manager: '', client_phone: '', items: [blankItem()], memo: '', quote_id: null, client_id: null, calc: null });
+  const blankDoc = type => ({ id: null, type, doc_date: todayISO(), client: '', client_manager: '', client_phone: '', client_email: '', items: [blankItem()], memo: '', quote_id: null, client_id: null, mail_thread: null, calc: null });
   // 거래처 목록 + 배차표 업체를 합친 자동완성
   const mergeClients = (a, b) => { const m = new Map(); [...a, ...b].forEach(c => { if (c && c.name && !m.has(c.name)) m.set(c.name, c); }); return [...m.values()]; };
   const fillClientList = () => { $('dl-dc-clients').innerHTML = clients.map(c => `<option value="${esc(c.name)}">${esc([c.manager, c.phone].filter(Boolean).join(' '))}</option>`).join(''); };
@@ -90,15 +90,15 @@
     dirty = false;
     $('dcList').hidden = true; $('dcEdit').hidden = false;
     $('dc_client').value = doc.client || ''; $('dc_manager').value = doc.client_manager || '';
-    $('dc_phone').value = doc.client_phone || ''; $('dc_date').value = doc.doc_date || todayISO(); $('dc_memo').value = doc.memo || '';
+    $('dc_phone').value = doc.client_phone || ''; $('dc_email').value = doc.client_email || ''; $('dc_date').value = doc.doc_date || todayISO(); $('dc_memo').value = doc.memo || '';
     fillClientList();
-    if (A.ensureClientOptions) A.ensureClientOptions().then(o => { clients = mergeClients(o, clients); fillClientList(); });
+    if (A.ensureClientOptions) A.ensureClientOptions().then(o => { clients = mergeClients(o, clients); fillClientList(); paintBrief(); });
     $('dcDelete').hidden = !doc.id;
     $('dcFrom').hidden = !doc.quote_id;
     $('dcFrom').innerHTML = doc.quote_id ? '<span>견적 문의에서 만든 문서입니다. 저장한 뒤 문의로 돌아가면 <b>손님 화면에 올리기</b>를 할 수 있습니다. 이미 올린 견적서는 고쳐 저장하면 손님 화면도 바로 바뀝니다.</span><button type="button" class="a-btn" id="dcToQuote">← 견적 문의로</button>' : '';
     if ($('dcToQuote')) $('dcToQuote').addEventListener('click', () => { if (dirty && !confirm('저장하지 않은 내용이 있습니다. 견적 문의로 돌아갈까요?')) return; const id = doc.quote_id; dirty = false; doc = null; $('dcEdit').hidden = true; $('dcList').hidden = false; renderList(); A.openQuote(id); });
     $('dcNext').hidden = true;
-    renderType(); renderItems(); renderCalc(); renderPreview(); status(doc.id ? '저장됨 ✓' : '새 문서 — 아직 저장 전');
+    renderType(); renderItems(); renderCalc(); renderPreview(); paintBrief(); status(doc.id ? '저장됨 ✓' : '새 문서 — 아직 저장 전');
     window.scrollTo(0, 0);
   }
   function backToList() {
@@ -121,7 +121,7 @@
         <div class="dc-item-head"><b>품목 ${i + 1}</b>
           <span><button type="button" class="a-btn sm" data-iact="dup">복제</button> <button type="button" class="a-btn sm danger" data-iact="del">삭제</button></span></div>
         <div class="dc-grid">
-          <label>출발일<div class="dc-date"><input data-f="d" value="${esc(it.d)}" placeholder="10/14" /><input type="date" class="dc-pick" aria-label="달력에서 고르기" /></div></label>
+          <label>출발일 · 기간<div class="dc-date"><input data-f="d" value="${esc(it.d)}" placeholder="10/14, 1년" /><input type="date" class="dc-pick" aria-label="달력에서 고르기" /></div></label>
           <label>시간<input data-f="t" value="${esc(it.t)}" placeholder="7:30" /></label>
           <label class="wide">행선지 / 운행구간<input data-f="dest" value="${esc(it.dest)}" placeholder="예: 서울 → 평창 (왕복)" /></label>
           <label>차종<select data-f="car"><option value="">—</option>${[...new Set([...CARS, it.car].filter(Boolean))].map(c => `<option${c === it.car ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
@@ -162,7 +162,7 @@
   const won = n => Math.round(n + 1e-6);   // 원 단위 반올림 (그동안 낸 원가계산서와 같은 방식)
   const GROUPS = ['재료비', '노무비', '유류비', '복리후생비', '경비', '보험료'];
   const isFuel = r => /유류|연료|기름/.test(r.name || '');
-  const unitsFor = r => isFuel(r) ? { u1: 'km', u2: '대', u3: '일' } : /급여|월급|기본급|수당|직접노무비/.test(r.name || '') ? { u1: '명', u2: '개월', u3: '회' } : /인건비|식비|숙박|도우미/.test(r.name || '') ? { u1: '명', u2: /숙박/.test(r.name) ? '박' : '일', u3: '회' } : { u1: '대', u2: '일', u3: '회' };   // 수량을 적기 전에만 단위를 골라 둠
+  const unitsFor = r => isFuel(r) ? { u1: 'km', u2: '대', u3: '일' } : /감가상각|할부|보험|관리비|유지비|임대|기타경비/.test(r.name || '') ? { u1: '대', u2: '개월', u3: '회' } : /부담금|자동차세|지방세|공과금|검사/.test(r.name || '') ? { u1: '대', u2: '회', u3: '회' } : /급여|월급|기본급|수당|직접노무비/.test(r.name || '') ? { u1: '명', u2: '개월', u3: '회' } : /인건비|식비|숙박|도우미/.test(r.name || '') ? { u1: '명', u2: /숙박/.test(r.name) ? '박' : '일', u3: '회' } : { u1: '대', u2: '일', u3: '회' };   // 수량을 적기 전에만 단위를 골라 둠
   const blankRow = (name = '', g = '') => ({ g, name, how: '', lock: false, price: '', q1: '', u1: '대', q2: '', u2: '일', q3: '', u3: '회', div: '', note: '' });
   const blankCalc = () => ({ on: true, send: true, subject: '', title: '산출내역서', rows: [blankRow()], rates: [{ name: '일반관리비', pct: '', ex: '' }, { name: '이윤', pct: '', ex: '' }], vat: 'incl', cut: 0, adj: 0, note: '' });
   // 양식: 실제로 냈던 산출내역서의 항목 순서. 금액은 비워 두고 비율은 그 문서들에 쓴 5%·10%
@@ -201,19 +201,23 @@
   }
   const docName = d => TYPES[d.type].name + (calcOn(d) && d.calc.send ? `·${d.calc.title || '산출내역서'}` : '');
 
+  const ASK = { 대: '몇 대', 명: '몇 명', 일: '며칠', 회: '몇 번', 개월: '몇 개월', 박: '몇 박', km: '거리 (km)', L: '몇 리터', 식: '몇 끼', 시간: '몇 시간' };
   let openR = -1;   // 펼쳐 둔 항목 (한 번에 하나)
+  let easyRow = null;   // 금액 맞추기에서 고른 항목
+  const fitRows = c => c.rows.filter(r => !r.lock && (r.name || num(r.price)));
+  const easyPick = c => { const xs = fitRows(c); return xs.includes(easyRow) ? easyRow : xs.find(r => /기타/.test(r.name)) || xs.find(r => num(r.price) && !qtys(r).length) || xs[0] || null; };
   function renderCalc() {
     const c = doc.calc, ok = doc.type !== 'receipt', on = calcOn(doc);
     $('dcCalcSet').hidden = !ok; $('dcCalcOn').checked = on; $('dcCalc').hidden = !on; $('dcCalcOnly').hidden = !on;
     if (!on) return;
     const past = docs.filter(d => d.id !== doc.id && d.calc && d.calc.on);
     const unit = (r, k) => `<select data-c="${k}" aria-label="단위">${[...new Set([...UNITS, r[k]].filter(Boolean))].map(u => `<option${u === r[k] ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select>`;
-    const qty = (r, n) => `<label>수량 ${n}<span class="dc-qty"><input data-c="q${n}" value="${esc(r['q' + n])}" inputmode="decimal" placeholder="—" />${unit(r, 'u' + n)}</span></label>`;
+    const qty = (r, n) => `<label><span data-ask>${ASK[r['u' + n]] || '수량'}</span><span class="dc-qty"><input data-c="q${n}" value="${esc(r['q' + n])}" inputmode="decimal" placeholder="—" />${unit(r, 'u' + n)}</span></label>`;
     $('dcCalc').innerHTML = `
       <div class="dc-calc-tools">
         <select id="dcCalcForm" aria-label="양식 고르기"><option value="">양식 고르기…</option>${Object.entries(FORMS).map(([k, f]) => `<option value="${k}">${f.label}</option>`).join('')}</select>
         <button type="button" class="a-btn" data-cact="fromitems">견적 품목으로 채우기</button>
-        ${past.length ? `<select id="dcCalcPast" aria-label="지난 산출내역서 불러오기"><option value="">지난 산출내역서 불러오기…</option>${past.slice(0, 60).map(d => `<option value="${d.id}">${esc(`${d.client || ''} · ${d.doc_date}`)}</option>`).join('')}</select>` : ''}
+        ${past.length ? `<select id="dcCalcPast" aria-label="지난 산출내역서 불러오기"><option value="">다른 업체 산출내역서 불러오기…</option>${past.slice(0, 60).map(d => `<option value="${d.id}">${esc(`${d.client || ''} · ${d.doc_date}`)}</option>`).join('')}</select>` : ''}
       </div>
       <label>문서 제목<select data-g="title">${['산출내역서', '원가계산서'].map(t => `<option${t === (c.title || '산출내역서') ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>건명<input data-g="subject" value="${esc(c.subject)}" placeholder="비우면 운행구간이 들어갑니다" /></label>
@@ -230,7 +234,7 @@
           <div class="dc-grid dc-g3">${qty(r, 1)}${qty(r, 2)}${qty(r, 3)}</div>
           <div class="dc-grid">
             <label class="wide">산출 근거 직접 쓰기<input data-c="how" value="${esc(r.how)}" placeholder="비우면 계산식이 나옵니다" /></label>
-            <label class="wide">비고<input data-c="note" value="${esc(r.note)}" placeholder="예: 45인승" /></label>
+            <label class="wide">비고<input data-c="note" value="${esc(r.note)}" placeholder="예: 우등 28인승" /></label>
           </div>
           <label class="dc-send"><input type="checkbox" data-c="lock"${r.lock ? ' checked' : ''} /> <span>금액 고정 (공고에서 정한 보험료처럼 바꾸면 안 되는 금액)</span></label>
           <div class="dc-row-foot"><button type="button" class="a-btn sm" data-cact="up"${i ? '' : ' disabled'}>위로</button><button type="button" class="a-btn sm danger" data-cact="del">삭제</button>${i < c.rows.length - 1 ? '<button type="button" class="a-btn" data-cact="next">다음 항목 ›</button>' : ''}</div>
@@ -247,7 +251,7 @@
       </div>
       <label>산출내역서 메모<textarea data-g="note" rows="2" placeholder="예: 운행일수는 학사일정에 따라 바뀔 수 있습니다">${esc(c.note)}</textarea></label>
       <div class="dc-match" id="dcMatch" role="status"></div>
-      <details class="dc-fit"><summary>정해진 금액에 맞추기</summary>
+      <details class="dc-fit"><summary>공고 기초금액의 몇 %로 맞추기 (입찰용)</summary>
         <p>고른 항목의 단가(또는 금액)만 바꿔 합계를 맞춥니다. 나머지는 바뀌지 않고, ‘금액 고정’ 항목은 고를 수 없습니다.</p>
         <div class="dc-grid">
           <label class="wide">기준 금액 (원)<input id="dcFitAmt" inputmode="numeric" value="${total(doc) ? comma(total(doc)) : ''}" placeholder="예: 공고의 기초금액" /></label>
@@ -265,9 +269,12 @@
     const s = sums(doc), g = s.key - total(doc), t = TYPES[doc.type].name;
     $('dcCalc').querySelectorAll('[data-r]').forEach((el, i) => { el.querySelector('[data-form]').textContent = formula(doc.calc.rows[i]); el.querySelector('[data-ramt]').textContent = comma(s.rows[i]) + '원'; });
     $('dcCalc').querySelectorAll('[data-rate]').forEach((el, i) => { el.querySelector('[data-rateamt]').textContent = comma(s.rates[i].amt) + '원'; });
-    const m = $('dcMatch'); m.className = 'dc-match ' + (!s.sub ? '' : g ? 'bad' : 'ok');
+    const busy = document.activeElement && document.activeElement.id === 'dcEasyRow'; if (busy) return;
+    const m = $('dcMatch'), T0 = total(doc), er = easyPick(doc.calc); m.className = 'dc-match ' + (!s.sub ? '' : g ? 'bad' : 'ok');
     m.innerHTML = `<div><span>산출 ${s.bySupply ? '공급가액' : '합계'}</span><b>${comma(s.key)}원</b></div><div><span>${t} 합계</span><b>${comma(total(doc))}원</b></div>
-      <p>${!s.sub ? '항목의 단가와 수량을 넣으면 자동으로 계산됩니다.' : g ? `${comma(Math.abs(g))}원 차이가 납니다.` : '✓ 두 금액이 같습니다.'}</p>${s.sub && g ? `<button type="button" class="a-btn" data-cact="toprice">산출 금액을 ${t} 단가에 넣기</button>` : ''}`;
+      <p>${!s.sub ? '항목의 단가와 수량을 넣으면 자동으로 계산됩니다.' : g ? `${comma(Math.abs(g))}원 차이가 납니다.` : '✓ 두 금액이 같습니다.'}</p>${!s.sub || !g ? '' : T0 ? `<label class="dc-easy">어느 항목에서 맞출까요?<select id="dcEasyRow">${fitRows(doc.calc).map(r => `<option value="${doc.calc.rows.indexOf(r)}"${r === er ? ' selected' : ''}>${esc(r.name || '이름 없는 항목')}</option>`).join('')}</select></label>
+      <button type="button" class="btn btn-primary dc-easybtn" data-cact="easyfit">${t} 금액 ${comma(T0)}원은 그대로 두고 맞추기</button>
+      <button type="button" class="dc-alt" data-cact="toprice">반대로, ${t} 금액을 ${comma(s.key)}원으로 바꾸기</button>` : `<button type="button" class="btn btn-primary dc-easybtn" data-cact="toprice">산출 금액 ${comma(s.key)}원을 ${t}에 넣기</button>`}`;
   }
   $('dcCalcOn').addEventListener('change', e => {
     if (e.target.checked) { if (doc.calc) doc.calc.on = true; else { doc.calc = blankCalc(); openR = 0; } } else if (doc.calc) doc.calc.on = false;
@@ -283,6 +290,8 @@
   });
   $('dcCalc').addEventListener('change', e => {
     const el = e.target;
+    if (el.id === 'dcEasyRow') { easyRow = doc.calc.rows[+el.value]; el.blur(); paintCalc(); return; }
+    if (/^u[123]$/.test(el.dataset.c || '')) { const a = el.closest('label').querySelector('[data-ask]'); if (a) a.textContent = ASK[el.value] || '수량'; }
     if (el.dataset.c === 'price' || el.id === 'dcFitAmt') el.value = num(el.value) ? comma(num(el.value)) : '';
     if (el.dataset.c === 'name') { const r = doc.calc.rows[+el.closest('[data-r]').dataset.r]; if (![r.q1, r.q2, r.q3].some(Boolean)) Object.assign(r, unitsFor(r)); }
     if (['name', 'g', 'lock'].includes(el.dataset.c)) renderCalc();   // 유류비면 연비 칸이 나오고, 구분·조절할 항목 목록도 바뀜
@@ -311,8 +320,9 @@
       const xs = doc.items.filter(it => it.dest || num(it.price)); if (!xs.length) { toast('위의 품목을 먼저 적어 주세요.'); return; }
       if (c.rows.some(r => num(r.price)) && !confirm('지금 적은 산출 항목이 견적 품목으로 바뀝니다. 계속할까요?')) return;
       c.rows = xs.map(it => ({ ...blankRow('차량 임차료'), price: it.price, q1: it.qty || '1', note: [it.car, it.d].filter(Boolean).join(' · ') })); openR = -1; c.adj = 0;
-    } else if (act === 'toprice') { toPrice(); return; }
-    else if (act === 'fit') { if (!fit()) return; }
+    } else if (act === 'toprice') { if (total(doc) && !confirm(`${TYPES[doc.type].name} 금액이 ${comma(total(doc))}원에서 ${comma(sums(doc).key)}원으로 바뀝니다. 바꿀까요?`)) return; toPrice(); return; }
+    else if (act === 'easyfit') { const er = easyPick(c); if (!fit(er, total(doc))) return; easyRow = er; }
+    else if (act === 'fit') { if (!fit($('dcFitRow').value === '' ? null : c.rows[+$('dcFitRow').value], won(num($('dcFitAmt').value) * dec($('dcFitPct').value) / 100))) return; }
     renderCalc(); touch();
     if (act === 'add') $('dcCalc').querySelector('.dc-rows').lastElementChild.scrollIntoView({ block: 'center', behavior: 'smooth' });
   });
@@ -324,8 +334,8 @@
     it.qty = String(n); it.price = String(key / n); renderItems(); renderCalc(); touch(); toast('견적서 단가에 넣었습니다.');
   }
   // 고른 항목의 단가를 올리거나 내려 목표 금액에 맞춤. 단가는 원 단위라 남는 몇 원은 '끝자리 조정'으로 보여 줌
-  function fit() {
-    const c = doc.calc, r = $('dcFitRow').value === '' ? null : c.rows[+$('dcFitRow').value], goal = won(num($('dcFitAmt').value) * dec($('dcFitPct').value) / 100);
+  function fit(r, goal) {
+    const c = doc.calc;
     if (!goal) { toast('기준 금액을 적어 주세요.'); return false; }
     if (!r) { toast('어느 항목으로 맞출지 골라 주세요.'); return false; }
     if (rowAmt({ ...r, price: '1000000' }) <= 0) { toast('조절할 항목의 수량이 0입니다. 수량을 먼저 확인해 주세요.'); return false; }
@@ -340,15 +350,54 @@
   }
 
   // 받는 곳 · 날짜 · 메모
-  [['dc_client', 'client'], ['dc_manager', 'client_manager'], ['dc_phone', 'client_phone'], ['dc_date', 'doc_date'], ['dc_memo', 'memo']].forEach(([id, f]) =>
+  [['dc_client', 'client'], ['dc_manager', 'client_manager'], ['dc_phone', 'client_phone'], ['dc_email', 'client_email'], ['dc_date', 'doc_date'], ['dc_memo', 'memo']].forEach(([id, f]) =>
     $(id).addEventListener('input', e => { doc[f] = e.target.value; touch(); }));
   $('dc_phone').addEventListener('change', e => { e.target.value = fmtPhone(e.target.value); doc.client_phone = e.target.value; renderPreview(); });
   $('dc_client').addEventListener('change', e => {
     const c = clients.find(x => x.name === e.target.value.trim()); if (!c) return;
     if (c.manager && !$('dc_manager').value) { $('dc_manager').value = c.manager; doc.client_manager = c.manager; }
     if (c.phone && !$('dc_phone').value) { $('dc_phone').value = fmtPhone(c.phone); doc.client_phone = $('dc_phone').value; }
+    if (c.email && !$('dc_email').value) { $('dc_email').value = c.email; doc.client_email = c.email; }
     renderPreview();
   });
+
+  // ---------- 이 업체와의 지난 일: 지난 서류 그대로 가져오기 · 마지막 메일 ----------
+  let briefKey = '', briefTimer = 0;
+  const pastOf = () => { const k = A.clientKey ? A.clientKey(doc.client) : ''; return k.length < 2 ? [] : docs.filter(d => d.id !== doc.id && A.clientKey(d.client) === k); };
+  const longD = s => `${+s.slice(0, 4)}년 ${+s.slice(5, 7)}월 ${+s.slice(8, 10)}일`;
+  function paintBrief() {
+    const el = $('dcBrief'), xs = doc ? pastOf() : [], est = xs.filter(d => d.type === 'estimate'), last = est[0] || xs[0], c = doc && clients.find(x => A.clientKey && A.clientKey(x.name) === A.clientKey(doc.client));
+    const cid = (c && c.id) || (last && last.client_id) || '';
+    if (!doc || (!last && !cid)) { el.hidden = true; el.innerHTML = ''; briefKey = ''; return; }
+    el.hidden = false;
+    const old = $('dcBriefMail'), key = cid + '|' + (last ? last.id : ''); if (key === briefKey && old) return;   // 같은 업체면 다시 그리지 않음
+    briefKey = key;
+    el.innerHTML = `${last ? `<p><b>지난번 ${TYPES[last.type].name}</b> ${longD(last.doc_date)} · ${comma(last.total)}원${calcOn(last) ? ' · 산출내역서 있음' : ''}</p>
+      <button type="button" class="btn btn-primary" data-past="${last.id}">지난번 서류 그대로 가져오기</button>` : ''}${xs.length > 1 ? `<label>다른 날짜 서류에서 가져오기<select id="dcPastSel"><option value="">고르세요</option>${xs.slice(0, 40).map(d => `<option value="${d.id}">${esc(`${longD(d.doc_date)} ${TYPES[d.type].name} ${comma(d.total)}원`)}</option>`).join('')}</select></label>` : ''}
+      <div id="dcBriefMail"></div>`;
+    if (cid && A.clientMailLine) A.clientMailLine(cid).then(h => { const m = $('dcBriefMail'); if (m && briefKey === key) m.innerHTML = h; });
+  }
+  function usePast(id) {
+    const src = docs.find(d => d.id === id); if (!src) return;
+    if ((total(doc) || doc.items.some(it => it.dest)) && !confirm('지금 적은 품목과 산출내역서가 지난번 내용으로 바뀝니다. 가져올까요?')) return;
+    const c = JSON.parse(JSON.stringify(src));
+    doc.items = c.items && c.items.length ? c.items : [blankItem()]; doc.memo = c.memo || ''; doc.calc = c.calc || null;
+    [['client_manager', 'dc_manager'], ['client_phone', 'dc_phone'], ['client_email', 'dc_email']].forEach(([f, i]) => { if (!String(doc[f] || '').trim() && c[f]) { doc[f] = c[f]; $(i).value = c[f]; } });
+    $('dc_memo').value = doc.memo; openR = -1; easyRow = null; renderItems(); renderCalc(); touch();
+    const has = /20\d\d년/.test(JSON.stringify([doc.items, doc.memo, doc.calc]));
+    toast(has ? '지난번 서류를 가져왔습니다. 연도와 날짜, 바뀐 금액만 고치고 저장하세요.' : '지난번 서류를 가져왔습니다. 날짜와 바뀐 금액만 고치고 저장하세요.');
+  }
+  $('dcBrief').addEventListener('click', e => { const b = e.target.closest('[data-past]'); if (b) usePast(b.dataset.past); });
+  $('dcBrief').addEventListener('change', e => { if (e.target.id === 'dcPastSel' && e.target.value) { const v = e.target.value; e.target.value = ''; usePast(v); } });
+  $('dc_client').addEventListener('input', () => { clearTimeout(briefTimer); briefTimer = setTimeout(() => { if (doc) paintBrief(); }, 250); });
+
+  // 고치는 줄이 오른쪽 미리보기에서도 보이게
+  function followRow(sel) {
+    const p = $('dcPaper'), el = p.querySelector(sel); p.querySelectorAll('.dc-hl').forEach(x => x.classList.remove('dc-hl')); if (!el) return;
+    el.classList.add('dc-hl'); if (p.scrollHeight > p.clientHeight + 4) { const a = el.getBoundingClientRect(), b = p.getBoundingClientRect(); if (a.top < b.top + 40 || a.bottom > b.bottom - 40) p.scrollTop += (a.top - b.top - b.height / 2) / (p.currentCSSZoom || 1); }
+  }
+  const followNow = () => { const a = document.activeElement, r = a && a.closest('#dcCalc [data-r]'), it = a && a.closest('.dc-item'); followRow(r ? `[data-pr="${r.dataset.r}"]` : it ? `[data-pi="${it.dataset.i}"]` : 'none'); };
+  ['dcItems', 'dcCalc'].forEach(id => $(id).addEventListener('focusin', followNow));
 
   // ---------- 문서 모양 (미리보기 · 인쇄 공용) ----------
   const curDoc = () => doc;
@@ -391,7 +440,7 @@
     const th = x => `<th style="border:${bd};padding:6px;background:#eef1f6;font-weight:800;color:#223;font-size:13px;">${x}</th>`;
     const td = (x, st) => `<td style="border:${bd};padding:6px;font-size:13px;${st || C}">${x}</td>`;
     const rows = doc.items.filter(it => it.dest || it.d || num(it.price)).map((it, i) =>
-      `<tr>${td(i + 1)}${td(esc(it.d))}${td(esc(it.t))}${td(esc(it.dest), L)}${td(esc(it.car))}${td(esc(it.qty))}${td(num(it.price) ? comma(num(it.price)) : '', R)}${td(lineAmt(it) ? comma(lineAmt(it)) : '', R)}${td(esc(it.note))}</tr>`).join('')
+      `<tr data-pi="${doc.items.indexOf(it)}">${td(i + 1)}${td(esc(it.d))}${td(esc(it.t))}${td(esc(it.dest), L)}${td(esc(it.car))}${td(esc(it.qty))}${td(num(it.price) ? comma(num(it.price)) : '', R)}${td(lineAmt(it) ? comma(lineAmt(it)) : '', R)}${td(esc(it.note))}</tr>`).join('')
       || `<tr><td colspan="9" style="border:${bd};padding:14px;color:#999;text-align:center;">품목을 입력하세요</td></tr>`;
     return `
     <div style="max-width:820px;margin:0 auto;color:#111;font-size:14px;font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;">
@@ -414,7 +463,7 @@
     const th = (x, w) => `<th style="border:${bd};padding:7px 6px;background:#eef1f6;font-weight:800;color:#223;font-size:13px;${w ? `width:${w};` : ''}">${x}</th>`;
     const td = (x, st, at = '') => `<td${at} style="border:${bd};padding:7px 8px;font-size:13px;${st || ''}">${x}</td>`;
     const R = 'text-align:right;white-space:nowrap;', C = 'text-align:center;', two = grouped ? ' colspan="2"' : '';
-    const row = ({ r, a }, lead = '') => `<tr>${lead}${td(esc(r.name), C)}${td(esc(formula(r)))}${td(comma(a), R)}${td(esc(r.note), C)}</tr>`;
+    const row = ({ r, a }, lead = '') => `<tr data-pr="${c.rows.indexOf(r)}">${lead}${td(esc(r.name), C)}${td(esc(formula(r)))}${td(comma(a), R)}${td(esc(r.note), C)}</tr>`;
     const line = (k, how, a, st = '') => `<tr>${td(k, C + st, two)}${td(how, st)}${td(comma(a), R + st)}${td('', st)}</tr>`;
     // 같은 구분끼리 모아 소계를 붙임
     const items = !grouped ? live.map(x => row(x)).join('') : [...new Set(live.map(x => x.r.g || ''))].map(g => {
@@ -445,18 +494,19 @@
   async function pdfOf(pages) { const H = window.HRECEIPT, out = []; for (const p of pages) out.push(H.onPaper(await H.shot(p, 760, 2.6), false, 1, 44)); return H.toPdf(out); }
   function renderPreview() {
     $('dcPaper').innerHTML = docHTML() + (calcOn(doc) ? `<div class="dc-page2">${doc.calc.send ? '둘째 장 (함께 보냄)' : '산출내역서 (저장만 하고 보내지 않음)'}</div>` + calcHTML() : '');
-    paintCalc();
+    paintCalc(); followNow();
   }
 
   // ---------- 저장 · 인쇄 · 복제 · 삭제 ----------
   async function save() {
+    const em = (doc.client_email || '').trim(); if (em && !/^[^\s@,]+@[^\s@,]+\.[a-zA-Z]{2,}$/.test(em)) { toast('이메일 주소를 다시 확인해 주세요. 예: name@school.go.kr'); $('dc_email').focus(); return false; }
     if (!doc.client.trim()) { toast('받는 곳(업체)을 입력해 주세요.'); $('dc_client').focus(); return false; }
     const rec = { type: doc.type, doc_date: doc.doc_date || todayISO(), client: doc.client.trim(), client_manager: (doc.client_manager || '').trim() || null,
-      client_phone: fmtPhone(doc.client_phone) || null, items: doc.items, memo: (doc.memo || '').trim() || null, total: total(doc), quote_id: doc.quote_id || null, client_id: doc.client_id || null, calc: doc.calc || null };
+      client_phone: fmtPhone(doc.client_phone) || null, client_email: (doc.client_email || '').trim() || null, mail_thread: doc.mail_thread || null, items: doc.items, memo: (doc.memo || '').trim() || null, total: total(doc), quote_id: doc.quote_id || null, client_id: doc.client_id || null, calc: doc.calc || null };
     if (DEMO) { dirty = false; status('미리보기 — 실제로 저장되지 않습니다'); return true; }
     status('저장 중…');
     // 거래처에 연결 (없으면 새로 만들고 담당자도 추가)
-    if (A.ensureClient) rec.client_id = (await A.ensureClient(rec.client, rec.client_manager, rec.client_phone)) || rec.client_id;
+    if (A.ensureClient) rec.client_id = (await A.ensureClient(rec.client, rec.client_manager, rec.client_phone, rec.client_email)) || rec.client_id;
     const q = doc.id ? sb.from('biz_documents').update(rec).eq('id', doc.id).select().single() : sb.from('biz_documents').insert(rec).select().single();
     const { data, error } = await q;
     if (error) { status('저장 실패', true); toast('저장 실패: ' + error.message); return false; }
@@ -491,13 +541,14 @@
   // ---------- 이메일로 보내기: 받는 사람·제목·본문·PDF를 채운 Gmail 초안. 발송은 사람이 직접 누름 ----------
   const OUR_MAIL = 'hongiktour@gmail.com';
   function mailText(d, q) {
-    const t = docName(d), it = d.items.filter(i => i.dest || num(i.price)), who = [d.client, d.client_manager].filter(Boolean).join(' ');
+    const t = docName(d), it = d.items.filter(i => i.dest || num(i.price)), mg = (d.client_manager || '').trim(), who = [d.client, /(실|팀|부|과|처|국|센터|담당)$/.test(mg) ? mg.replace(/ ?담당$/, '') + ' 담당자' : mg || '담당자'].filter(Boolean).join(' ');
+    const oneDay = s => /^\d{1,2}\/\d{1,2}(\s*~\s*\d{1,2}\/\d{1,2})?(, |$)/.test(s);
     const uniq = f => [...new Set(it.map(f).filter(Boolean))].join(', ');
     const cars = it.map(i => [i.car, i.qty ? `${i.qty}대` : ''].filter(Boolean).join(' ')).filter(Boolean).join(', ');
     return {
-      subject: `[홍익관광복지재단] ${d.client} ${t}${uniq(i => i.d) ? ` (${uniq(i => i.d)} 운행)` : ''}`,
+      subject: `[홍익관광복지재단] ${d.client} ${t}${uniq(i => i.d) ? ` (${uniq(i => i.d)}${oneDay(uniq(i => i.d)) ? ' 운행' : ''})` : ''}`,
       body: [`${who}님, 안녕하세요.`, '홍익관광복지재단입니다.', '', d.type === 'estimate' ? `문의해 주신 운행의 ${calcOn(d) && d.calc.send ? `견적서와 ${d.calc.title || '산출내역서'}를` : '견적서를'} 첨부해 보내 드립니다.` : `${t}를 첨부해 보내 드립니다.`, '',
-        uniq(i => i.d) ? `■ 운행일: ${uniq(i => i.d)}` : '', uniq(i => i.dest) ? `■ 구간: ${uniq(i => i.dest)}` : '', cars ? `■ 차량: ${cars}` : '', `■ 합계: ${comma(total(d))}원`,
+        uniq(i => i.d) ? `■ ${oneDay(uniq(i => i.d)) ? '운행일' : '운행 기간'}: ${uniq(i => i.d)}` : '', uniq(i => i.dest) ? `■ 구간: ${uniq(i => i.dest)}` : '', cars ? `■ 차량: ${cars}` : '', `■ 합계: ${comma(total(d))}원`,
         q && q.ref_code ? `■ 접수번호: ${q.ref_code}` : '', '',
         d.type === 'estimate' ? '내용을 확인하시고 진행 여부를 알려 주시면 차량을 준비하겠습니다.\n일정이나 인원이 바뀌었거나 궁금하신 점이 있으시면 이 메일에 회신하시거나 02-3141-8500으로 연락 주세요.' : '궁금하신 점이 있으시면 이 메일에 회신하시거나 02-3141-8500으로 연락 주세요.',
         '', '감사합니다.', '', '홍익관광복지재단 드림', '대표전화 02-3141-8500', OUR_MAIL].filter((l, i, a) => l || a[i - 1]).join('\n'),
@@ -507,6 +558,7 @@
   async function mailDoc(d) {
     if (!(total(d) > 0)) { toast('단가가 없습니다. 단가를 넣고 저장한 뒤 보내 주세요.'); return; }
     const bad = calcBlock(d); if (bad) { toast(bad); return; }
+    if (!d.client_email && !d.quote_id && !confirm('받는 사람 이메일이 비어 있습니다.\n\n취소를 누르고 ① 받는 곳의 이메일 칸을 채우면 자동으로 들어갑니다. 이대로 진행하면 Gmail에서 주소를 직접 넣어야 합니다. 이대로 진행할까요?')) { if (doc === d) $('dc_email').focus(); return; }
     // 새 창은 버튼을 누른 순간에 열어야 막히지 않음 → 먼저 열고 준비가 끝나면 Gmail로 보냄
     const w = window.open('', '_blank');
     if (w) { w.document.title = '메일 준비 중'; w.document.body.style.cssText = 'font:600 18px sans-serif;padding:48px;color:#0F1B33'; w.document.body.textContent = 'Gmail에 메일을 준비하는 중입니다…'; }
@@ -516,7 +568,7 @@
       if (d.quote_id && !DEMO) { const r = await sb.from('quote_requests').select('email,ref_code').eq('id', d.quote_id).maybeSingle(); q = r.data; }
       blob = await pdfOf(pagesOf(d));
     } catch (e) { if (w) w.close(); toast('PDF를 만들지 못했습니다. 인쇄 · PDF 버튼으로 저장해 주세요.'); return; }
-    const { subject, body } = mailText(d, q), to = (q && q.email) || '', filename = `홍익관광복지재단 ${docName(d)} ${d.client} ${d.doc_date}.pdf`.replace(/[\\/:*?"<>|]/g, ' ');
+    const { subject, body } = mailText(d, q), to = d.client_email || (q && q.email) || '', filename = `홍익관광복지재단 ${docName(d)} ${d.client} ${d.doc_date}.pdf`.replace(/[\\/:*?"<>|]/g, ' ');
     const user = encodeURIComponent(OUR_MAIL);
     if (mailCfg && mailCfg.url && !DEMO) {
       try {
@@ -526,7 +578,7 @@
         const r = await (await fetch(mailCfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ session: session.access_token, to, subject, body, filename, pdf: await b64(blob) }) })).json();
         if (!r.ok) throw new Error(r.error);
         go(`https://mail.google.com/mail/u/?authuser=${user}#drafts?compose=${encodeURIComponent(r.id)}`);
-        toast(to ? 'Gmail에 메일을 준비했습니다. 확인하고 발송을 눌러 주세요.' : 'Gmail에 메일을 준비했습니다. 손님이 이메일을 적지 않아 받는 사람은 비어 있습니다.');
+        toast(to ? 'Gmail에 메일을 준비했습니다. 확인하고 발송을 눌러 주세요.' : 'Gmail에 메일을 준비했습니다. 받는 사람 주소가 비어 있으니 Gmail에서 넣어 주세요.');
         return;
       } catch (e) { toast('자동 첨부에 실패해 PDF를 내려받았습니다. Gmail 창에 끌어다 넣어 주세요.'); }
     }
@@ -550,7 +602,7 @@
   $('dcCopy').addEventListener('change', e => {
     const type = e.target.value; e.target.value = ''; if (!type) return;
     if (dirty && !confirm('지금 문서의 고친 내용은 저장되지 않습니다. 복제할까요?')) return;
-    const c = JSON.parse(JSON.stringify(doc)); c.id = null; c.type = type; c.doc_date = todayISO(); delete c.created_at; delete c.updated_at;
+    const c = JSON.parse(JSON.stringify(doc)); c.id = null; c.type = type; c.doc_date = todayISO(); c.mail_thread = null; delete c.created_at; delete c.updated_at;
     openDoc(c); touch(); toast(`${TYPES[type].name}(으)로 복제했습니다. 확인 후 저장하세요.`);
   });
   $('dcDelete').addEventListener('click', async () => {
@@ -570,7 +622,7 @@
   function docFromQuote(q) {
     const cf = q.confirmed || {}, ct = cf.times || {}, rt = q.route || {};   // 확정한 운행 시간이 있으면 그것을 씀
     const d = blankDoc('estimate');
-    d.client = q.org_name || q.contact_name || ''; d.client_manager = q.org_name ? [q.org_dept, q.contact_name].filter(Boolean).join(' ') : ''; d.client_phone = fmtPhone(q.phone); d.quote_id = q.id; d.client_id = q.client_id || null;
+    d.client = q.org_name || q.contact_name || ''; d.client_manager = q.org_name ? [q.org_dept, q.contact_name].filter(Boolean).join(' ') : ''; d.client_phone = fmtPhone(q.phone); d.client_email = String(q.email || '').trim(); d.mail_thread = q.mail_thread || null; d.quote_id = q.id; d.client_id = q.client_id || null;
     const car = q.vehicle_type === '휠체어 리프트' ? '리프트' : (q.vehicle_type || '');
     const route = `${q.origin} → ${q.destination}${q.trip_type === '왕복' ? ' (왕복)' : q.trip_type === '편도' ? ' (편도)' : ''}`;
     const when = md(q.depart_date) + (q.return_date && q.return_date !== q.depart_date ? `~${md(q.return_date)}` : '');
@@ -588,7 +640,7 @@
   document.addEventListener('admin:tab', async e => {
     if (e.detail !== 'docs') return;
     if (!started) await start();
-    if (pendingClient) { const { c, type } = pendingClient; pendingClient = null; const d = blankDoc(type); Object.assign(d, { client: c.name, client_manager: c.manager || '', client_phone: c.phone || '', client_id: c.id || null }); openDoc(d); touch(); toast(`${c.name} — ${TYPES[type].name}를 채워 주세요.`); }
+    if (pendingClient) { const { c, type } = pendingClient; pendingClient = null; const d = blankDoc(type); Object.assign(d, { client: c.name, client_manager: c.manager || '', client_phone: c.phone || '', client_email: c.email || '', mail_thread: c.thread || null, client_id: c.id || null }); openDoc(d); touch(); if (!c.name) $('dc_client').focus(); toast(c.name ? `${c.name} — ${TYPES[type].name}를 채워 주세요.` : '메일 보낸 분의 이름과 이메일을 넣었습니다. 업체 이름부터 적어 주세요.'); }
     if (pendingDocId) { const d = docs.find(x => x.id === pendingDocId); pendingDocId = null; if (d) openDoc(JSON.parse(JSON.stringify(d))); else toast('문서를 찾지 못했습니다.'); }
     if (pendingQuote) { const q = pendingQuote; pendingQuote = null; openDoc(docFromQuote(q)); touch(); toast('견적 문의 내용으로 견적서를 채웠습니다. 단가를 입력하고 저장하세요.'); }
   });
