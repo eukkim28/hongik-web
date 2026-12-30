@@ -49,13 +49,21 @@
   A.mailSenders = async tick => {
     if (DEMO) return [{ mail: 'park@example-school.kr', name: '박행정', org: '(예시) 한들초등학교', phone: '032-123-4567', n: 6, at: new Date().toISOString(), subject: '2027년 통학버스 견적', id: 'aaaaaaaa21', biz: true, sent: true, got: true }, { mail: 'choi@example.net', name: '최담당', org: '', phone: '', n: 1, at: new Date(Date.now() - 9e8).toISOString(), subject: '안내드립니다', id: 'aaaaaaaa22', biz: false, sent: false, got: true }, { mail: 'song@example.net', name: '(예시) 가람복지관', org: '', phone: '', n: 1, at: new Date(Date.now() - 9e9).toISOString(), subject: '홍익관광입니다', id: 'aaaaaaaa23', biz: false, sent: true, got: false }];
     try {
-      const all = {}; let start = 0, n = 0;
-      for (let k = 0; k < 30; k++) {
-        const r = await call({ action: 'people', start }, 120000); n += r.threads || 0; tick(n);
-        r.people.forEach(p => { const o = all[p.mail]; if (!o) all[p.mail] = p; else { o.n += p.n; o.biz = o.biz || p.biz; o.sent = o.sent || p.sent; o.got = o.got || p.got; ['org', 'phone', 'name'].forEach(f => { if (!o[f]) o[f] = p[f]; }); } });   // 최근 메일부터 읽으므로 먼저 나온 값이 최신
-        if (r.next === null || r.next === undefined) break; start = r.next;
-      }
-      return Object.values(all).filter(p => !BOT_FROM.test(p.mail));
+      // 60개 대화씩, 두 묶음을 함께 읽음. 실패한 묶음은 세 번까지 다시 시도하고, 그래도 안 되면 그 묶음만 건너뜀
+      const all = {}, pages = []; let next = 0, last = 30, n = 0, miss = 0;
+      const lane = async () => {
+        while (next < last) {
+          const k = next++; let r = null;
+          for (let t = 0; t < 3 && !r; t++) { try { r = await call({ action: 'people', start: k * 60 }, 90000); } catch (e) { console.warn('people', k, e); await new Promise(z => setTimeout(z, 2500)); } }
+          if (!r) { miss++; continue; }
+          pages[k] = r.people; n += r.threads || 0; tick(n);
+          if (r.next === null || r.next === undefined) last = Math.min(last, k);
+        }
+      };
+      await Promise.all([lane(), lane()]);
+      if (!pages.some(Boolean)) return null;
+      pages.filter(Boolean).forEach(list => list.forEach(p => { const o = all[p.mail]; if (!o) all[p.mail] = p; else { o.n += p.n; o.biz = o.biz || p.biz; o.sent = o.sent || p.sent; o.got = o.got || p.got; ['org', 'phone', 'name'].forEach(f => { if (!o[f]) o[f] = p[f]; }); } }));   // 최근 묶음이 먼저
+      const out = Object.values(all).filter(p => !BOT_FROM.test(p.mail)); out.miss = miss; return out;
     } catch (e) { console.warn('people', e); return null; }
   };
   async function load() {

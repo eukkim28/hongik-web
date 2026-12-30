@@ -536,13 +536,13 @@
   }
   const guessKind = s => /학교|유치원|어린이집|교육청/.test(s) ? '학교' : /복지|장애인|요양/.test(s) ? '복지관·장애인단체' : /여행|투어|관광/.test(s) ? '여행사' : /시청|구청|군청|도청|공사$|공단|국회|관세|세관|경찰|보건소|\.go\.kr/.test(s) ? '관공서' : '기업';
   $('clFind').addEventListener('click', async () => {
-    const my = ++finding; found = []; $('cmFinder').hidden = false; document.body.style.overflow = 'hidden'; onlySent = false; drawFind('Gmail에서 주고받은 분들을 찾는 중입니다. 1년 치라 3분쯤 걸립니다…');
+    const my = ++finding; found = []; $('cmFinder').hidden = false; document.body.style.overflow = 'hidden'; onlySent = false; drawFind('Gmail에서 주고받은 분들을 찾는 중입니다. 1년 치라 2분쯤 걸립니다…');
     await ensureLoaded();
-    const have = new Set((await A.clientPeople()).map(p => p.email)), r = await A.mailSenders(n => { if (my === finding) $('cmState').textContent = `Gmail에서 찾는 중입니다. 1년 치라 3분쯤 걸립니다… 메일 ${n}건을 읽었습니다.`; });
+    const have = new Set((await A.clientPeople()).map(p => p.email)), r = await A.mailSenders(n => { if (my === finding) $('cmState').textContent = `Gmail에서 찾는 중입니다. 1년 치라 2분쯤 걸립니다… 메일 ${n}건을 읽었습니다.`; });
     if (my !== finding) return;
     if (!r) { drawFind('메일을 불러오지 못했습니다. 잠시 후 다시 눌러 주세요.'); return; }
     found = r.filter(x => !have.has(x.mail)).map(x => { const isOrg = ORG_NAME.test(x.name), org = isOrg ? x.name : x.org || ''; return { ...x, org, name: isOrg ? '' : x.name, phone: fmtPhone(x.phone), kind: guessKind(`${org} ${x.mail}`), on: !!(org && x.biz && x.sent && x.got) }; }).sort((a, b) => b.on - a.on || b.at.localeCompare(a.at));
-    drawFind(found.length ? `메일을 주고받은 분 중 거래처에 없는 분이 ${found.filter(x => x.got).length}명입니다. 버스 이야기를 나눈 곳은 미리 골라 두었습니다. 업체 이름을 확인하고 아래 버튼을 눌러 주세요.` : '새로 넣을 분이 없습니다. 메일을 주고받은 분이 모두 거래처에 있습니다.');
+    drawFind(found.length ? `메일을 주고받은 분 중 거래처에 없는 분이 ${found.filter(x => x.got).length}명입니다. 버스 이야기를 나눈 곳은 미리 골라 두었습니다. 업체 이름을 확인하고 아래 버튼을 눌러 주세요.${r.miss ? ` (메일 일부 ${r.miss}묶음은 읽지 못했습니다. 나중에 한 번 더 눌러 주세요.)` : ''}` : '새로 넣을 분이 없습니다. 메일을 주고받은 분이 모두 거래처에 있습니다.');
   });
   $('cmRows').addEventListener('click', e => { if (e.target.id === 'cmMore') { onlySent = true; drawFind($('cmState').textContent); } });
   $('cmRows').addEventListener('input', e => {
