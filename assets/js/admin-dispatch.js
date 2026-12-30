@@ -236,7 +236,7 @@
         ${inp('tip', '예: 정문 앞에서 대기', 'maxlength="60" aria-label="기사님께 보일 말"')}
         <p class="e-hint" id="dpeTipHint">기사님 배차표의 '꼭 볼 것' 칸에 나옵니다.</p>
       </fieldset>
-      ${r.ref ? `<p class="e-hint">견적 ${esc(r.ref)}에서 자동으로 들어온 배차입니다.</p>` : ''}
+      ${r.ref ? `<p class="e-hint">${/^D-/.test(r.ref) ? '견적서' : `견적 ${esc(r.ref)}`}에서 자동으로 들어온 배차입니다.</p>` : ''}
       ${i >= 0 ? '<button type="button" class="d-delete" id="dpeDelete">이 배차 삭제</button>' : ''}`;
     times = {};
     ['t1', 't2'].forEach(f => {
@@ -356,6 +356,11 @@
   async function freeQuote(ref) {
     const { data, error } = await sb.from('dispatch_sheets').select('sheet_date').contains('rows', JSON.stringify([{ ref }])).limit(1);
     if (error || data.length) return;
+    if (/^D-/.test(ref)) {   // 견적서에서 바로 넣은 배차
+      const b = await sb.from('biz_documents').update({ dispatched_at: null, dispatch_ref: null, dispatch_days: null }).eq('dispatch_ref', ref).select('quote_id'); if (b.error) return;
+      const q = (b.data[0] || {}).quote_id; if (q) await sb.from('quote_requests').update({ dispatched_at: null }).eq('id', q);
+      toast('이 견적서의 배차를 모두 삭제했습니다. 견적서에서 다시 배차표에 넣을 수 있습니다.'); document.dispatchEvent(new CustomEvent('admin:quotes-changed')); return;
+    }
     const r = await sb.from('quote_requests').update({ dispatched_at: null }).eq('ref_code', ref);
     if (r.error) return;
     toast('이 견적의 배차를 모두 삭제했습니다. 견적 문의에서 다시 배차표에 추가할 수 있습니다.');

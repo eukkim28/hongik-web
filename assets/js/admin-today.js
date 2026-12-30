@@ -78,6 +78,7 @@
       sec('idle', '🅿️', '오늘 쉬는 버스', idle.length, `<div class="td-buses">${idle.map(v => `<span><b>${esc(v.short_no)}</b> ${esc(v.vtype)}</span>`).join('')}</div>`, '모든 버스가 운행합니다.', '대', md(t)),
     ];
     const ml = A.mailSec && A.mailSec(); if (ml) secs.splice(1, 0, ml);
+    const wx = A.weatherSec && A.weatherSec(); if (wx) secs.splice(secs.findIndex(x => x.id === 'pay'), 0, wx);
     const bd = A.bidSec && A.bidSec(); if (bd) secs.splice(ml ? 2 : 1, 0, bd);
     if (!secs.some(x => x.id === cur)) cur = (secs.find(x => x.n && URGENT.includes(x.id)) || secs.find(x => x.n) || secs[0]).id;
     pick(cur);
@@ -86,7 +87,7 @@
     const x = secs.find(k => k.id === id); if (!x) return; cur = id;
     $('tdTabs').innerHTML = secs.map(k => `<button type="button" role="tab" data-sec="${k.id}" aria-selected="${k.id === id}" class="${k.id === id ? 'on' : ''}"><span>${k.icon} ${k.title}</span><b class="${k.n ? (URGENT.includes(k.id) ? 'hot' : 'has') : ''}">${k.badge || k.n}</b></button>`).join('');
     document.querySelectorAll('#tdCards [data-jump]').forEach(b => b.classList.toggle('on', b.dataset.jump === id));
-    $('tdBody').innerHTML = `<h2>${x.icon} ${x.title} <b>${x.badge ? '' : x.n + x.unit}</b>${x.sub ? ` <small>${x.sub}</small>` : ''}</h2>${x.html ? x.html : x.n ? `<div class="td-list">${x.body}</div>` : `<p class="td-none">${x.foot}</p>`}`;
+    $('tdBody').innerHTML = `<h2>${x.icon} ${x.title} <b>${x.badge || x.html && !x.unit ? '' : x.n + x.unit}</b>${x.sub ? ` <small>${x.sub}</small>` : ''}</h2>${x.html ? x.html : x.n ? `<div class="td-list">${x.body}</div>` : `<p class="td-none">${x.foot}</p>`}`;
   }
 
   $('tdPanel').addEventListener('click', e => {
@@ -96,7 +97,11 @@
     if ((b = q('[data-cl]'))) return A.showClient(b.dataset.cl);
     if ((b = q('[data-day]'))) { A.dispatchDate(b.dataset.day); A.openTab('dispatch'); }
   });
-  document.addEventListener('admin:tab', e => { open = e.detail === 'today'; if (open) { run(); if (A.loadMail) A.loadMail(); if (A.loadBids) A.loadBids(); } });
+  document.addEventListener('admin:tab', e => { open = e.detail === 'today'; if (open) { run(); if (A.loadMail) A.loadMail(); if (A.loadBids) A.loadBids(); if (A.loadWeather) A.loadWeather(); } });
+  document.addEventListener('admin:weather', () => {
+    const i = secs.findIndex(x => x.id === 'wx'); if (!open || i < 0) return;
+    const s = document.querySelector('.wx-hs'), left = s ? s.scrollLeft : 0; secs[i] = A.weatherSec(); pick(cur); const n = document.querySelector('.wx-hs'); if (n) n.scrollLeft = left;
+  });
   document.addEventListener('admin:mail', () => {
     if (!open || !secs.length) return;
     const m = A.mailSec(), i = secs.findIndex(x => x.id === 'mail');

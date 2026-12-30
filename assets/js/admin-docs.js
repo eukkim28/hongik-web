@@ -71,7 +71,7 @@
     const list = docs.filter(d => !term || [d.client, d.client_manager, TYPES[d.type].name, d.doc_date].join(' ').toLowerCase().includes(term));
     $('dcRows').innerHTML = list.map(d => `
       <tr data-id="${d.id}">
-        <td><span class="pill dt-${d.type}">${TYPES[d.type].name}</span>${calcOn(d) ? '<small>＋ 산출내역서</small>' : ''}</td>
+        <td><span class="pill dt-${d.type}">${TYPES[d.type].name}</span>${calcOn(d) ? '<small>＋ 산출내역서</small>' : ''}${d.dispatched_at ? `<small class="dc-ok">✅ 배차표 ${d.dispatch_days || 1}일</small>` : ''}</td>
         <td class="nowrap">${esc(d.doc_date)}</td>
         <td><b>${esc(d.client || '(받는 곳 미입력)')}</b><small>${esc(d.client_manager || '')}</small></td>
         <td class="nowrap money"><b>${comma(d.total)}원</b></td>
@@ -109,7 +109,22 @@
   const status = (t, bad) => { $('dcStatus').textContent = t; $('dcStatus').classList.toggle('bad', !!bad); };
   const touch = () => { dirty = true; $('dcNext').hidden = true; status('고친 내용이 있습니다 — 저장을 눌러주세요', true); renderPreview(); };
 
+  // ⑤ 계약되면: 견적서를 배차표에 한 번에 넣기 (admin-plan.js)
+  function paintDeal() {
+    const box = $('dcDealSet'); box.hidden = doc.type !== 'estimate' || !A.planDispatch; if (box.hidden) return;
+    $('dcDeal').innerHTML = doc.dispatched_at
+      ? `<p class="dc-dealt"><b>✅ 배차표에 들어 있습니다 · ${doc.dispatch_days || 1}일</b><br>날짜나 금액이 바뀌면 배차표에서 뺀 뒤 다시 넣어 주세요.</p><div class="dc-dealb"><button type="button" class="a-btn dp-big" data-deal="open">🚌 배차표 열기</button><button type="button" class="a-btn dp-big" data-deal="out">배차표에서 빼기</button></div>`
+      : `<p class="dc-dealt">손님이 하기로 했으면 눌러 주세요. 운행하는 기간과 요일을 고르면 배차표에 한 번에 들어갑니다. 배차표에 들어가야 매출과 오늘 운행에 나옵니다.</p><button type="button" class="btn btn-primary q-btn" data-deal="in">🤝 계약됐어요 → 배차표에 넣기</button>`;
+  }
+  $('dcDeal').addEventListener('click', async e => {
+    const b = e.target.closest('[data-deal]'); if (!b) return; const d = doc, keep = o => { Object.assign(d, o); const k = docs.find(x => x.id === d.id); if (k) Object.assign(k, o); if (doc === d) paintDeal(); };
+    if (b.dataset.deal === 'in') { if (!(total(d) > 0) && !confirm('단가가 없습니다. 금액 없이 배차표에 넣을까요?')) return; if (dirty || !d.id) { if (!(await save())) return; } A.planDispatch(d, r => keep({ dispatched_at: new Date().toISOString(), dispatch_ref: r.ref, dispatch_days: r.days, dispatch_first: r.first })); }
+    else if (b.dataset.deal === 'open') { let day = d.dispatch_first; if (!day && !DEMO) { const r = await sb.from('dispatch_sheets').select('sheet_date').contains('rows', JSON.stringify([{ ref: d.dispatch_ref }])).order('sheet_date'); const l = (r.data || []).map(x => x.sheet_date); day = l.find(x => x >= todayISO()) || l[l.length - 1]; } if (day) A.dispatchDate(day); A.openTab('dispatch'); }
+    else { b.disabled = true; const r = await A.unplanDispatch(d); b.disabled = false; if (r) keep(r.left ? { dispatch_days: r.left } : { dispatched_at: null, dispatch_ref: null, dispatch_days: null, dispatch_first: null }); }
+  });
+
   function renderType() {
+    paintDeal();
     $('dcTypes').innerHTML = ORDER.map(k => `<button type="button" class="dp-chip${doc.type === k ? ' on' : ''}" data-type="${k}">${TYPES[k].name}</button>`).join('');
     document.querySelectorAll('.dc-lastlabel').forEach(el => { el.textContent = TYPES[doc.type].last; });
   }
@@ -602,10 +617,11 @@
   $('dcCopy').addEventListener('change', e => {
     const type = e.target.value; e.target.value = ''; if (!type) return;
     if (dirty && !confirm('지금 문서의 고친 내용은 저장되지 않습니다. 복제할까요?')) return;
-    const c = JSON.parse(JSON.stringify(doc)); c.id = null; c.type = type; c.doc_date = todayISO(); c.mail_thread = null; delete c.created_at; delete c.updated_at;
+    const c = JSON.parse(JSON.stringify(doc)); c.id = null; c.type = type; c.doc_date = todayISO(); c.mail_thread = null; ['dispatched_at', 'dispatch_ref', 'dispatch_days', 'dispatch_first'].forEach(k => delete c[k]); delete c.created_at; delete c.updated_at;
     openDoc(c); touch(); toast(`${TYPES[type].name}(으)로 복제했습니다. 확인 후 저장하세요.`);
   });
   $('dcDelete').addEventListener('click', async () => {
+    if (doc.dispatched_at) { toast('배차표에 들어 있는 견적서입니다. 먼저 ⑤에서 배차표에서 빼 주세요.'); return; }
     if (!doc.id || !confirm('이 문서를 삭제할까요? 삭제하면 되돌릴 수 없습니다.')) return;
     if (!DEMO) { const { error } = await sb.from('biz_documents').delete().eq('id', doc.id); if (error) { toast('삭제 실패: ' + error.message); return; } }
     docs = docs.filter(d => d.id !== doc.id); dirty = false; backToList(); toast('삭제했습니다.');
