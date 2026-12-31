@@ -17,7 +17,7 @@
     ],
     offices: [
       { name: '서울 사무소', addr: '서울시 마포구 서강로 137', detail: '신촌 코업레지던스 15층 1501호' },
-      { name: '본사·차고지', addr: '경기도 고양시 덕양구 동헌로 321-44', detail: '(대자동)' },
+      { name: '본사·차고지', addr: '경기도 고양시 덕양구 동헌로 321-44', detail: '(대자동)', tel: '031-969-0984(5)', telRaw: '0319690984' },
     ],
     biz: [
       '<b>(주)홍익관광복지재단</b> · 대표이사 전인자 · 사업자등록번호 312-81-15332 · 전세버스',
@@ -90,7 +90,7 @@
         </div>
         <div>
           <h4>오시는 길</h4>
-          <ul>${SITE.offices.map(o => `<li><b style="color:#fff">${o.name}</b><br />${o.addr}<br />${o.detail}</li>`).join('')}</ul>
+          <ul>${SITE.offices.map(o => `<li><b style="color:#fff">${o.name}</b><br />${o.addr}<br />${o.detail}${o.tel ? `<br /><a href="tel:${o.telRaw}">${o.tel}</a>` : ''}</li>`).join('')}</ul>
         </div>
       </div>
       <div class="footer-biz">
