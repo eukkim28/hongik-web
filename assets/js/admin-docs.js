@@ -433,7 +433,7 @@
   document.addEventListener('admin:files-changed', () => { if (doc) paintFiles(fileKey.slice(1), true); });
   function paintBrief() {
     const el = $('dcBrief'), xs = doc ? pastOf() : [], est = xs.filter(d => d.type === 'estimate'), last = est[0] || xs[0], c = doc && clients.find(x => A.clientKey && A.clientKey(x.name) === A.clientKey(doc.client));
-    const cid = (c && c.id) || (last && last.client_id) || '';
+    const cid = (c && c.id) || (last && last.client_id) || (doc && doc.client_id) || '';
     paintFiles(doc ? cid : '');
     if (!doc || (!last && !cid)) { el.hidden = true; el.innerHTML = ''; briefKey = ''; return; }
     el.hidden = false;
@@ -636,13 +636,15 @@
     const go = url => { if (w && !w.closed) { w.opener = null; w.location.href = url; } else toast('새 창이 막혔습니다. 주소창 오른쪽에서 팝업을 허용하고 다시 눌러 주세요.'); };
     let blob, q = null, ask = '';
     try {
-      if (A.files) { const a = await A.files.ask(d.client_id).catch(() => ({ on: false })), on = doc === d ? $('dcAsk').checked : a.on; if (on) ask = A.files.askText(a.card); }
+      // 요청 문구: 직접 누르지 않았으면 보내는 순간의 서류 상태로 정함
+      if (A.files) { const a = await A.files.ask(d.client_id).catch(() => ({ on: false })), on = doc === d && askSet ? $('dcAsk').checked : a.on; if (on) ask = A.files.askText(a.card); }
       if (d.quote_id && !DEMO) { const r = await sb.from('quote_requests').select('email,ref_code').eq('id', d.quote_id).maybeSingle(); q = r.data; }
       blob = await pdfOf(pagesOf(d));
     } catch (e) { if (w) w.close(); toast('PDF를 만들지 못했습니다. 인쇄 · PDF 버튼으로 저장해 주세요.'); return; }
     const { subject, body } = mailText(d, q, ask), to = d.client_email || (q && q.email) || '', filename = `홍익관광복지재단 ${docName(d)} ${d.client} ${d.doc_date}.pdf`.replace(/[\\/:*?"<>|]/g, ' ');
     const user = encodeURIComponent(OUR_MAIL);
     if (ask) A.files.asked(d.client_id);   // 다음 메일에는 저절로 넣지 않음
+    let why = '';
     if (mailCfg && mailCfg.url && !DEMO) {
       try {
         // text/plain: Apps Script는 사전 확인(preflight) 요청을 받지 못하므로 단순 요청으로 보냄
@@ -653,10 +655,18 @@
         go(`https://mail.google.com/mail/u/?authuser=${user}#drafts?compose=${encodeURIComponent(r.id)}`);
         toast(to ? 'Gmail에 메일을 준비했습니다. 확인하고 발송을 눌러 주세요.' : 'Gmail에 메일을 준비했습니다. 받는 사람 주소가 비어 있으니 Gmail에서 넣어 주세요.');
         return;
-      } catch (e) { toast('자동 첨부에 실패해 PDF를 내려받았습니다. Gmail 창에 끌어다 넣어 주세요.'); }
+      } catch (e) { console.warn('메일 초안', e); why = /너무 많이|too many/i.test(e.message) ? '오늘은 Gmail에 자동으로 첨부할 수 있는 하루 한도를 다 썼습니다.' : 'Gmail에 자동으로 첨부하지 못했습니다.'; }
     }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    go(`https://mail.google.com/mail/?authuser=${user}&view=cm&fs=1&tf=cm&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
+    const url = `https://mail.google.com/mail/?authuser=${user}&view=cm&fs=1&tf=cm&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    if (!why || !w || w.closed) { go(url); if (why) toast(`${why} PDF를 내려받았으니 Gmail 창에 직접 넣어 주세요.`); return; }
+    // 자동 첨부가 안 된 때: 바로 Gmail로 넘기지 않고, 파일을 직접 넣어야 한다고 먼저 알려 줌
+    const el = (t, css, text) => { const x = w.document.createElement(t); x.style.cssText = css; x.textContent = text; w.document.body.append(x); return x; };
+    w.document.title = '첨부 파일을 직접 넣어 주세요'; w.document.body.textContent = ''; w.document.body.style.cssText = 'max-width:680px;margin:0 auto;padding:48px 24px;font:500 19px/1.7 "Malgun Gothic",sans-serif;color:#0F1B33;word-break:keep-all';
+    el('h1', 'margin:0 0 12px;font-size:28px', '첨부 파일을 직접 넣어 주세요'); el('p', 'margin:0 0 20px', `${why} 대신 PDF를 이 컴퓨터의 다운로드 폴더에 내려받았습니다.`);
+    el('p', 'margin:0 0 24px;padding:16px 18px;border-radius:12px;background:#FFF4DC;font-weight:700;overflow-wrap:anywhere', `📎 ${filename}`);
+    el('p', 'margin:0', '1. 아래 버튼을 누르면 받는 사람과 내용이 채워진 메일이 열립니다.'); el('p', 'margin:0 0 28px', '2. 내려받은 파일을 메일 창에 끌어다 놓고, 첨부된 것을 확인한 뒤 보내세요.');
+    const b = el('a', 'display:inline-block;padding:16px 30px;border-radius:999px;background:#1D46C2;color:#fff;font-weight:800;text-decoration:none', 'Gmail 열기'); b.href = url; b.rel = 'noreferrer';
   }
   $('dcMail').addEventListener('click', async () => { if (dirty || !doc.id) { if (!(await save())) return; paintNext(); } mailDoc(doc); });
   A.mailDocById = async id => {

@@ -1,6 +1,6 @@
 // 홍익관광 관리자 — 배차표 보내기
 // 사무실 배차표(admin-dispatch.js)의 같은 줄로 ① 기사님용 한 장(짧게) ② 차고 운영팀용 한 장(모든 내용) ③ 기사 한 분씩의 운행 안내를 그림.
-// ①③에는 금액·결제일·사무실 비고를 넣지 않음. ②의 금액·결제일은 화면에서 켜고 끔. 카톡으로 보내는 일은 사람이 직접 함(이미지 복사·저장·공유 창까지만).
+// ①③에는 금액·결제일·사무실 비고를 넣지 않음. ②의 금액·결제일은 처음에 빼 두고 화면에서 켤 때만 넣음. 카톡으로 보내는 일은 사람이 직접 함(이미지 복사·저장·공유 창까지만).
 (function () {
   const A = window.HADMIN;
   if (!A || !A.dispatch) return;
@@ -241,7 +241,7 @@
   }
 
   // ---------- 화면 ----------
-  const S = 2; let units = [], date = '', pick = '', shot = null, made = {}, done = new Set(), turn = 0, warn = [], money = true;
+  const S = 2; let units = [], date = '', pick = '', shot = null, made = {}, done = new Set(), turn = 0, warn = [], money = false;   // 금액은 처음에 빼고, 켤 때만 넣음
   const OPS = '@ops', one = () => pick && pick !== OPS;   // one = 기사 한 분을 고른 상태
   const phone = () => matchMedia('(pointer: coarse)').matches;
   const box = $('drSend');
@@ -251,7 +251,7 @@
 
   async function open(first = '') {
     if (!D.rows().length) { toast('먼저 배차를 추가해 주세요.'); return; }
-    date = D.date(); pick = first; made = {}; units = [];
+    date = D.date(); pick = first; made = {}; units = []; money = $('drMoney').querySelector('input').checked = false;
     $('drTitle').textContent = `${md(date)} (${dow(date)}) 배차표 보내기`;
     $('drPreview').innerHTML = '<p>만드는 중…</p>'; $('drList').innerHTML = ''; $('drWarn').hidden = true; acts(false);
     if (!box.open) box.showModal();
@@ -265,7 +265,7 @@
     const mark = k => done.has(date + k) ? '<em>✓</em>' : '';
     const sum = u => u.runs.map(x => `${tm(x.time)} ${x.to || x.from}`.trim()).join(' / ');
     $('drList').innerHTML = `<button type="button" data-k="" class="${pick ? '' : 'on'}"><b>기사님용 한 장 ${mark('')}</b><small>짧고 크게 · 금액 없음</small></button>
-      <button type="button" data-k="${OPS}" class="${pick === OPS ? 'on' : ''}"><b>차고 운영팀용 한 장 ${mark(OPS)}</b><small>모든 내용 · 버스 ${units.length}대</small></button><p>기사님 한 분씩</p>`
+      <button type="button" data-k="${OPS}" class="${pick === OPS ? 'on' : ''}"><b>차고 운영팀용 한 장 ${mark(OPS)}</b><small>${money ? '금액 있음' : '금액 없음'} · 버스 ${units.length}대</small></button><p>기사님 한 분씩</p>`
       + units.map(u => `<button type="button" data-k="${esc(u.key)}" class="${pick === u.key ? 'on' : ''}"><b>${esc(u.driver) || '기사 미정'}${u.cars.length ? ` · ${esc(u.cars.join(', '))}` : ''} ${mark(u.key)}</b><small>${esc(sum(u))}</small></button>`).join('');
   }
   function acts(on) {
@@ -327,7 +327,7 @@
   $('drList').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; pick = b.dataset.k; list(); show(); });
   $('drClose').addEventListener('click', () => box.close());
   $('dpSend').addEventListener('click', () => open());
-  $('drMoney').querySelector('input').addEventListener('change', e => { money = e.target.checked; show(); });
+  $('drMoney').querySelector('input').addEventListener('change', e => { money = e.target.checked; list(); show(); });
   window.addEventListener('afterprint', () => document.body.classList.remove('print-driver'));
 
   // 배차 편집 창: 비워 두면 기사님께 무엇이 나가는지 미리 보여 줌
