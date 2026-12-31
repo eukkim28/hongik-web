@@ -23,18 +23,33 @@
     /** 이 금액이 예정가격 이하일 확률 */
     under: (bid, base, lo, hi) => { const d = spread(lo, hi), x = bid / base; let a = 0, b = d.length; while (a < b) { const m = (a + b) >> 1; if (d[m] < x - 1e-12) a = m + 1; else b = m; } return 1 - a / d.length; },
   };
-  let r = null, c = {}, info = '', back = null;
+  let r = null, c = {}, info = '', back = null, auto = false;   // auto = 내가 쓸 금액을 아직 직접 고르지 않음
   const w = document.createElement('div'); w.className = 'cf-view bc-view'; w.hidden = true; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', '입찰 금액 계산'); document.body.append(w);
   const $ = id => document.getElementById(id);
   const pc = p => p > .995 ? '거의 100%' : p < .005 ? '거의 0%' : `약 ${Math.round(p * 100)}%`;
   const left = bid => !c.cost ? '' : bid >= c.cost ? `<em class="ok">${won(bid - c.cost)} 남음 (${((bid - c.cost) / bid * 100).toFixed(1)}%)</em>` : `<em class="no">${won(c.cost - bid)} 손해</em>`;
-  function result() {
+  const ready = () => c.base && (M.kind(r.method) !== 'floor' || c.rate), at = p => Math.ceil(c.base * p / 100 / 10 - 1e-6) * 10, pct = () => c.bid / c.base * 100;
+  /** % 막대의 양 끝: 하한선이 있으면 탈락선이 생길 수 있는 구간 앞뒤 1%, 없으면 60%부터 예정가격 위 끝까지 */
+  const ends = () => { const lo = c.lo ?? -3, hi = c.hi ?? 3; return M.kind(r.method) === 'floor' ? [c.rate * (1 + lo / 100) - 1, c.rate * (1 + hi / 100) + 1] : [60, 100 + hi]; };
+  function sync(from) {   // 금액 ↔ % ↔ 막대를 같은 값으로
+    const on = !!ready(), box = $('bcAdj'); box.classList.toggle('off', !on); box.querySelectorAll('input[id="bcPct"],input[type="range"],button').forEach(x => { x.disabled = !on; });
+    if (on && auto) c.bid = M.kind(r.method) === 'floor' ? M.bidAt(c.base, c.rate, c.lo ?? -3, c.hi ?? 3, .5) : c.cost ? Math.ceil(c.cost / .95 / 10) * 10 : null;
+    if (from !== 'bid') $('bcBid').value = com(c.bid);
+    if (!on) return;
+    const [a, b] = ends(), sl = $('bcSl'); sl.min = a.toFixed(2); sl.max = b.toFixed(2);
+    if (from !== 'sl') sl.value = c.bid ? pct() : (a + b) / 2;
+    if (from !== 'pct') $('bcPct').value = c.bid ? pct().toFixed(3) : '';
+    sl.setAttribute('aria-valuetext', c.bid ? `${pct().toFixed(2)}%, ${won(c.bid)}` : '');
+    $('bcEnds').innerHTML = `<span>${a.toFixed(1)}%</span><span>${b.toFixed(1)}%</span>`;
+  }
+  function result(from) {
+    sync(from);
     const k = M.kind(r.method), lo = c.lo ?? -3, hi = c.hi ?? 3, base = c.base; let h = '';
     if (!base) h = '<p class="bc-tip">기초금액을 넣으면 계산됩니다. 공고문이나 나라장터 공고 화면에 있습니다.</p>';
     else if (k === 'floor' && !c.rate) h = '<p class="bc-tip">낙찰하한율을 넣으면 계산됩니다. 공고문에서 <b>낙찰하한율</b>을 찾아 넣어 주세요.</p>';
     else if (k === 'floor') {
       const row = (t, p, s, on) => { const b = M.bidAt(base, c.rate, lo, hi, p); return `<button type="button" class="bc-row${(c.bid ? c.bid === b : on) ? ' on' : ''}" data-bcbid="${b}"><span><b>${t}</b><small>${s}</small></span><span><strong>${won(b)}</strong>${left(b)}</span></button>`; };
-      h = `<h3>쓸 만한 금액</h3><p>이 공고는 <b>탈락선 바로 위에서 가장 낮게 쓴 회사</b>가 유리합니다. 누르면 <b>내가 쓸 금액</b> 칸에 들어갑니다.</p>
+      h = `<h3>쓸 만한 금액</h3><p>이 공고는 <b>탈락선 바로 위에서 가장 낮게 쓴 회사</b>가 유리합니다. 누르면 위 칸에 들어갑니다.</p>
         ${row('낮게', .3, '탈락선을 넘을 확률 약 30%. 탈락 위험이 큽니다')}${row('가운데', .5, '탈락선을 넘을 확률 약 50%', 1)}${row('조금 높게', .7, '탈락선을 넘을 확률 약 70%. 더 낮은 회사에 질 수 있습니다')}
         <p class="bc-sm">탈락선은 추첨 결과에 따라 <b>${won(base * (1 + lo / 100) * c.rate / 100)} ~ ${won(base * (1 + hi / 100) * c.rate / 100)}</b> 사이에서 정해집니다.${/적격심사/.test(r.method || '') ? ' 금액이 맞아도 실적·신용 점수까지 합격점을 넘어야 합니다.' : ''}</p>`;
     } else {
@@ -42,11 +57,12 @@
       h = `<h3>쓸 만한 금액</h3><p>${k === 'low' ? '이 공고는 <b>탈락선 없이 가장 낮게 쓴 회사</b>가 이깁니다. 우리 원가가 기준입니다.' : '이 공고는 <b>제안서 점수와 가격 점수를 합쳐</b> 정합니다. 가격 점수 계산식은 공고문을 봐 주세요.'}</p>${c.cost ? row('이윤 3%', .03) + row('이윤 5%', .05) + row('이윤 10%', .1) : '<p class="bc-tip">우리 원가를 넣으면 이윤 3%, 5%, 10%일 때 금액이 나옵니다.</p>'}
         <p class="bc-sm">예정가격보다 높게 쓰면 탈락합니다. <b>${won(cap)}</b> 이하로 쓰면 대체로 안전합니다.</p>`;
     }
+    let my = '';
     if (base && c.bid && (k !== 'floor' || c.rate)) {
       const over = M.under(c.bid, base, lo, hi), p = k === 'floor' ? M.pass(c.bid, base, c.rate, lo, hi) : 1, bad = p < .3 || over < .5 || (c.cost && c.bid < c.cost);
-      h += `<div class="bc-my${bad ? ' bad' : ''}"><b>${won(c.bid)}을 쓰면</b><ul>${k === 'floor' ? `<li>탈락선을 넘을 확률 <b>${pc(p)}</b></li>` : ''}${over < .9 ? `<li>예정가격 안에 들 확률 <b>${pc(over)}</b></li>` : ''}<li>기초금액의 <b>${(c.bid / base * 100).toFixed(3)}%</b></li>${c.cost ? `<li>${left(c.bid)}</li>` : '<li>원가를 넣으면 남는 돈도 나옵니다</li>'}</ul></div>`;
+      my = `<div class="bc-my${bad ? ' bad' : ''}"><b>${won(c.bid)}을 쓰면</b><ul>${k === 'floor' ? `<li>탈락선을 넘을 확률 <b>${pc(p)}</b></li>` : ''}${over < .9 ? `<li>예정가격 안에 들 확률 <b>${pc(over)}</b></li>` : ''}${c.cost ? `<li>${left(c.bid)}</li><li>본전은 기초금액의 <b>${(c.cost / base * 100).toFixed(2)}%</b></li>` : '<li>원가를 넣으면 남는 돈도 나옵니다</li>'}</ul></div>`;
     }
-    $('bcOut').innerHTML = h;
+    $('bcMy').innerHTML = my; $('bcOut').innerHTML = h;
   }
   const unit = () => c.base && r.price && c.base < r.price * .5;
   function paint() {
@@ -57,32 +73,38 @@
         ${k === 'floor' ? inp('bcRate', '낙찰하한율', c.rate ?? '', '%', '이 비율보다 낮게 쓰면 탈락합니다.') : ''}
         <p class="bc-sm">예비가격 범위 <b>${c.lo ?? -3}% ~ +${c.hi ?? 3}%</b>${c.lo == null ? ' (공개 전이라 어림값)' : ''}</p>
         ${inp('bcCost', '우리 원가', com(c.cost), '원', '계약 기간 전체에 드는 돈입니다. 기름값·인건비·보험·관리비를 넣고, 기초금액에 부가세가 있으면 원가도 부가세를 넣어 주세요.')}
-        ${inp('bcBid', '내가 쓸 금액', com(c.bid), '원')}
-        <button type="button" class="btn btn-primary" data-bc="save">저장</button></div><div class="bc-r" id="bcOut" aria-live="polite"></div></div>
+      </div><div class="bc-r"><div class="bc-adj" id="bcAdj"><h3>내가 쓸 금액</h3>
+          <div class="bc-two">${inp('bcPct', '기초금액의 몇 %', '', '%')}${inp('bcBid', '금액', com(c.bid), '원')}</div>
+          <input type="range" id="bcSl" step="0.01" aria-label="기초금액의 몇 %로 쓸지"><div class="bc-ends" id="bcEnds" aria-hidden="true"></div>
+          <div class="bc-steps">${[-.5, -.1, -.01, .01, .1, .5].map(n => `<button type="button" class="a-btn" data-bcstep="${n}" aria-label="${Math.abs(n)}% ${n < 0 ? '내리기' : '올리기'}">${n < 0 ? '−' : '+'}${Math.abs(n)}%</button>`).join('')}</div></div>
+        <div id="bcMy" aria-live="polite"></div><button type="button" class="btn btn-primary" data-bc="save">이 금액 저장</button><div class="bc-out" id="bcOut"></div></div></div>
       <p class="bc-foot">예정가격은 개찰 때 추첨으로 정해져서 낙찰을 보장하는 금액은 아닙니다. 투찰 전에 공고문의 기초금액과 하한율을 다시 확인해 주세요.</p></div>`;
     result();
   }
   const close = () => { w.hidden = true; r = null; if (back && back.isConnected) back.focus(); };
   A.openBidCalc = async (row, from) => {
-    r = row; back = from || null; c = { ...(row.calc || {}) }; info = '나라장터에서 기초금액과 하한율을 불러오는 중입니다…'; w.hidden = false; paint(); w.querySelector('[data-bc="close"]').focus();
+    r = row; back = from || null; c = { ...(row.calc || {}) }; auto = !c.bid; info = '나라장터에서 기초금액과 하한율을 불러오는 중입니다…'; w.hidden = false; paint(); w.querySelector('[data-bc="close"]').focus();
     let d = null;
     try { if (DEMO) d = { ok: true, base: Math.round((row.price || 5e7) * 1.1), lo: -3, hi: 3, rate: 87.745 }; else { const x = await sb.functions.invoke('g2b-price', { body: { bid_no: row.bid_no } }); if (x.error) throw x.error; d = x.data; } } catch (e) { console.warn('bidcalc', e); }
     if (r !== row) return;
-    const cost = val(($('bcCost') || {}).value), bid = val(($('bcBid') || {}).value); c.cost = cost; c.bid = bid;   // 불러오는 동안 적은 값은 지키기
+    const cost = val(($('bcCost') || {}).value), bid = val(($('bcBid') || {}).value); c.cost = cost; if (!auto) c.bid = bid;   // 불러오는 동안 적은 값은 지키기
     if (d && d.ok) { info = d.partial ? '일부 숫자를 받지 못했습니다. 빈칸은 공고문을 보고 넣어 주세요.' : ''; if (d.base) { c.base = d.base; c.guess = false; } else if (!c.base || c.guess) { c.base = d.budget || (d.est ? Math.round(d.est * 1.1) : null); c.guess = !!c.base; } if (d.rate) c.rate = d.rate; if (d.lo != null && d.hi != null) { c.lo = d.lo; c.hi = d.hi; } if (d.method) r.method = d.method; }
     else info = '나라장터에서 숫자를 받지 못했습니다. 공고문을 보고 직접 넣어도 계산됩니다.';
     paint();
   };
   w.addEventListener('input', e => {
-    const id = e.target.id, key = { bcBase: 'base', bcRate: 'rate', bcCost: 'cost', bcBid: 'bid' }[id]; if (!key) return;
-    c[key] = val(e.target.value); if (key === 'base') c.guess = false; if (key === 'rate' && c.rate > 100) c.rate = null;
+    const id = e.target.id;
+    if (id === 'bcSl' || id === 'bcPct') { const p = val(e.target.value); auto = false; c.bid = p && p < 200 ? at(p) : null; return result(id === 'bcSl' ? 'sl' : 'pct'); }
+    const key = { bcBase: 'base', bcRate: 'rate', bcCost: 'cost', bcBid: 'bid' }[id]; if (!key) return;
+    c[key] = val(e.target.value); if (key === 'bid') auto = false; if (key === 'base') c.guess = false; if (key === 'rate' && c.rate > 100) c.rate = null;
     if (key !== 'rate') { const n = e.target.value.length - e.target.selectionStart; e.target.value = com(c[key]); const p = Math.max(0, e.target.value.length - n); e.target.setSelectionRange(p, p); }
-    result();
+    result(key);
   });
   w.addEventListener('click', async e => {
     if (e.target === w) return close();
-    const b = e.target.closest('[data-bc],[data-bcbid]'); if (!b) return;
-    if (b.dataset.bcbid) { c.bid = Number(b.dataset.bcbid); $('bcBid').value = com(c.bid); return result(); }
+    const b = e.target.closest('[data-bc],[data-bcbid],[data-bcstep]'); if (!b) return;
+    if (b.dataset.bcbid) { auto = false; c.bid = Number(b.dataset.bcbid); return result(); }
+    if (b.dataset.bcstep) { auto = false; c.bid = at(Math.max(1, (c.bid ? pct() : Number($('bcSl').value)) + Number(b.dataset.bcstep))); return result(); }
     if (b.dataset.bc === 'close') return close();
     const row = r, calc = { ...c, at: new Date().toISOString() }; b.disabled = true;
     if (!DEMO) { const { error } = await sb.from('g2b_bids').update({ calc }).eq('bid_no', row.bid_no); if (error) { b.disabled = false; return toast('저장하지 못했습니다: ' + error.message); } }
