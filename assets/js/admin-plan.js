@@ -46,7 +46,7 @@
     const all = d.items.filter(i => i.dest || num(i.price)), sub = i => !/→/.test(i.dest || '') && /부족 금액|조정액|도우미|지도요원|통행료|주차비|식비|숙박비/.test(i.dest || ''), bus = all.some(i => !sub(i)) ? all.filter(i => !sub(i)) : all.slice(0, 1), plus = all.filter(i => !bus.includes(i));
     items = bus.map(i => {
       const [s, e] = dates(i.d, d.doc_date), x = { name: i.dest || '운행', start: s, end: e || s, off: [], flip: {}, hol: true, days: new Set([1, 2, 3, 4, 5]), kind: guess(text(i) + ' ' + d.client), time: /^\d{1,2}:\d\d$/.test(i.t || '') ? i.t.padStart(5, '0') : '', driver: '', car: '', count: num(i.qty) > 20 ? 1 : Math.max(1, num(i.qty)), total: num(i.qty) * num(i.price), vtype: /리프트/.test(i.car) ? '리프트' : /우등|28/.test(i.car) ? '우등' : /대형/.test(i.car) ? '일반' : '', want: want(i), open: false };
-      if (!x.start && opt.start) { x.start = opt.start; x.end = opt.end || opt.start; }   // 견적서에 적힌 기간이 먼저
+      if (opt.start && (!x.start || (x.start.endsWith('-01-01') && x.end.endsWith('-12-31')))) { x.start = opt.start; x.end = opt.end || opt.start; }   // 견적서에 날짜가 있으면 그것이 먼저, '2027년'처럼 연도뿐이면 문의의 기간
       x.kind = opt.kind || x.kind; x.time = x.time || opt.time || '';
       x.note = opt.note || '';
       if (isShort(x)) { x.days = new Set([0, 1, 2, 3, 4, 5, 6]); x.hol = false; }
