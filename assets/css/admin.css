@@ -1473,3 +1473,14 @@ button.bz-r:focus-visible, .td-row:focus-visible, .vp-g:focus-visible, .td-card:
 .dv-m b { font-size: 18px; line-height: 1.2; } .dv-m b small { margin-left: 5px; font-size: 14px; font-weight: 600; } .dv-m i { display: block; padding: 3px 7px; border-radius: 7px; font-style: normal; font-size: 15px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .dv-m i.dv-need { background: #FDECEB; } .dv-m .more { font-size: 15px; font-weight: 700; color: var(--text); } .dv-m .cnt { display: none; }
 @media (max-width: 760px) { .dv-tabs { max-width: none; } .dv-on .dp-date { padding: 0 6px; text-align: center; } .dv-on .dp-date strong { font-size: 16px; line-height: 1.35; } .dv-on #dpJump { width: 100%; }
   .dv-m { gap: 4px; } .dv-m button { min-height: 66px; padding: 5px 2px; align-items: center; } .dv-m i, .dv-m .more, .dv-m b small { display: none; } .dv-m b { font-size: 17px; } .dv-m .cnt { display: block; padding: 1px 7px; border-radius: 999px; background: #E9EEFB; color: #1F47C8; font-size: 15px; font-weight: 800; } .dv-m .cnt.dv-need { background: #FDECEB; color: #B3261E; } }
+
+/* 버스 서류 (자동차등록증) */
+.vd-top { width: 100%; min-height: 56px; justify-content: center; font-size: 18px; margin-top: 6px; }
+.vd-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.vd-old { display: inline-block; margin-left: 6px; padding: 2px 10px; border-radius: 999px; background: #EDF0F5; color: #4A5568; font-size: 14px; font-style: normal; font-weight: 700; vertical-align: middle; }
+.vd-reg { margin-top: 16px; } .vd-reg summary { padding: 10px 0; font-size: 17px; font-weight: 800; color: var(--ink); cursor: pointer; }
+.vd-dl { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; } .vd-dl dt { flex: 0 0 auto; } .vd-dl dd { overflow-wrap: anywhere; } .vd-dl > div:last-child { grid-column: 1 / -1; }
+.vd-in { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: end; } .vd-in label small { display: inline; } .vd-in label:last-child { grid-column: 1 / -1; }
+.vd-view .cf-doc img { display: block; width: min(1000px, 100%); margin: 0 auto 14px; box-shadow: 0 2px 14px rgba(10, 20, 45, .14); }
+.vd-print { position: fixed; right: 0; bottom: 0; width: 0; height: 0; border: 0; }
+@media (max-width: 640px) { .vd-dl, .vd-in { grid-template-columns: minmax(0, 1fr); } .vd-view .cf-btns { flex-wrap: wrap; } .vd-view .cf-doc { padding: 8px; } }

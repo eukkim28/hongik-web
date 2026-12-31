@@ -379,6 +379,7 @@
           <p class="gp-model">${[v.model, v.year ? v.year + '년식' : '', seatTxt(v)].filter(Boolean).map(esc).join(' · ') || '-'}</p>
           <div class="gp-dues">${dueBadge('보험', v.insurance_until)} ${dueBadge('검사', v.inspection_until)}</div>
           <div class="gp-fixed">한 달 고정비 <b>${won(fixed)}원</b></div>
+          ${A.vdocBtn(v)}
         </div>
       </div>
       <p class="muted gp-status" id="gpStatus"></p>
@@ -390,6 +391,8 @@
           <button type="button" class="gp-slot gp-slot-empty gp-slot-more" data-up="etc"><span>＋</span><b>기타 사진</b><small>여러 장 한꺼번에</small></button>
         </div>
       </section>
+
+      ${A.vdocSection(v)}
 
       <section class="gp-sec"><h3>👤 담당 기사 <span class="fx-add"><button type="button" class="a-btn" id="gpDrv">기사 바꾸기</button></span></h3>
         ${drv.length ? `<ul class="gp-drivers">${drv.map(d => `<li class="${d.active ? '' : 'inactive'}"><b>${esc(d.name)}</b><span class="pill ${d.emp_type === '예비' ? 'ga-spare' : 'ga-reg'}">${d.emp_type === '예비' ? '예비' : '정규'}</span>${d.phone ? `<a href="tel:${esc(digits(d.phone))}">📞 ${esc(fmtPhone(d.phone))}</a>` : ''}</li>`).join('')}</ul>` : '<p class="muted">담당 기사가 없습니다. 기사 바꾸기를 눌러 고르세요.</p>'}
@@ -487,7 +490,7 @@
       ${gal.length ? `<div class="gpp-photos n${Math.min(gal.length, 7)}">${gal.slice(0, 7).map((p, i) => photo(p, i === 0)).join('')}</div>${gal.length > 7 ? `<p class="gpp-more">사진 ${gal.length - 7}장 더 있음 (관리자 화면에서 확인)</p>` : ''}` : '<p class="gpp-nophoto">등록된 사진이 없습니다.</p>'}
       <div class="gpp-grid">
         ${box('기본 정보', tr('차량번호', esc(v.plate)) + tr('차종', esc(v.vtype)) + tr('모델 · 연식', esc([v.model, v.year ? v.year + '년식' : ''].filter(Boolean).join(' · ') || '-'))
-          + tr('차종류', esc(v.kind_label || '-')) + tr('좌석 · 정원', esc([v.seat_desc || (v.seats ? v.seats + '석' : ''), stdTxt(v), v.capacity ? `정원 ${v.capacity}명` : ''].filter(Boolean).join(' · ') || '-')) + tr('최초 등록일', dot(v.reg_date)))}
+          + ((v.reg || {}).vin ? tr('차대번호', esc(v.reg.vin)) : '') + tr('차종류', esc(v.kind_label || '-')) + tr('좌석 · 정원', esc([v.seat_desc || (v.seats ? v.seats + '석' : ''), stdTxt(v), v.capacity ? `정원 ${v.capacity}명` : ''].filter(Boolean).join(' · ') || '-')) + tr('최초 등록일', dot(v.reg_date)))}
         ${box('담당 기사', drv.length ? drv.map(d => tr(esc(d.name), `${d.emp_type === '예비' ? '예비' : '정규'} · ${esc(fmtPhone(d.phone) || '-')}`)).join('') : tr('-', '지정된 기사 없음'))}
         ${box('보험 · 검사', tr('보험사', esc(v.insurer || '-')) + tr('보험료', ins ? `${won(ins)}원 (${insOf(v.insurance_period)[0]})` : '-')
           + tr('보험 만료', dot(v.insurance_until)) + tr('정기검사일', dot(v.inspection_until)) + tr('정기점검일', dot(v.checkup_until)) + tr('차량만료일', dot(v.age_until)) + tr('디젤 / CNG', esc(v.fuel || '-')))}
@@ -634,6 +637,7 @@
         <label>일반 버스로 쓸 때 좌석 수 <small>(리프트 차량만 · 시트를 모두 채웠을 때)</small>${inp('ga_std', r.std_seats, '예: 45', 'inputmode="numeric"')}</label>
         <label>최초 등록일 <small>(선택)</small>${inp('ga_reg', r.reg_date, '', 'type="date"')}</label>
       </fieldset>
+      ${A.vdocFields(r)}
       <fieldset class="dp-set"><legend>🛡️ 보험 · 정기검사 <small>(만료 30일 전부터 빨간 알림)</small></legend>
         <label>보험사${inp('ga_insurer', r.insurer, '예: 전국버스공제조합')}</label>
         <div class="dp-lab">보험료 내는 방식${chips('insper', [['분기', '분기마다 (1년에 4번)'], ['연', '1년에 한 번'], ['월', '매달']], Number(r.insurance_fee) ? r.insurance_period || '연' : '분기')}</div>
@@ -745,9 +749,9 @@
     if (e.target.closest('.ga-ex-del')) { e.target.closest('.ga-extra').remove(); syncForm(); return; }
     if (e.target.id !== 'gaeDelete' || !edit || !edit.row) return;
     if (!confirm('삭제할까요? 잠시 쉬는 경우라면 "운행 중/근무 중" 체크만 해제하세요.')) return;
-    const table = edit.kind === 'vehicles' ? 'company_vehicles' : 'company_drivers';
+    const table = edit.kind === 'vehicles' ? 'company_vehicles' : 'company_drivers', papers = edit.kind === 'vehicles' ? await A.vdocPaths(edit.row.id) : [];
     if (!DEMO) { const { error } = await sb.from(table).delete().eq('id', edit.row.id); if (error) { toast('삭제 실패: ' + error.message); return; } }
-    if (edit.kind === 'vehicles') removeFiles(photoList(edit.row).map(p => p.url));   // 버스 사진도 함께 정리
+    if (edit.kind === 'vehicles') { removeFiles(photoList(edit.row).map(p => p.url)); A.vdocDrop(papers); }   // 버스 사진·서류도 함께 정리
     if (edit.kind === 'vehicles') vehicles = vehicles.filter(x => x.id !== edit.row.id); else drivers = drivers.filter(x => x.id !== edit.row.id);
     close(); render(); toast('삭제했습니다.');
   });
@@ -771,7 +775,7 @@
       rec = { plate, short_no: sn, vtype: chipVal('vtype') || '일반', kind_label: v('ga_kind') || null, seat_desc: v('ga_seatdesc') || null, capacity: n('ga_cap'), model: v('ga_model') || null, year: n('ga_year'), seats: n('ga_seats'), wheelchair_seats: n('ga_wc'), std_seats: n('ga_std') || null, reg_date: v('ga_reg') || null,
         insurer: v('ga_insurer') || null, insurance_fee: money(v('ga_insfee')), insurance_period: chipVal('insper') || '분기', insurance_until: v('ga_ins') || null, inspection_until: v('ga_insp') || null,
         loan_company: v('ga_loanco') || null, loan_monthly: money(v('ga_loan')), loan_until: v('ga_loanuntil') || null, loan_day: day && day <= 31 ? day : null,
-        extra_costs: readExtras(), memo: v('ga_memo') || null, active: $('ga_active').checked };
+        extra_costs: readExtras(), memo: v('ga_memo') || null, active: $('ga_active').checked, reg: A.vdocRead($('gaeBody'), (edit.row || {}).reg) };
       rec.monthly_fixed = fixedOf(rec);
       table = 'company_vehicles';
     } else {

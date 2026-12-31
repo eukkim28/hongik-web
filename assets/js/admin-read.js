@@ -74,6 +74,17 @@
     } finally { task.destroy(); }
   }
   // photo=false 이면 오래 걸리는 글자 인식은 하지 않음
+  // PDF의 모든 쪽을 그림 주소로 (휴대폰은 PDF를 화면 안에 못 보여 줌)
+  A.pdfImages = async (blob, wide = 1700) => {
+    const lib = await pdf(), task = lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), cMapUrl: V + 'pdfjs/cmaps/', cMapPacked: true, wasmUrl: V + 'pdfjs/wasm/' }), doc = await task.promise, out = [];
+    try {
+      for (let n = 1; n <= Math.min(doc.numPages, 20); n++) {
+        const page = await doc.getPage(n), vp = page.getViewport({ scale: wide / page.getViewport({ scale: 1 }).width }), c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+        await page.render({ canvas: c, canvasContext: c.getContext('2d'), viewport: vp }).promise; out.push(c.toDataURL('image/jpeg', .88));
+      }
+      return out;
+    } finally { task.destroy(); }
+  };
   A.readBiz = async (blob, photo = true) => {
     if (blob.type === 'application/pdf') return readPdf(blob, photo);
     if (!photo) return null;
