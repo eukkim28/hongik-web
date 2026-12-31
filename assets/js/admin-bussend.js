@@ -7,17 +7,21 @@
   const OPT = [['type', '차종'], ['model', '모델 · 연식'], ['plate', '차량번호']];                                   // 고객용에서 더 넣을 수 있는 것
   const INNER = [['driver', '담당 기사 · 연락처'], ['check', '보험 · 검사'], ['money', '할부 · 월 고정비'], ['note', '특이사항 · 비고']];   // 우리용에만
   const MAIL_RE = /^[^\s@,]+@[^\s@,]+\.[a-zA-Z]{2,}$/;
-  let mode = 'guest', on = new Set(), off = new Set(), show = {}, to = {}, busy = false, turn = 0;
+  let mode = 'guest', on = new Set(), off = new Set(), show = {}, to = {}, busy = false, turn = 0, std = false;
   const cars = () => A.garage().vehicles, pics = v => K.gallery(v), usable = v => mode === 'inner' || pics(v).length > 0;
-  const chosen = () => cars().filter(v => on.has(v.id) && usable(v)), photosOf = v => pics(v).filter(p => !off.has(p.url));
+  const chosen = () => cars().filter(v => on.has(v.id) && usable(v)), photosOf = v => pics(v).filter(p => !off.has(p.url) && !(asStd(v) && LIFT_PIC.includes(p.slot)));
+  // 리프트 버스는 시트를 채워 일반 버스로도 운행함: '일반 버스로 안내'를 누르면 그때의 좌석수로 적고 휠체어 사진은 뺌 (고객용에서만)
+  const LIFT_PIC = ['lift', 'wc'], isLift = v => v.vtype === '리프트', asStd = v => mode === 'guest' && std && isLift(v) && Number(v.std_seats) > 0;
   const has = k => !!show[k] && (mode === 'inner' || OPT.some(o => o[0] === k));
 
   // ---------- 글 ----------
   function seats(v) {   // 리프트 버스의 seats에는 휠체어 자리로 바뀌는 좌석이 섞인 것이 있어 '28+6W' 글에서 일반 좌석을 먼저 읽음
+    if (asStd(v)) return `${Number(v.std_seats)}석`;
     const w = Number(v.wheelchair_seats || 0), m = w && String(v.seat_desc || '').split('+').map(s => s.trim()).find(s => /^\d+$/.test(s)), n = Number(m || v.seats || 0);
     return w ? `일반 ${n}석 · 휠체어 ${w}석` : n ? `${n}석` : '좌석수 미입력';
   }
-  const typeName = v => v.vtype === '리프트' ? '휠체어 리프트 버스' : v.vtype === '우등' ? '우등 버스' : /^(대형|중형)$/.test(v.kind_label || '') ? `${v.kind_label} 버스` : v.kind_label || '버스';
+  const sizeOf = v => (/우등|BX/.test(`${v.kind_label} ${v.model}`) ? '우등' : /중형|카운티|레스타/.test(`${v.kind_label} ${v.model}`) ? '중형' : '대형');
+  const typeName = v => asStd(v) ? `${sizeOf(v)} 버스` : v.vtype === '리프트' ? '휠체어 리프트 버스' : v.vtype === '우등' ? '우등 버스' : /^(대형|중형)$/.test(v.kind_label || '') ? `${v.kind_label} 버스` : v.kind_label || '버스';
   const nameOf = (v, i, n) => mode === 'inner' ? `${v.short_no} 버스` : has('type') ? typeName(v) : n > 1 ? `차량 ${i + 1}` : '차량 안내';
   function facts(v) {
     const r = [];
@@ -81,7 +85,7 @@
 
   // ---------- 화면 ----------
   function open(id) {
-    mode = 'guest'; on = new Set(id ? [id] : []); off = new Set(); show = { type: false, model: false, plate: false }; to = { name: '', manager: '', email: '' };
+    mode = 'guest'; std = false; on = new Set(id ? [id] : []); off = new Set(); show = { type: false, model: false, plate: false }; to = { name: '', manager: '', email: '' };
     $('bmBody').innerHTML = `<div class="bm-side">
       <section><h3>① 누구에게 보내나요?</h3><div class="bm-mode" role="group" aria-label="고객용 · 우리용">
         <button type="button" data-mode="guest"><b>고객용</b><small>사진과 좌석수만 나옵니다</small></button><button type="button" data-mode="inner"><b>우리용</b><small>기사 · 보험 · 할부까지 모두</small></button></div></section>
@@ -101,9 +105,10 @@
     $('bmCars').innerHTML = cars().filter(v => v.active || inner || on.has(v.id)).map(v => { const n = pics(v).length, ok = usable(v), y = on.has(v.id) && ok;
       return `<button type="button" data-car="${esc(v.id)}" class="${y ? 'on' : ''}" aria-pressed="${y}"${ok ? '' : ' disabled'}>${v.photo_url ? `<img src="${esc(v.photo_url)}" alt="" loading="lazy" />` : '<i>📷</i>'}<span><b>${esc(v.short_no)}</b><small>${esc(typeName(v))}</small><small>${n ? `사진 ${n}장` : '사진 없음'}</small></span></button>`; }).join('');
     $('bmOptT').innerHTML = inner ? '③ 넣을 정보 <small>빼고 싶은 것은 누르세요</small>' : '③ 더 넣을 정보 <small>안 누르면 사진과 좌석수만 나옵니다</small>';
-    $('bmOpts').innerHTML = (inner ? [...OPT, ...INNER] : OPT).map(([k, t]) => `<button type="button" data-opt="${k}" class="${show[k] ? 'on' : ''}" aria-pressed="${!!show[k]}">${show[k] ? '✓ ' : ''}${t}</button>`).join('');
+    $('bmOpts').innerHTML = (inner ? [...OPT, ...INNER] : OPT).map(([k, t]) => `<button type="button" data-opt="${k}" class="${show[k] ? 'on' : ''}" aria-pressed="${!!show[k]}">${show[k] ? '✓ ' : ''}${t}</button>`).join('')
+      + (!inner && list.some(isLift) ? `<button type="button" data-std class="${std ? 'on' : ''}" aria-pressed="${std}">${std ? '✓ ' : ''}리프트 버스를 일반 버스로 안내</button>` : '');
     $('bmPicSec').hidden = !list.some(v => pics(v).length);
-    $('bmPics').innerHTML = list.filter(v => pics(v).length).map(v => `<p>${esc(v.short_no)}</p><div class="bm-pics">${pics(v).map(p => { const y = !off.has(p.url); return `<button type="button" data-pic="${esc(p.url)}" class="${y ? 'on' : ''}" aria-pressed="${y}" aria-label="${esc(v.short_no)} ${esc(K.slotName(p.slot))}"><img src="${esc(p.url)}" alt="" loading="lazy" /><i>${y ? '✓' : '뺌'}</i></button>`; }).join('')}</div>`).join('');
+    $('bmPics').innerHTML = list.filter(v => pics(v).length).map(v => `<p>${esc(v.short_no)}</p><div class="bm-pics">${pics(v).filter(p => !(asStd(v) && LIFT_PIC.includes(p.slot))).map(p => { const y = !off.has(p.url); return `<button type="button" data-pic="${esc(p.url)}" class="${y ? 'on' : ''}" aria-pressed="${y}" aria-label="${esc(v.short_no)} ${esc(K.slotName(p.slot))}"><img src="${esc(p.url)}" alt="" loading="lazy" /><i>${y ? '✓' : '뺌'}</i></button>`; }).join('')}</div>`).join('');
     preview(list);
   }
   async function preview(list) {
@@ -121,6 +126,7 @@
     const m = e.target.closest('[data-mode]'), c = e.target.closest('[data-car]'), o = e.target.closest('[data-opt]'), p = e.target.closest('[data-pic]');
     if (m) { if (m.dataset.mode === mode) return; mode = m.dataset.mode; const all = mode === 'inner'; show = Object.fromEntries([...OPT, ...INNER].map(([k]) => [k, all])); }
     else if (c) { const id = cars().find(v => String(v.id) === c.dataset.car).id; on.has(id) ? on.delete(id) : on.add(id); }
+    else if (e.target.closest('[data-std]')) { const no = std ? null : chosen().find(v => isLift(v) && !(Number(v.std_seats) > 0)); if (no) { toast(`${no.short_no} 버스는 일반으로 쓸 때의 좌석 수가 아직 없습니다. 버스 정보 고치기에서 먼저 적어 주세요.`); return; } std = !std; }
     else if (o) show[o.dataset.opt] = !show[o.dataset.opt];
     else if (p) { const u = p.dataset.pic; off.has(u) ? off.delete(u) : off.add(u); }
     else return;
@@ -136,6 +142,7 @@
   function ready() {
     const list = chosen();
     if (!list.length) { toast('보낼 버스를 먼저 골라 주세요.'); return null; }
+    if (mode === 'guest' && std) { const no = list.find(v => isLift(v) && !asStd(v)); if (no) { toast(`${no.short_no} 버스는 일반으로 쓸 때의 좌석 수가 아직 없습니다. 버스 정보 고치기에서 먼저 적어 주세요.`); return null; } }
     if (mode === 'guest') { const none = list.find(v => !photosOf(v).length); if (none) { toast(`${none.short_no} 버스의 사진이 모두 빠져 있습니다. 한 장은 넣어 주세요.`); return null; } }
     return list;
   }

@@ -96,8 +96,9 @@
 
   // ---------- 목록 ----------
   const card = (label, val, sub) => `<div class="kpi"><span>${label}</span><strong>${val}</strong><div class="kpi-sub">${sub ? `<small>${sub}</small>` : ''}</div></div>`;
-  const seatTxt = v => [v.kind_label, v.seat_desc || (v.seats ? v.seats + '석' : ''), v.capacity ? `정원 ${v.capacity}명` : ''].filter(Boolean).join(' · ');
-  const vtPill = t => `<span class="pill vt-${t === '리프트' ? 'lift' : t === '일반' ? 'std' : 'prem'}">${esc(t)}</span>`;
+  const stdTxt = v => v.vtype === '리프트' && Number(v.std_seats) > 0 ? `일반으로 ${Number(v.std_seats)}석` : '';   // 시트를 채워 일반 버스로 쓸 때
+  const seatTxt = v => [v.kind_label, v.seat_desc || (v.seats ? v.seats + '석' : ''), stdTxt(v), v.capacity ? `정원 ${v.capacity}명` : ''].filter(Boolean).join(' · ');
+  const vtPill = t => `<span class="pill vt-${t === '리프트' ? 'lift' : t === '일반' ? 'std' : 'prem'}">${esc(t)}</span>${t === '리프트' ? '<span class="pill vt-std">일반 겸용</span>' : ''}`;
   function render() {
     document.querySelectorAll('#gaTabs .dp-chip').forEach(b => b.classList.toggle('on', b.dataset.sub === sub));
     document.querySelectorAll('#gaDFilter .dp-chip').forEach(b => b.classList.toggle('on', b.dataset.f === dfilter));
@@ -486,7 +487,7 @@
       ${gal.length ? `<div class="gpp-photos n${Math.min(gal.length, 7)}">${gal.slice(0, 7).map((p, i) => photo(p, i === 0)).join('')}</div>${gal.length > 7 ? `<p class="gpp-more">사진 ${gal.length - 7}장 더 있음 (관리자 화면에서 확인)</p>` : ''}` : '<p class="gpp-nophoto">등록된 사진이 없습니다.</p>'}
       <div class="gpp-grid">
         ${box('기본 정보', tr('차량번호', esc(v.plate)) + tr('차종', esc(v.vtype)) + tr('모델 · 연식', esc([v.model, v.year ? v.year + '년식' : ''].filter(Boolean).join(' · ') || '-'))
-          + tr('차종류', esc(v.kind_label || '-')) + tr('좌석 · 정원', esc([v.seat_desc || (v.seats ? v.seats + '석' : ''), v.capacity ? `정원 ${v.capacity}명` : ''].filter(Boolean).join(' · ') || '-')) + tr('최초 등록일', dot(v.reg_date)))}
+          + tr('차종류', esc(v.kind_label || '-')) + tr('좌석 · 정원', esc([v.seat_desc || (v.seats ? v.seats + '석' : ''), stdTxt(v), v.capacity ? `정원 ${v.capacity}명` : ''].filter(Boolean).join(' · ') || '-')) + tr('최초 등록일', dot(v.reg_date)))}
         ${box('담당 기사', drv.length ? drv.map(d => tr(esc(d.name), `${d.emp_type === '예비' ? '예비' : '정규'} · ${esc(fmtPhone(d.phone) || '-')}`)).join('') : tr('-', '지정된 기사 없음'))}
         ${box('보험 · 검사', tr('보험사', esc(v.insurer || '-')) + tr('보험료', ins ? `${won(ins)}원 (${insOf(v.insurance_period)[0]})` : '-')
           + tr('보험 만료', dot(v.insurance_until)) + tr('정기검사일', dot(v.inspection_until)) + tr('정기점검일', dot(v.checkup_until)) + tr('차량만료일', dot(v.age_until)) + tr('디젤 / CNG', esc(v.fuel || '-')))}
@@ -630,6 +631,7 @@
         <label>좌석수 표기 <small>(현황표 그대로, 예: 28+6W+보(1))</small>${inp('ga_seatdesc', r.seat_desc, '예: 45석+보(1)')}</label>
         <div class="dp-two"><label>모델${inp('ga_model', r.model, '기아 그랜버드')}</label><label>연식${inp('ga_year', r.year, '2019', 'inputmode="numeric" maxlength="4"')}</label></div>
         <div class="dp-two"><label>좌석 수${inp('ga_seats', r.seats, '45', 'inputmode="numeric"')}</label><label>휠체어석 <small>(리프트 차량)</small>${inp('ga_wc', r.wheelchair_seats, '0', 'inputmode="numeric"')}</label></div>
+        <label>일반 버스로 쓸 때 좌석 수 <small>(리프트 차량만 · 시트를 모두 채웠을 때)</small>${inp('ga_std', r.std_seats, '예: 45', 'inputmode="numeric"')}</label>
         <label>최초 등록일 <small>(선택)</small>${inp('ga_reg', r.reg_date, '', 'type="date"')}</label>
       </fieldset>
       <fieldset class="dp-set"><legend>🛡️ 보험 · 정기검사 <small>(만료 30일 전부터 빨간 알림)</small></legend>
@@ -766,7 +768,7 @@
       if (sn.length < 4) { toast('차량번호를 끝 4자리 숫자까지 입력해 주세요.'); return; }
       if (v('ga_year') && !/^(19[89]\d|20\d\d)$/.test(v('ga_year'))) { toast('연식은 2024처럼 연도 네 자리로 적어 주세요.'); $('ga_year').focus(); return; }
       const day = n('ga_loanday');
-      rec = { plate, short_no: sn, vtype: chipVal('vtype') || '일반', kind_label: v('ga_kind') || null, seat_desc: v('ga_seatdesc') || null, capacity: n('ga_cap'), model: v('ga_model') || null, year: n('ga_year'), seats: n('ga_seats'), wheelchair_seats: n('ga_wc'), reg_date: v('ga_reg') || null,
+      rec = { plate, short_no: sn, vtype: chipVal('vtype') || '일반', kind_label: v('ga_kind') || null, seat_desc: v('ga_seatdesc') || null, capacity: n('ga_cap'), model: v('ga_model') || null, year: n('ga_year'), seats: n('ga_seats'), wheelchair_seats: n('ga_wc'), std_seats: n('ga_std') || null, reg_date: v('ga_reg') || null,
         insurer: v('ga_insurer') || null, insurance_fee: money(v('ga_insfee')), insurance_period: chipVal('insper') || '분기', insurance_until: v('ga_ins') || null, inspection_until: v('ga_insp') || null,
         loan_company: v('ga_loanco') || null, loan_monthly: money(v('ga_loan')), loan_until: v('ga_loanuntil') || null, loan_day: day && day <= 31 ? day : null,
         extra_costs: readExtras(), memo: v('ga_memo') || null, active: $('ga_active').checked };
