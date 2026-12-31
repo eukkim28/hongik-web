@@ -68,7 +68,7 @@
     list.innerHTML = fleet.map((v, i) => {
       const photos = photosOf(v), main = photos[0];
       const thumbs = photos.map((p, j) => `
-        <button class="thumb${j === 0 ? ' active' : ''}" data-v="${i}" data-p="${j}" aria-label="${esc(p.alt)} 보기">
+        <button class="thumb${j === 0 ? ' active' : ''}${p.video ? ' is-video' : ''}" data-v="${i}" data-p="${j}" aria-label="${esc(p.alt)} 보기">
           <img src="${esc(p.src)}" alt="" loading="lazy" />
         </button>`).join('');
       const specs = v.specs.map(([k, val]) => `<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join('');
@@ -118,6 +118,8 @@
         const img = mainBtn.querySelector('img');
         img.src = p.src; img.alt = p.alt;
         mainBtn.dataset.p = t.dataset.p;
+        mainBtn.classList.toggle('is-video', !!p.video);
+        mainBtn.setAttribute('aria-label', p.video ? '영상 재생' : '사진 크게 보기');
         card.querySelectorAll('.thumb').forEach(b => b.classList.toggle('active', b === t));
         return;
       }
@@ -167,10 +169,16 @@
     const lbImg = document.getElementById('lbImg');
     const lbCap = document.getElementById('lbCaption');
     const lbCount = document.getElementById('lbCount');
+    // 영상: photos 항목에 video 주소가 있으면 크게 보기에서 재생 (src는 정지 화면)
+    const lbVid = document.createElement('video');
+    lbVid.controls = true; lbVid.muted = true; lbVid.loop = true; lbVid.playsInline = true; lbVid.hidden = true;
+    lbImg.after(lbVid);
+    const stopVid = () => { lbVid.pause(); lbVid.removeAttribute('src'); lbVid.load(); lbVid.hidden = true; };
     let cur = { v: 0, p: 0 }, lastFocus = null;
     function show() {
       const photos = photosOf(fleet[cur.v]), p = photos[cur.p];
-      lbImg.src = p.src; lbImg.alt = p.alt;
+      lbImg.src = p.src; lbImg.alt = p.alt; lbImg.hidden = !!p.video;
+      if (p.video) { lbVid.poster = p.src; lbVid.src = p.video; lbVid.setAttribute('aria-label', p.alt); lbVid.hidden = false; lbVid.play().catch(() => {}); } else stopVid();
       lbCap.textContent = p.alt;
       lbCount.textContent = `${cur.p + 1} / ${photos.length}`;
       const multi = photos.length > 1;
@@ -182,7 +190,7 @@
       show(); lb.hidden = false; document.body.style.overflow = 'hidden';
       document.getElementById('lbClose').focus();
     }
-    function close() { lb.hidden = true; document.body.style.overflow = ''; lastFocus && lastFocus.focus(); }
+    function close() { stopVid(); lb.hidden = true; document.body.style.overflow = ''; lastFocus && lastFocus.focus(); }
     function step(d) { const n = photosOf(fleet[cur.v]).length; cur.p = (cur.p + d + n) % n; show(); }
     document.getElementById('lbClose').addEventListener('click', close);
     document.getElementById('lbPrev').addEventListener('click', () => step(-1));

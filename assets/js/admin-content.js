@@ -330,7 +330,7 @@
     const r = row ? JSON.parse(JSON.stringify(row)) : K.blank();
     const photos = kind === 'trips'
       ? ((r.gallery && r.gallery.length ? r.gallery : (r.cover_url ? [r.cover_url] : [])).map(src => { const i = (r.photo_info || []).find(x => x.src === src) || {}; return { src, alt: i.place || '', info: i }; }))
-      : (r.photos || []).map(p => ({ src: p.src, alt: p.alt || '' }));
+      : (r.photos || []).map(p => ({ ...p, alt: p.alt || '' }));
     ed = { kind, row, r, photos, removed: [], costDirty: false };
     if (kind === 'trips') ed.cost = JSON.parse(JSON.stringify((row && costs[row.id]) || blankCost()));
     $('eKind').textContent = row ? `${K.label} 편집` : `새 ${K.label}`;
@@ -394,7 +394,7 @@
   function renderPhotos() {
     $('phGrid').innerHTML = ed.photos.map((p, i) => `
       <div class="ph" data-i="${i}">
-        <div class="ph-img"><img src="${esc(view(p.src))}" alt="" />${i === 0 ? '<span class="ph-badge">대표</span>' : ''}</div>
+        <div class="ph-img"><img src="${esc(view(p.src))}" alt="" />${i === 0 ? '<span class="ph-badge">대표</span>' : p.video ? '<span class="ph-badge">▶ 영상</span>' : ''}</div>
         <input class="ph-alt" value="${esc(p.alt)}" maxlength="80" placeholder="${ed.kind === 'trips' ? '어디 사진인가요? 예: 불국사' : '사진 설명'}" />
         ${p.info && p.info.credit ? `<small class="ph-credit">사진: ${esc(p.info.credit)} · ${esc(p.info.license || '')}</small>` : ''}
         <div class="ph-btns">
@@ -485,7 +485,7 @@
       rec = {
         slug: r.slug, type: $('f_type').value, tag: $('f_tag').value.trim() || TYPE_TAG[$('f_type').value], name,
         summary: $('f_summary').value.trim() || null, specs: readSpecs(false), points: lines($('f_points').value),
-        photos: ed.photos.map(p => ({ src: p.src, alt: p.alt || name })), published: $('ePublished').checked,
+        photos: ed.photos.map(p => ({ src: p.src, alt: p.alt || name, ...(p.video ? { video: p.video } : {}) })), published: $('ePublished').checked,
       };
     }
     if (rec.season_start && rec.season_end && rec.season_end < rec.season_start) { flash($('eMsg'), '시즌 종료일이 시작일보다 빠릅니다.', false); $('f_season_end').focus(); return; }
