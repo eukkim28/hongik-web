@@ -1338,3 +1338,5 @@ html:not(.has-kakao) .mobile-bar { grid-template-columns: 1fr 1.6fr; }
 .travel-grid .trip-body { flex: 1; display: flex; flex-direction: column; }
 .travel-grid .trip-foot { margin-top: auto; }
 .travel-grid .trip-body > p { margin-bottom: 16px; }
+.photo-credit { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
+.photo-credit a { text-decoration: underline; text-underline-offset: 2px; }
