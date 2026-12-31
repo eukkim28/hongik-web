@@ -1288,7 +1288,7 @@ html:not(.has-kakao) .mobile-bar { grid-template-columns: 1fr 1.6fr; }
 .logo-text strong { font-size: 17px; white-space: nowrap; letter-spacing: -.03em; }
 .logo-text strong b { font-weight: 800; }
 .logo-text strong i { font-style: normal; font-weight: 500; color: #9AA3B5; }
-.logo-text span { margin-top: 3px; }
+.logo-text span { margin-top: 3px; text-align: center; text-indent: .22em; }   /* 회사 이름 가운데 아래로. 글자 간격이 끝에도 붙는 만큼 앞에도 둠 */
 .nav a { white-space: nowrap; }
 @media (min-width: 961px) and (max-width: 1180px) { .header-tel { display: none; } }
 @media (min-width: 961px) and (max-width: 1239px) {

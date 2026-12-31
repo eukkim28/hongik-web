@@ -390,8 +390,8 @@
         </div>
       </section>
 
-      <section class="gp-sec"><h3>👤 담당 기사</h3>
-        ${drv.length ? `<ul class="gp-drivers">${drv.map(d => `<li class="${d.active ? '' : 'inactive'}"><b>${esc(d.name)}</b><span class="pill ${d.emp_type === '예비' ? 'ga-spare' : 'ga-reg'}">${d.emp_type === '예비' ? '예비' : '정규'}</span>${d.phone ? `<a href="tel:${esc(digits(d.phone))}">📞 ${esc(fmtPhone(d.phone))}</a>` : ''}</li>`).join('')}</ul>` : '<p class="muted">주 운행 기사로 지정된 사람이 없습니다. 기사 관리표에서 "주 운행 버스"를 정하세요.</p>'}
+      <section class="gp-sec"><h3>👤 담당 기사 <span class="fx-add"><button type="button" class="a-btn" id="gpDrv">기사 바꾸기</button></span></h3>
+        ${drv.length ? `<ul class="gp-drivers">${drv.map(d => `<li class="${d.active ? '' : 'inactive'}"><b>${esc(d.name)}</b><span class="pill ${d.emp_type === '예비' ? 'ga-spare' : 'ga-reg'}">${d.emp_type === '예비' ? '예비' : '정규'}</span>${d.phone ? `<a href="tel:${esc(digits(d.phone))}">📞 ${esc(fmtPhone(d.phone))}</a>` : ''}</li>`).join('')}</ul>` : '<p class="muted">담당 기사가 없습니다. 기사 바꾸기를 눌러 고르세요.</p>'}
       </section>
 
       <div class="gp-grid">
@@ -466,6 +466,7 @@
   const closeProfile = () => { $('gaProfile').hidden = true; document.body.style.overflow = ''; prof = null; };
   document.querySelectorAll('[data-gpclose]').forEach(el => el.addEventListener('click', closeProfile));
   $('gpEdit').addEventListener('click', () => { const v = prof; closeProfile(); sub = 'vehicles'; open(v); });
+  $('gpBody').addEventListener('click', e => { if (!e.target.closest('#gpDrv')) return; const v = prof; closeProfile(); sub = 'vehicles'; open(v); $('ga_driver').scrollIntoView({ block: 'center' }); $('ga_driver').focus(); });
 
   // ---------- 버스 프로필 출력 (A4 세로 한 장) ----------
   function printHTML(v) {
@@ -580,6 +581,26 @@
   const chipVals = g => [...$('gaeBody').querySelectorAll(`[data-group="${g}"] .dp-chip.on`)].map(b => b.dataset.val);
   const extraRow = (x = {}) => `<div class="ga-extra"><input class="ga-ex-name" value="${esc(x.name || '')}" placeholder="항목 (예: 차고지비)" /><input class="ga-ex-amt" value="${Number(x.amount) ? won(x.amount) : ''}" placeholder="한 달 금액" inputmode="numeric" data-money /><button type="button" class="a-btn ga-ex-del" aria-label="항목 지우기">✕</button></div>`;
 
+  // 버스의 담당 기사: 저장은 기사 표(company_drivers.vehicle_short_no) 한 곳에만 함
+  const mainDrivers = no => (no ? drivers.filter(d => d.active && d.vehicle_short_no === no) : []);
+  const driverPick = no => {
+    const cur = (mainDrivers(no)[0] || {}).id;
+    const opt = d => `<option value="${esc(d.id)}"${d.id === cur ? ' selected' : ''}>${esc(d.name)}${d.vehicle_short_no && d.vehicle_short_no !== no ? ` (지금 ${esc(d.vehicle_short_no)} 담당)` : ''}</option>`;
+    const group = (label, list) => (list.length ? `<optgroup label="${label}">${list.map(opt).join('')}</optgroup>` : '');
+    const on = drivers.filter(d => d.active);
+    return `<select id="ga_driver"><option value="">담당 기사 없음</option>${group('정규 기사', on.filter(d => d.emp_type !== '예비'))}${group('예비 기사', on.filter(d => d.emp_type === '예비'))}</select>`;
+  };
+  // 고른 기사를 이 버스로 옮기고, 전에 맡던 기사는 담당 버스를 비움. 버스 번호를 고치면 담당 기사도 새 번호로 따라감
+  async function saveMainDriver(oldNo, no, pick) {
+    const was = mainDrivers(oldNo), same = pick === ((was[0] || {}).id || '');
+    const keep = same ? was : drivers.filter(d => d.id === pick), drop = same ? [] : was.filter(d => d.id !== pick);
+    for (const [list, to] of [[drop, null], [keep.filter(d => d.vehicle_short_no !== no), no]]) {
+      if (!list.length) continue;
+      if (!DEMO) { const { data, error } = await sb.from('company_drivers').update({ vehicle_short_no: to }).in('id', list.map(d => d.id)).select('id'); if (error || data.length !== list.length) throw error || new Error('바뀐 기사가 없습니다'); }
+      list.forEach(d => { d.vehicle_short_no = to; });
+    }
+  }
+
   function open(row) {
     edit = { kind: sub, row };
     const r = row || {};
@@ -591,6 +612,8 @@
       $('gaeBody').innerHTML = `
       <fieldset class="dp-set"><legend>버스 정보</legend>
         <label>차량번호 (전체) <small>예: 경기77바3061 — 끝 4자리가 배차표 차량번호와 연결됩니다</small>${inp('ga_plate', r.plate, '경기77바3061')}</label>
+        <label>👤 담당 기사 <small>(배차표에서 이 기사를 고르면 이 버스가 자동으로 채워짐)</small>${driverPick(row && row.short_no)}</label>
+        <p class="ga-drv-note" id="ga_drv_note" hidden></p>
         <div class="dp-lab">배차표 차종 <small>(배차표·대시보드 구분용)</small>${chips('vtype', VT.map(v => [v, v]), r.vtype || '일반')}</div>
         <div class="dp-two"><label>차종류 <small>(현황표 표기)</small>${inp('ga_kind', r.kind_label, '예: 대형 · 중형 · 리프트(중형)', 'list="dl-ga-kind"')}</label><label>정원 (명)${inp('ga_cap', r.capacity, '예: 47', 'inputmode="numeric"')}</label></div>
         <datalist id="dl-ga-kind">${['우등', '대형', '중형', '리프트', '리프트(중형)', '수입차', '승용차', '승합차'].map(k => `<option value="${k}"></option>`).join('')}</datalist>
@@ -716,6 +739,13 @@
     if (edit.kind === 'vehicles') vehicles = vehicles.filter(x => x.id !== edit.row.id); else drivers = drivers.filter(x => x.id !== edit.row.id);
     close(); render(); toast('삭제했습니다.');
   });
+  // 다른 버스를 맡고 있는 기사를 고르면 그 버스가 비게 된다고 미리 알려 줌
+  $('gaeBody').addEventListener('change', e => {
+    if (e.target.id !== 'ga_driver') return;
+    const d = drivers.find(x => x.id === e.target.value), no = edit && edit.row ? edit.row.short_no : '', el = $('ga_drv_note'), from = d && d.vehicle_short_no && d.vehicle_short_no !== no ? d.vehicle_short_no : '';
+    el.hidden = !from;
+    el.textContent = from ? `${d.name} 기사님은 지금 ${from} 버스 담당입니다. 저장하면 이 버스로 옮겨지고, ${from} 버스는 담당 기사가 없게 됩니다.` : '';
+  });
   $('gaForm').addEventListener('submit', async e => {
     e.preventDefault();
     const v = id => ($(id) ? $(id).value.trim() : '');
@@ -752,10 +782,12 @@
         if (error) toast('주민등록번호·면허번호 저장 실패: ' + error.message);
       }
     }
+    let drvErr = '';
+    if (edit.kind === 'vehicles') { try { await saveMainDriver(edit.row ? edit.row.short_no : '', saved.short_no, v('ga_driver')); } catch (err) { drvErr = '버스는 저장했지만 담당 기사를 바꾸지 못했습니다. ' + (err.message || err); } }
     const list = edit.kind === 'vehicles' ? vehicles : drivers;
     const i = list.findIndex(x => x.id === saved.id); if (i >= 0) list[i] = saved; else list.push(saved);
     const kind = edit.kind;
-    close(); render(); toast('저장했습니다.');
+    close(); render(); toast(drvErr || '저장했습니다.');
     if (kind === 'vehicles') openProfile(saved);   // 저장 후 버스 프로필로 (사진 올리기 쉽게)
   });
 
