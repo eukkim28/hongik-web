@@ -1430,3 +1430,4 @@ button.bz-r:focus-visible, .td-row:focus-visible, .vp-g:focus-visible, .td-card:
 .cf-form input, .cf-form textarea { display: block; width: 100%; margin-top: 6px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 10px; font: inherit; font-size: 18px; font-weight: 500; }
 .cf-form .btn { min-height: 52px; font-size: 18px; justify-content: center; }
 @media (max-width: 860px) { .cf-view { padding: 0; } .cf-box { height: 100%; border-radius: 0; } .cf-box header { flex-wrap: wrap; } .cf-body { flex-direction: column; overflow-y: auto; } .cf-doc { flex: 0 0 auto; min-height: 46vh; } .cf-doc iframe { height: 60vh; } .cf-form { flex: 0 0 auto; border-left: 0; border-top: 1px solid var(--line); } }
+.dc-brief:has(> #dcBriefMail:only-child:empty) { display: none; }
