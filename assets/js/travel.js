@@ -26,7 +26,7 @@
   const TRAIN_URL = 'https://www.ktxtour.co.kr/';
   const TRAIN = `
       <a class="trip reveal" href="${TRAIN_URL}" target="_blank" rel="noopener">
-        <div class="trip-img"><img src="assets/img/travel-train-v1.webp" alt="역에 서 있는 KTX-이음 열차" loading="lazy" /></div>
+        <div class="trip-img"><img src="assets/img/travel-train-v2.webp" alt="바닷가 철길을 달리는 고속열차" loading="lazy" /></div>
         <div class="trip-body">
           <span class="trip-meta">기차여행 · 당일 · 숙박</span>
           <h3>KTX·SRT 기차여행</h3>
