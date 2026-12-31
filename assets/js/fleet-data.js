@@ -74,6 +74,9 @@ window.FLEET = [
     photos: [
       { src: 'assets/img/lift-gen-boarding-v4.webp', alt: '휠체어 이용객이 리프트에 올라타고 기사가 돕는 모습' },
       { src: 'assets/img/lift-gen-large-rising-v5.webp', alt: '리프트가 휠체어 이용객을 태우고 올라가는 모습' },
+      { src: 'assets/img/lift-large-interior-28.webp', alt: '대형 리프트 버스 실내 (전동 휠체어 6석 + 좌석 28석)' },
+      { src: 'assets/img/lift-large-wheelchair.webp', alt: '대형 리프트 버스 휠체어 고정 공간' },
+      { src: 'assets/img/lift-large-seats.webp', alt: '대형 리프트 버스 실내 좌석' },
       { src: 'assets/img/lift-interior-34.webp', alt: '대형 리프트 버스 실내 (전동 휠체어 6석 + 좌석 28석)' },
       { src: 'assets/img/lift-in-use.webp', alt: '휠체어 이용객이 탑승한 실내' },
       { src: 'assets/img/lift-dog-guide.webp', alt: '버스에 함께 탑승한 시각장애인 안내견' }
