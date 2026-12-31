@@ -84,12 +84,12 @@
             <div class="q-grid">
               <div class="q-field">
                 <label for="depart_date" id="departDateLabel">출발일 <em>*</em></label>
-                <input type="date" id="depart_date" name="depart_date" required />
+                <input type="date" id="depart_date" name="depart_date" max="9999-12-31" required />
               </div>
               <div class="q-field" id="returnField">
                 <label for="return_date" id="returnDateLabel">복귀일</label>
                 <div class="q-ret">
-                  <input type="date" id="return_date" name="return_date" />
+                  <input type="date" id="return_date" name="return_date" max="9999-12-31" />
                   <button type="button" class="q-sameday" id="sameDay" aria-pressed="false">당일 왕복</button>
                 </div>
               </div>

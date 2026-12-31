@@ -682,3 +682,10 @@
 
   boot();
 })();
+
+// 날짜 칸: 크롬은 연도를 여섯 자리까지 받아서 네 자리를 넣어도 '월'로 넘어가지 않음 → 끝 날짜를 정해 네 자리로 맞춤 (나중에 그려지는 칸도 자동)
+(() => {
+  const fix = root => root.querySelectorAll && root.querySelectorAll('input[type=date]:not([max]), input[type=month]:not([max])').forEach(e => { e.max = e.type === 'month' ? '9999-12' : '9999-12-31'; });
+  fix(document);
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && fix(n.parentNode || n)))).observe(document.body, { childList: true, subtree: true });
+})();
