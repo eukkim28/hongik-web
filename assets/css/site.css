@@ -846,6 +846,8 @@ p { text-wrap: pretty; }
 .timeline p { margin: 0; font-size: 16.5px; color: var(--text); }
 .timeline li.highlight::before { background: var(--gold); border-color: var(--gold); width: 16px; height: 16px; left: 143px; top: 21px; }
 .timeline li.highlight p { font-weight: 700; color: var(--ink); }
+.timeline p + p { margin-top: 8px; }
+.timeline li.highlight p + p { font-weight: 400; color: var(--text); }
 .timeline li.highlight.blue::before { background: var(--blue); border-color: var(--blue); }
 
 .awards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
