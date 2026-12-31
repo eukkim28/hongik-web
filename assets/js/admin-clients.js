@@ -69,13 +69,28 @@
     return data;
   };
   // 자동완성용: [{ id, name, manager, phone }]
-  A.clientOptions = () => clients.filter(c => c.active !== false).map(c => { const p = primaryOf(c.id); return { id: c.id, name: c.name, manager: p ? p.name || '' : '', phone: p ? fmtPhone(p.phone) : '', email: (p && p.email) || c.email || '' }; });
+  A.clientOptions = () => clients.filter(c => c.active !== false).map(c => { const p = primaryOf(c.id); return { id: c.id, name: c.name, manager: personOf(p, c), phone: p ? fmtPhone(p.phone) : '', email: (p && p.email) || c.email || '' }; });
   A.ensureClientOptions = async () => { try { await ensureLoaded(); } catch (e) {} return A.clientOptions(); };
 
   // 메일 연결용: 이 거래처의 이메일 주소들 · 모든 거래처의 주소 목록
   const low = v => String(v || '').trim().toLowerCase();
+  // 담당자 이름이 업체 이름뿐이면(메일에 온 이름) 견적서·배차표 담당자 칸에는 넣지 않음. '복지관 김팀장'처럼 사람을 가리키면 그대로 씀
+  const ORG_ONLY = /협회|복지관|체육회|주식회사|㈜|\(주\)|\(사\)|사단법인|재단|센터|센타|관광|투어|여행|학교|유치원|병원|교회|공단|공사|은행|요양원|구청|시청|군청|연맹|연합|조합|기획|야학|시설|장복|Korea/;
+  const personOf = (p, c) => { const n = String((p && p.name) || '').trim(); return n && (clientKey(n) === clientKey(c.name) || (ORG_ONLY.test(n) && !/님|팀장|과장|대리|주임|주무관|선생|부장|차장|국장|실장|소장|원장|관장|간사|복지사|담당|이사|대표/.test(n))) ? '' : n; };
+  // 메일에 온 이름 다듬기: 뒤에 붙은 메일 주소·아이디는 빼고, 아이디뿐이면 이름으로 보지 않음
+  const mailName = (raw, mail) => { const n = String(raw || '').replace(/\S*@\S*/g, m => (m.match(/^.*[가-힣)]/) || [''])[0]).replace(/([가-힣)])[A-Za-z0-9_.]{4,}$/, '$1').trim(); return !/[가-힣A-Za-z]/.test(n) || low(n) === low(mail).split('@')[0] || /^[a-z]+[\d_.]+$/i.test(n) ? '' : n; };
+  // 이름이 비어 있는 담당자를 메일에 온 이름으로 채움 (적어 둔 이름은 바꾸지 않음)
+  A.fillContactNames = async list => {
+    await ensureLoaded(); let n = 0;
+    for (const m of list || []) for (const p of contacts.filter(x => !String(x.name || '').trim() && x.email && low(x.email) === low(m.mail))) {
+      const name = mailName(m.name, m.mail); if (!name) continue;
+      if (!DEMO) { const { data, error } = await sb.from('client_contacts').update({ name }).eq('id', p.id).or('name.is.null,name.eq.').select('id'); if (error) { console.warn('contact name', error); continue; } if (!data.length) continue; }
+      p.name = name; n++;
+    }
+    return n;
+  };
   A.clientEmails = async id => { await ensureLoaded(); const c = clients.find(x => x.id === id); if (!c) return []; const { qs, ds } = linked(c); return [...new Set([...contactsOf(id).map(p => p.email), c.email, ...qs.map(q => q.email), ...ds.map(d => d.client_email)].map(low).filter(e => /@.+\./.test(e)))]; };
-  A.clientPeople = async () => { await ensureLoaded(); return [...contacts.map(p => ({ id: p.client_id, email: low(p.email), name: (clients.find(c => c.id === p.client_id) || {}).name, manager: p.name || '', phone: fmtPhone(p.phone) })), ...clients.map(c => ({ id: c.id, email: low(c.email), name: c.name, manager: '', phone: '' }))].filter(x => x.email && x.name); };
+  A.clientPeople = async () => { await ensureLoaded(); return [...contacts.map(p => ({ id: p.client_id, email: low(p.email), name: (clients.find(c => c.id === p.client_id) || {}).name, manager: personOf(p, clients.find(c => c.id === p.client_id) || {}), phone: fmtPhone(p.phone) })), ...clients.map(c => ({ id: c.id, email: low(c.email), name: c.name, manager: '', phone: '' }))].filter(x => x.email && x.name); };
   A.CLIENT_KINDS = KINDS;
 
   // 견적서·배차표의 업체·담당자·연락처·이메일 칸 자동 목록. 한 줄 = 담당자 한 명, 고르면 네 칸이 함께 채워짐
@@ -83,7 +98,7 @@
   A.peopleOptions = (field, client, extra, done, el) => {
     if (!loaded) ensureLoaded().then(() => { if (loaded) HFIND.refresh(el); });
     const at = {}; docs.forEach(d => { const k = clientKey(d.client); if (!at[k] || d.doc_date > at[k]) at[k] = d.doc_date; });
-    const all = clients.filter(c => c.active !== false).flatMap(c => { const ps = contactsOf(c.id); return (ps.length ? ps : [{}]).map(p => ({ name: c.name, manager: p.name || '', phone: fmtPhone(p.phone || (ps.length ? '' : c.phone)), email: p.email || (ps.length > 1 ? '' : c.email) || '' })); });
+    const all = clients.filter(c => c.active !== false).flatMap(c => { const ps = contactsOf(c.id); return (ps.length ? ps : [{}]).map(p => ({ name: c.name, manager: personOf(p, c), phone: fmtPhone(p.phone || (ps.length ? '' : c.phone)), email: p.email || (ps.length > 1 ? '' : c.email) || '' })); });
     const by = {}; all.forEach(p => (by[clientKey(p.name)] = by[clientKey(p.name)] || []).push(p));
     (extra || []).forEach(x => { const k = clientKey(x.name); if (!k) return; const ps = by[k] = by[k] || [], m = String(x.manager || '').trim(), ph = digits(x.phone), em = low(x.email);
       if (ps.length && (!(m || ph || em) || ps.some(p => (m && p.manager === m) || (ph && digits(p.phone) === ph) || (em && low(p.email) === em)))) return;
@@ -197,7 +212,7 @@
       list.map(({ c, s }) => { const p = primaryOf(c.id), n = contactsOf(c.id).length;
         return `<tr data-id="${c.id}" class="${c.active === false ? 'inactive' : ''}">
           <td><b>${esc(c.name)}</b>${['VVIP', 'VIP', '골드'].includes(s.grade) ? ' ' + vipBadge(s.grade) : ''}${dupsOf(c).length ? ' <span title="같은 업체로 보이는 거래처가 있습니다">🔁</span>' : ''}<small>${esc(c.kind)}</small></td>
-          <td>${p ? `${esc(p.name || '-')}${p.title ? ` <small class="cl-inline">${esc(p.title)}</small>` : ''}<small>${esc(fmtPhone(p.phone) || '')}${n > 1 ? ` · 외 ${n - 1}명` : ''}</small>` : '<span class="muted">-</span>'}</td>
+          <td>${p ? `${esc(p.name || p.email || '-')}${p.title ? ` <small class="cl-inline">${esc(p.title)}</small>` : ''}<small>${esc(fmtPhone(p.phone) || '')}${n > 1 ? ` · 외 ${n - 1}명` : ''}</small>` : '<span class="muted">-</span>'}</td>
           <td>${stPill(s.status)}</td>
           <td>${s.lastQuote ? dot(s.lastQuote) : '-'}</td>
           <td>${s.qs.length ? `<b>${s.qs.length}</b> → <b>${s.won}</b>건` : '-'}</td>
@@ -222,7 +237,7 @@
   A.openClient = async id => { A.openTab('clients'); await openProfile(id); };
   function renderProfile() {
     const c = prof; if (!c) return;
-    const s = stats(c), cts = contactsOf(c.id), dups = dupsOf(c);
+    const s = stats(c), cts = contactsOf(c.id), dups = dupsOf(c), pick = f => c[f] ? { v: c[f], t: '' } : { v: (cts.find(p => p[f]) || {})[f] || '', t: ' <small class="muted">담당자</small>' }, tel = pick('phone'), em = pick('email');
     $('cpTitle').textContent = c.name;
     // 자주 가는 구간·차종
     const top = (arr, n = 3) => Object.entries(arr.reduce((m, k) => { if (k) m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, n);
@@ -249,7 +264,7 @@
         <div class="cp-tags">${vipBadge(s.grade)}${stPill(s.status)}<span class="pill cl-kind">${esc(c.kind)}</span>${c.active === false ? '<span class="pill st-lost">거래 안 함</span>' : ''}</div>
         <dl class="gp-dl cp-info">
           ${row2('사업자번호', esc(c.biz_no || '-'))}${row2('대표자', esc(c.ceo || '-'))}
-          ${row2('대표 전화', c.phone ? `<a href="tel:${esc(digits(c.phone))}">${esc(fmtPhone(c.phone))}</a>` : '-')}${row2('이메일', esc(c.email || '-'))}
+          ${row2('대표 전화', tel.v ? `<a href="tel:${esc(digits(tel.v))}">${esc(fmtPhone(tel.v))}</a>${tel.t}` : '-')}${row2('이메일', em.v ? `<a href="mailto:${esc(em.v)}">${esc(em.v)}</a>${em.t}` : '-')}
           ${row2('주소', esc(c.address || '-'))}${c.memo ? row2('메모', esc(c.memo).replace(/\n/g, '<br>')) : ''}
         </dl>
       </div>
@@ -262,7 +277,7 @@
       </div>
       ${brief}
       <section class="gp-sec"><h3>👤 담당자 <small>${cts.length}명</small></h3>
-        ${cts.length ? `<ul class="gp-drivers">${cts.map(p => `<li><b>${esc(p.name || '(이름 없음)')}</b>${p.title ? `<span class="muted">${esc(p.title)}</span>` : ''}${p.is_primary ? '<span class="pill ga-reg">대표 담당</span>' : ''}${p.email ? `<a href="mailto:${esc(p.email)}" class="cp-mail">✉️ ${esc(p.email)}</a>` : ''}${p.phone ? `<a href="tel:${esc(digits(p.phone))}">📞 ${esc(fmtPhone(p.phone))}</a>` : ''}</li>`).join('')}</ul>` : '<p class="muted">등록된 담당자가 없습니다. ✏️ 정보 고치기에서 추가하세요.</p>'}
+        ${cts.length ? `<ul class="gp-drivers">${cts.map(p => `<li>${p.name || !p.email ? `<b>${esc(p.name || '(이름 없음)')}</b>` : ''}${p.title ? `<span class="muted">${esc(p.title)}</span>` : ''}${p.is_primary ? '<span class="pill ga-reg">대표 담당</span>' : ''}${p.email ? `<a href="mailto:${esc(p.email)}" class="cp-mail">✉️ ${esc(p.email)}</a>` : ''}${p.phone ? `<a href="tel:${esc(digits(p.phone))}">📞 ${esc(fmtPhone(p.phone))}</a>` : ''}</li>`).join('')}</ul>` : '<p class="muted">등록된 담당자가 없습니다. ✏️ 정보 고치기에서 추가하세요.</p>'}
       </section>
       ${s.reengage ? `<div class="cp-re">🔄 <b>작년 ${dot(s.reengage)}에 이용</b>했는데 올해는 아직 문의가 없습니다. 연락해 보고 아래 상담 기록에 남겨 두세요.</div>` : ''}
       <section class="gp-sec cp-notes"><h3>📝 상담 기록 <small>${s.ns.length}건${s.next ? ` · 다음 연락 ${dot(s.next.next_date)}` : ''}</small></h3>
@@ -397,7 +412,7 @@
     if (dl) { if (!confirm('이 상담 기록을 지울까요?')) return; if (!DEMO) { const { error } = await sb.from('client_notes').delete().eq('id', dl.dataset.ndel); if (error) { toast('삭제 실패: ' + error.message); return; } } notes = notes.filter(n => n.id !== dl.dataset.ndel); renderProfile(); render(); return; }
     const go = e.target.closest('[data-go]');
     if (go) {
-      const c = prof, p = primaryOf(c.id), info = { id: c.id, name: c.name, manager: p ? p.name || '' : '', phone: p ? fmtPhone(p.phone) : '', email: (p && p.email) || c.email || '' };
+      const c = prof, p = primaryOf(c.id), info = { id: c.id, name: c.name, manager: personOf(p, c), phone: p ? fmtPhone(p.phone) : '', email: (p && p.email) || c.email || '' };
       closeProfile();
       if (go.dataset.go === 'dispatch') { if (A.newDispatchForClient) A.newDispatchForClient(info); }
       else if (A.newDocForClient) A.newDocForClient(info, go.dataset.go);
@@ -564,6 +579,7 @@
     const have = new Set((await A.clientPeople()).map(p => p.email)), r = await A.mailSenders(n => { if (my === finding) $('cmState').textContent = `Gmail에서 찾는 중입니다. 1년 치라 2분쯤 걸립니다… 메일 ${n}건을 읽었습니다.`; });
     if (my !== finding) return;
     if (!r) { drawFind('메일을 불러오지 못했습니다. 잠시 후 다시 눌러 주세요.'); return; }
+    await A.fillContactNames(r);
     found = r.filter(x => !have.has(x.mail)).map(x => { const [on, who] = splitName(x.name), org = on || docOrg(x.docs) || x.org || ''; return { ...x, org, name: who, phone: fmtPhone(x.phone), kind: guessKind(`${org} ${x.mail}`), on: !!(org && x.sent && ((x.docs || []).length || (x.biz && x.got))) }; }).sort((a, b) => b.on - a.on || b.at.localeCompare(a.at));
     drawFind(found.length ? `메일을 주고받은 분 중 거래처에 없는 분이 ${found.filter(talked).length}명입니다. 견적서나 청구서를 보낸 곳과 버스 이야기를 나눈 곳은 미리 골라 두었습니다. 업체 이름을 확인하고 아래 버튼을 눌러 주세요.${r.miss ? ` (메일 일부 ${r.miss}묶음은 읽지 못했습니다. 나중에 한 번 더 눌러 주세요.)` : ''}` : '새로 넣을 분이 없습니다. 메일을 주고받은 분이 모두 거래처에 있습니다.');
   });

@@ -86,6 +86,7 @@
       if (!r.ok || !Array.isArray(r.mails)) throw new Error(r.error || '응답 오류');
       if (d.error || b.error) throw (d.error || b.error);
       rows = r.mails.map(m => ({ ...m, name: String(m.name || '').replace(/^[\\"\s]+|[\\"\s]+$/g, '') })); done = Object.fromEntries(d.data.map(x => [x.thread_id, x.last_at]));
+      if (A.fillContactNames) A.fillContactNames(rows).catch(e => console.warn('contact name', e));   // 이름 없던 담당자는 메일에 온 이름으로
       people = c; made = Object.fromEntries(b.data.map(x => [x.mail_thread, x.id]));
       state = 'ok'; at = Date.now();
     } finally { clearTimeout(timer); }
