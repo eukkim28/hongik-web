@@ -319,7 +319,7 @@
       { k: two ? '가는 편' : '경로', stops: legs['가는 편'] },
       ...(two ? [{ k: '돌아오는 편', stops: legs['돌아오는 편'] }] : []),
       { k: '인원', v: `${q.passengers || '-'}명` + (window.HRECEIPT.aids(q) ? ` (${window.HRECEIPT.aids(q)})` : '') },
-      { k: '희망 차량', v: q.vehicle_type ? q.vehicle_type + (q.vehicle_count ? (q.vehicle_type.includes('대 +') ? ` · 모두 ${q.vehicle_count}대` : ` · ${q.vehicle_count}대`) : '') : '추천 요청' + (q.vehicle_count ? ` · ${q.vehicle_count}대` : '') },
+      { k: '희망 차량', v: q.vehicle_type ? window.HRECEIPT.carName(q.vehicle_type) + (q.vehicle_count ? (q.vehicle_type.includes('대 +') ? ` · 모두 ${q.vehicle_count}대` : ` · ${q.vehicle_count}대`) : '') : '추천 요청' + (q.vehicle_count ? ` · ${q.vehicle_count}대` : '') },
       { k: '이메일', v: q.email }, { k: '요청사항', v: q.message }, { k: '들어온 곳', v: SOURCE(q.source) },
     ].filter(x => x.stops || x.v);
     $('dInfo').innerHTML = window.HRECEIPT.html(rows);
@@ -514,7 +514,7 @@
       `경로: ${q.origin} → ${q.destination}${q.waypoints ? ` (경유: ${q.waypoints})` : ''}`,
       ...routeRows(q).filter(r => r[1] && r[0] !== '경유지').map(([k, v]) => `${k}: ${String(v).replace(/\n/g, ' / ')}`),
       `인원: ${q.passengers || '-'}명${window.HRECEIPT.aids(q) ? ` (${window.HRECEIPT.aids(q)})` : ''}`,
-      `차량: ${q.vehicle_type || '추천 요청'}${q.vehicle_count ? ` ${q.vehicle_count}대` : ''}`,
+      `차량: ${window.HRECEIPT.carName(q.vehicle_type) || '추천 요청'}${q.vehicle_count ? ` ${q.vehicle_count}대` : ''}`,
       q.message ? `요청사항: ${q.message}` : '',
     ].filter(Boolean).join('\n');
     try { await navigator.clipboard.writeText(text); toast('요약을 복사했습니다. 카톡에 붙여넣으세요.'); }
@@ -673,7 +673,7 @@
     const ago = m => new Date(Date.now() - m * 60000).toISOString();
     return [
       { id: '1', ref_code: 'Q260930-1024', created_at: ago(12), status: 'new', service: '기업 전세', trip_type: '왕복', depart_date: day(21), return_date: day(22), depart_time: '08:00', origin: '서울 강남구 테헤란로 본사', destination: '강원 평창 리조트', passengers: 130, wheelchairs: 0, vehicle_type: '우등 4대 + 대형 1대', vehicle_count: null, org_name: '(예시) 한빛테크', org_dept: '인사팀', contact_name: '김민지', phone: '01012345678', email: 'hr@example.com', message: '1박 2일 워크숍입니다. 짐이 많아요.', source: 'web' },
-      { id: '2', ref_code: 'Q260930-5531', created_at: ago(95), status: 'new', service: '휠체어 리프트', trip_type: '왕복', depart_date: day(9), depart_time: '09:30', origin: '마포구 장애인복지관', destination: '인천 을왕리', passengers: 24, wheelchairs: 5, route: { power_chairs: 2, guide_dogs: 1 }, vehicle_type: '휠체어 리프트', org_name: '(예시) 마포복지관', contact_name: '이정훈', phone: '0231234567', message: '전동휠체어 2대 포함', source: 'fleet:lift-standard' },
+      { id: '2', ref_code: 'Q260930-5531', created_at: ago(95), status: 'new', service: '휠체어 리프트', trip_type: '왕복', depart_date: day(9), depart_time: '09:30', origin: '마포구 장애인복지관', destination: '인천 을왕리', passengers: 24, wheelchairs: 2, route: { able_people: 19, disabled_people: 5, power_chairs: 2, guide_dogs: 1 }, vehicle_type: '우등 리프트', org_name: '(예시) 마포복지관', contact_name: '이정훈', phone: '0231234567', message: '전동휠체어 2대 포함', source: 'fleet:lift-standard' },
       { id: '3', ref_code: 'Q260929-8812', created_at: ago(1500), status: 'contacted', service: '통근·통학 셔틀', trip_type: '정기 운행', depart_date: day(30), return_date: day(395), depart_time: '07:20', return_time: '18:10', origin: '일산 대화역', destination: '파주 LCD 산업단지', waypoints: '주엽역 07:35', route: { origin: { name: '일산 대화역', address: '경기 고양시 일산서구 중앙로 1569', detail: '5번 출구 앞 버스정류장 뒤쪽', time: '07:20' }, destination: { name: '파주 LCD 산업단지', address: '경기 파주시 월롱면 엘지로 245', time: '18:10' }, waypoints: [{ name: '주엽역', address: '경기 고양시 일산서구 중앙로 1430', time: '07:35', fixed: true }], arrive_by: '08:20', return_arrive_by: '19:20', return_waypoints: [{ name: '주엽역', address: '경기 고양시 일산서구 중앙로 1430', time: '18:40' }], return_waypoints_text: '주엽역 18:40', return_destination: { name: '일산 마두역', address: '경기 고양시 일산동구 중앙로 1180' }, return_destination_text: '일산 마두역', regular: { mode: '왕복', days: '월화수목금' } }, passengers: 40, wheelchairs: 0, vehicle_type: '대형', vehicle_count: 2, org_name: '(예시) 파주정밀', contact_name: '박서준', phone: '01098765432', admin_memo: '월 단가 문의, 다음주 재통화', source: 'web' },
       { id: '4', ref_code: 'Q260926-3307', created_at: ago(6000), status: 'quoted', service: 'VIP 의전·행사', trip_type: '편도', depart_date: day(5), depart_time: '17:00', origin: '인천공항 T2', destination: '서울 신라호텔', passengers: 18, wheelchairs: 0, vehicle_type: '리무진', org_name: '(예시) 국제학회 사무국', contact_name: 'Olivia Kim', phone: '01055556666', email: 'office@example.org', source: 'web' },
       { id: '5', ref_code: 'Q260920-9981', created_at: ago(14000), status: 'won', service: '관광·여행', trip_type: '왕복', depart_date: day(-3), origin: '고양시청', destination: '설악산', passengers: 44, wheelchairs: 0, contact_name: '최영자', phone: '01011112222', admin_memo: '계약 완료 · 대형 1대', source: 'web' },

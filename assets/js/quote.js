@@ -51,12 +51,28 @@
   // 통근·통학 셔틀은 정기 운행으로 시작
   if (checked('service') === '통근·통학 셔틀') form.querySelector('input[name="trip_type"][value="정기 운행"]').checked = true;
 
-  // 휠체어 인원 칸: 리프트 서비스/차량을 고르면 표시
+  // 차량 안내에서 리프트 버스를 보고 온 경우 종류까지 미리 선택
+  const LIFT = { 'lift-premium': '우등', 'lift-standard': '대형', 'lift-mid': '중형' };
+  if (LIFT[v]) form.querySelector(`input[name="lift_type"][value="${LIFT[v]}"]`).checked = true;
+
+  // 장애인·전동 휠체어·안내견 칸: 리프트 서비스/차량을 고르면 표시
   let autoLift = false;   // 1번에서 리프트를 골라 희망 차량이 저절로 채워졌는지
   let autoAid = false;    // 리프트를 골라 휠체어·안내견 칸이 저절로 열렸는지
-  const AID = ['wheelchairs', 'power_chairs', 'guide_dogs'];
+  const AID = ['able_people', 'disabled_people', 'power_chairs', 'guide_dogs'];
   const aidNum = id => $('aidOn').checked ? Math.max(0, parseInt($(id).value, 10) || 0) : 0;
-  const chairs = () => Math.max(aidNum('wheelchairs'), aidNum('power_chairs'));   // 전동만 적어도 휠체어 인원으로 셈
+  const chairs = () => aidNum('power_chairs');
+  // 비장애인 + 장애인 = 탑승 인원. 하나를 적으면 나머지가 저절로 채워짐 (탑승 인원을 비워 두었으면 둘을 더해 채움)
+  let autoTotal = false;
+  function splitPeople(src) {
+    const T = $('passengers'), A = $('able_people'), D = $('disabled_people'), n = e => (e.value.trim() === '' ? null : Math.max(0, parseInt(e.value, 10) || 0));
+    if (src === T) { autoTotal = false; if (n(D) !== null) src = D; else if (n(A) !== null) src = A; else return; }
+    const other = src === A ? D : A;
+    if (autoTotal || n(T) === null) {
+      const both = n(A) !== null && n(D) !== null;
+      if (both || autoTotal) { T.value = both ? n(A) + n(D) || '' : ''; autoTotal = both; combo = null; if (both) fieldError(T, ''); }
+    } else other.value = n(src) === null || n(src) > n(T) ? '' : n(T) - n(src);
+    fieldError(D, '');
+  }
   function syncWheelchair() {
     const lift = checked('service') === '휠체어 리프트' || $('vehicle_type').value === '휠체어 리프트';
     if (lift && !$('aidOn').checked) { $('aidOn').checked = autoAid = true; }
@@ -67,11 +83,12 @@
   }
   $('aidOn').addEventListener('change', () => {
     autoAid = false; $('aidFields').hidden = !$('aidOn').checked;
-    if ($('aidOn').checked) { if (chairs() && !$('vehicle_type').value) { $('vehicle_type').value = '휠체어 리프트'; autoLift = true; } $('wheelchairs').focus(); }
+    if ($('aidOn').checked) { if (chairs() && !$('vehicle_type').value) { $('vehicle_type').value = '휠체어 리프트'; autoLift = true; } $('able_people').focus(); }
     else if (autoLift && checked('service') !== '휠체어 리프트') { $('vehicle_type').value = ''; autoLift = false; }
     syncHint();
   });
-  AID.forEach(id => $(id).addEventListener('input', () => {
+  AID.forEach(id => $(id).addEventListener('input', e => {
+    if (id.endsWith('_people')) splitPeople(e.target);
     const lift = checked('service') === '휠체어 리프트';
     if (chairs() && !$('vehicle_type').value) { $('vehicle_type').value = '휠체어 리프트'; autoLift = true; }
     else if (!chairs() && autoLift && !lift) { $('vehicle_type').value = ''; autoLift = false; }
@@ -294,13 +311,14 @@
   }
   function syncHint() {
     const n = parseInt($('passengers').value, 10), ok = n >= 1 && n <= 5000, lift = isLift();
+    $('liftField').hidden = $('vehicle_type').value !== '휠체어 리프트';
     $('busPlan').hidden = !ok || lift;
     $('busHint').hidden = !ok || !lift;
     const mixing = ok && !lift && $('vehicle_type').value === COMBO;
     $('vehicle_count').readOnly = mixing;   // 조합은 아래 − ＋ 로 바꿈 (합계가 저절로 들어감)
     if (mixing) autoCount = true;
     if (!ok) return;
-    if (lift) { $('busHint').textContent = '리프트 버스는 휠체어 이용 인원에 따라 좌석 수가 달라집니다. 인원을 확인한 뒤 차량과 대수를 안내해 드립니다.'; return; }
+    if (lift) { $('busHint').textContent = '리프트 버스는 전동 휠체어 대수에 따라 일반 좌석 수가 달라집니다. 확인한 뒤 차량과 대수를 안내해 드립니다.'; return; }
     const list = plans(n), cur = $('vehicle_type').value, hit = list.find(x => x.type === cur);
     if (autoCount && hit) $('vehicle_count').value = hit.count;
     $('busPlan').innerHTML = `<p class="q-plan-title"><b>${n.toLocaleString()}명</b> 기준 필요 대수</p>
@@ -338,6 +356,7 @@
   // 조합은 '우등 2대 + 대형 1대'처럼 구체적으로 보냄
   function vehicleTypeOut() {
     const t = val('vehicle_type'), n = parseInt(val('passengers'), 10);
+    if (t === '휠체어 리프트' && checked('lift_type')) return `${checked('lift_type')} 리프트`;   // 우등 리프트 · 대형 리프트 · 중형 리프트
     return t === COMBO && n >= 1 ? comboText(curCombo(n)) : t;
   }
   form.addEventListener('change', e => {
@@ -351,8 +370,8 @@
     }
     if (e.target.name === 'trip_type' || e.target.name === 'reg_mode') syncTrip();
   });
-  $('passengers').addEventListener('input', () => { combo = null; syncHint(); });   // 인원이 바뀌면 조합도 다시 추천
-  syncWheelchair(); syncTrip();
+  $('passengers').addEventListener('input', e => { combo = null; splitPeople(e.target); syncHint(); });   // 인원이 바뀌면 조합도 다시 추천
+  syncWheelchair(); syncTrip(); syncHint();
 
   // 연락처 자동 하이픈
   $('phone').addEventListener('input', e => {
@@ -398,6 +417,11 @@
       fieldError($(id), bad ? msg : '');
       if (bad) errs.push($(id));
     });
+    if ($('aidOn').checked && $('passengers').value) {
+      const a = aidNum('able_people'), d = aidNum('disabled_people'), bad = (a || d) && a + d !== +$('passengers').value;
+      fieldError($('disabled_people'), bad ? '비장애인과 장애인을 더한 수가 탑승 인원과 다릅니다' : '');
+      if (bad) errs.push($('disabled_people'));
+    }
     if (checked('trip_type') === '왕복') {
       const bad = !$('return_date').value && !sameDay();
       fieldError($('return_date'), bad ? '복귀일을 고르거나 당일 왕복을 눌러 주세요' : '');
@@ -469,6 +493,7 @@
       ...(vid('arrive_by') ? { arrive_by: vid('arrive_by') } : {}),
       ...(back && vid('return_arrive_by') ? { return_arrive_by: vid('return_arrive_by') } : {}),
       return_waypoints_text: stopsText(rwps),
+      ...(aidNum('disabled_people') ? { able_people: aidNum('able_people'), disabled_people: aidNum('disabled_people') } : {}),
       ...(aidNum('power_chairs') ? { power_chairs: aidNum('power_chairs') } : {}),
       ...(aidNum('guide_dogs') ? { guide_dogs: aidNum('guide_dogs') } : {}),
       ...(backEndOther() ? { return_destination: { name: vid('back_end_name'), address: vid('back_end_addr'), detail: vid('back_end_detail') }, return_destination_text: vid('back_end_name') || vid('back_end_addr') } : {}),

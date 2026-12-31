@@ -15,10 +15,10 @@
   // 견적 문의 한 건 → 접수증 줄 (접수 직후 화면과 '견적 확인하기'가 같이 씀)
   // q: submit_quote_request에 보낸 값 또는 lookup_quote가 돌려준 값. confirmed_times가 있으면 확정 시간을 보여 줌
   const dayFull = d => { const [y, m, n] = String(d).slice(0, 10).split('-').map(Number); return `${y}년 ${m}월 ${n}일(${'일월화수목금토'[new Date(y, m - 1, n).getDay()]})`; };
-  // 휠체어 6명 · 전동 휠체어 3대 · 안내견 1마리 (DB의 quote_aids_text와 같은 글)
+  // 비장애인 25명 · 장애인 5명 · 전동 휠체어 3대 · 안내견 1마리 (DB의 quote_aids_text와 같은 글)
   function aids(q) {
-    const t = q.route || {}, w = +q.wheelchairs || 0, p = +t.power_chairs || 0, d = +t.guide_dogs || 0;
-    return [w > 0 ? `휠체어 ${w}명` : '', p > 0 ? `전동 휠체어 ${p}대` : '', d > 0 ? `안내견 ${d}마리` : ''].filter(Boolean).join(' · ');
+    const t = q.route || {}, w = +q.wheelchairs || 0, p = +t.power_chairs || 0, d = +t.guide_dogs || 0, a = +t.able_people || 0, x = +t.disabled_people || 0;
+    return [x > 0 && a > 0 ? `비장애인 ${a}명` : '', x > 0 ? `장애인 ${x}명` : '', w > 0 && !p ? `휠체어 ${w}명` : '', p > 0 ? `전동 휠체어 ${p}대` : '', d > 0 ? `안내견 ${d}마리` : ''].filter(Boolean).join(' · ');
   }
   const carName = c => /리프트$/.test(c || '') ? `${c} 버스` : c || '';   // 견적서에는 '리프트 버스'로 적음
   function rowsFrom(q) {

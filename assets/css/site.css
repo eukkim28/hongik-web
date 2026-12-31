@@ -522,7 +522,14 @@ p { text-wrap: pretty; }
 .q-aid { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 16px; font-weight: 700; color: var(--ink); cursor: pointer; }
 .q-aid:has(input:checked) { border-color: var(--blue); background: var(--blue-soft); }
 .q-aid input { width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--blue); }
-.q-aid-grid { margin-top: 16px; }
+.q-grid.q-aid-grid { margin-top: 16px; grid-template-columns: repeat(4, 1fr); }
+.q-lift { margin-top: 20px; }
+.q-lift[hidden] { display: none; }
+.q-lift-t { margin: 0 0 8px; font-size: 15px; font-weight: 700; color: var(--ink); }
+.q-lift-t small { font-weight: 500; color: var(--muted); }
+.q-options.q-lift-opts { grid-template-columns: repeat(4, 1fr); }
+.q-lift-opts .q-opt span { padding: 13px 14px; }
+@media (max-width: 960px) { .q-grid.q-aid-grid, .q-options.q-lift-opts { grid-template-columns: 1fr 1fr; } }
 .q-aid-grid[hidden] { display: none; }
 .q-hint { margin: 18px 0 0; padding: 12px 16px; border-radius: 10px; background: var(--blue-soft); color: #173AA8; font-size: 14.5px; font-weight: 600; }
 .q-hint[hidden] { display: none; }

@@ -680,7 +680,7 @@
     const cf = q.confirmed || {}, ct = cf.times || {}, rt = q.route || {};   // 확정한 운행 시간이 있으면 그것을 씀
     const d = blankDoc('estimate');
     d.client = q.org_name || q.contact_name || ''; d.client_manager = q.org_name ? [q.org_dept, q.contact_name].filter(Boolean).join(' ') : ''; d.client_phone = fmtPhone(q.phone); d.client_email = String(q.email || '').trim(); d.mail_thread = q.mail_thread || null; d.quote_id = q.id; d.client_id = q.client_id || null;
-    const car = q.vehicle_type === '휠체어 리프트' ? '리프트 버스' : (q.vehicle_type || '');
+    const car = q.vehicle_type === '휠체어 리프트' ? '리프트 버스' : carName(q.vehicle_type);
     const route = `${q.origin} → ${q.destination}${q.trip_type === '왕복' ? ' (왕복)' : q.trip_type === '편도' ? ' (편도)' : ''}`;
     const far = q.return_date && q.return_date.slice(0, 4) !== String(q.depart_date).slice(0, 4), yd = s => s.split('-').map(Number).join('.');   // 해가 바뀌면 연도까지
     const when = far ? `${yd(q.depart_date)}~${yd(q.return_date)}` : md(q.depart_date) + (q.return_date && q.return_date !== q.depart_date ? `~${md(q.return_date)}` : '');
