@@ -279,6 +279,7 @@
       <section class="gp-sec"><h3>👤 담당자 <small>${cts.length}명</small></h3>
         ${cts.length ? `<ul class="gp-drivers">${cts.map(p => `<li>${p.name || !p.email ? `<b>${esc(p.name || '(이름 없음)')}</b>` : ''}${p.title ? `<span class="muted">${esc(p.title)}</span>` : ''}${p.is_primary ? '<span class="pill ga-reg">대표 담당</span>' : ''}${p.email ? `<a href="mailto:${esc(p.email)}" class="cp-mail">✉️ ${esc(p.email)}</a>` : ''}${p.phone ? `<a href="tel:${esc(digits(p.phone))}">📞 ${esc(fmtPhone(p.phone))}</a>` : ''}</li>`).join('')}</ul>` : '<p class="muted">등록된 담당자가 없습니다. ✏️ 정보 고치기에서 추가하세요.</p>'}
       </section>
+      <section class="gp-sec"><h3>📎 받은 서류 <small>사업자등록증·고유번호증, 명함</small></h3><div id="cpFiles"></div></section>
       ${s.reengage ? `<div class="cp-re">🔄 <b>작년 ${dot(s.reengage)}에 이용</b>했는데 올해는 아직 문의가 없습니다. 연락해 보고 아래 상담 기록에 남겨 두세요.</div>` : ''}
       <section class="gp-sec cp-notes"><h3>📝 상담 기록 <small>${s.ns.length}건${s.next ? ` · 다음 연락 ${dot(s.next.next_date)}` : ''}</small></h3>
         <div class="cn-form">
@@ -310,7 +311,10 @@
         ${ev.length ? `<ul class="cl-timeline">${evShow.map(e => `<li><time>${dot(e.d)}</time><div>${e.html}${e.go ? ` <button type="button" class="a-btn sm" ${e.go}>열기</button>` : ''}${e.mail && A.mailUrl ? ` <a class="a-btn sm" href="${A.mailUrl(e.mail)}" target="_blank" rel="noopener">요청 메일</a>` : ''}</div></li>`).join('')}</ul>${ev.length > evShow.length ? `<button type="button" class="a-btn" id="cpMore">더 보기 (${ev.length - evShow.length}건)</button>` : ''}` : '<p class="muted">아직 기록이 없습니다.</p>'}
       </section>`;
     fillMails(c.id);
+    if (A.files) A.files.section($('cpFiles'), { clientId: c.id });
   }
+  A.clientById = id => clients.find(x => x.id === id);
+  A.patchClient = (id, f) => { const c = A.clientById(id); if (!c) return; Object.assign(c, f); if (prof && prof.id === id && !$('clProfile').hidden) { renderProfile(); } };
   // 주고받은 메일: 누르면 Gmail의 그 메일이 열림. 내용은 저장하지 않고 볼 때마다 읽어 옴
   async function fillMails(id, force) {
     const el = $('cpMails'); if (!el || !A.clientMails) return;
@@ -473,8 +477,10 @@
     if (e.target.closest('.ct-del')) { e.target.closest('.cl-ct').remove(); return; }
     if (e.target.id === 'ceDelete' && edit && edit.row) {
       const s = stats(edit.row);
-      if (!confirm(`"${edit.row.name}" 거래처를 삭제할까요?${s.qs.length || s.rs.length ? `\n\n견적 ${s.qs.length}건·운행 ${s.runDates.length}일 기록은 지워지지 않고 연결만 끊깁니다. 거래를 안 하는 업체면 삭제 대신 "거래 중" 체크만 해제하세요.` : ''}`)) return;
+      if (!confirm(`"${edit.row.name}" 거래처를 삭제할까요?${s.qs.length || s.rs.length ? `\n\n견적 ${s.qs.length}건·운행 ${s.runDates.length}일 기록은 지워지지 않고 연결만 끊깁니다. 거래를 안 하는 업체면 삭제 대신 "거래 중" 체크만 해제하세요.` : ''}\n\n이 거래처에 보관한 서류(사업자등록증·명함)가 있으면 함께 지워집니다.`)) return;
+      const files = A.files ? await A.files.list({ clientId: edit.row.id }).catch(() => []) : [];
       if (!DEMO) { const { error } = await sb.from('company_clients').delete().eq('id', edit.row.id); if (error) { toast('삭제 실패: ' + error.message); return; } }
+      if (files.length) { try { await A.files.drop(files); } catch (x) { toast('서류 파일은 지우지 못했습니다: ' + x.message); } }
       clients = clients.filter(x => x.id !== edit.row.id); contacts = contacts.filter(x => x.client_id !== edit.row.id);
       closeEditor(); render(); toast('삭제했습니다.');
     }

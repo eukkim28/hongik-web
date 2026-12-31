@@ -59,6 +59,14 @@
     $('ckNote').textContent = '';
     R.actions($('ckActions'), $('ckNote'), { code: q.ref_code, at: R.dayFull(kst), rows: [...money, ...rows],
       ...(est ? { title: '견적 안내', foot: '온라인 확인용 견적 안내입니다. 직인이 있는 견적서가 필요하시면 담당자에게 말씀해 주세요.' } : {}) });
+    // 서류 보내기: 회사·단체이고 상담이 끝나지 않은 문의만
+    $('ckDocs').hidden = lost || !q.org_name;
+    if (!$('ckDocs').hidden) {
+      const box = document.createElement('div'), b = $('ckDocsBtn'); $('ckDocsBox').replaceChildren(box);
+      const files = window.HDOCS.mount(box, { have: q.docs || [], onChange: () => { b.hidden = !files.kinds().length; } });
+      b.hidden = true; b.disabled = false; b.textContent = '서류 보내기';
+      b.onclick = async () => { if (files.busy()) return; b.disabled = true; b.textContent = '보내는 중…'; await files.send(q.ref_code, q.phone, 'check'); b.disabled = false; b.textContent = '서류 보내기'; };
+    }
     $('ckForm').hidden = true; $('ckResult').hidden = false;
     $('ckResult').focus({ preventScroll: true }); $('ckResult').scrollIntoView({ block: 'start' });
   }

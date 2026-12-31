@@ -185,6 +185,14 @@
   });
 
   // ---------- 상세 ----------
+  // 받은 서류: 이 문의에 붙은 것과 이 거래처가 전에 보낸 것
+  let qFiles = [];
+  async function paintFiles(q) {
+    qFiles = []; const F = window.HADMIN.files; if (!F) return;
+    $('dFilesCard').hidden = !q.org_name;
+    const xs = await F.section($('dFiles'), { clientId: q.client_id, quoteId: q.id });
+    if (current === q) { qFiles = xs; $('dFilesCard').hidden = !q.org_name && !xs.length; }
+  }
   function openDrawer(id) {
     current = quotes.find(q => q.id === id);
     if (!current) return;
@@ -201,7 +209,7 @@
     paintInfo();
     paintTimes();
     $('dMemo').value = q.admin_memo || '';
-    qDocs = []; loadQuoteDocs(q); if (window.HADMIN.loadDocs) window.HADMIN.loadDocs();
+    paintFiles(q); qDocs = []; loadQuoteDocs(q); if (window.HADMIN.loadDocs) window.HADMIN.loadDocs();
     syncSteps();
     if ($('drawer').hidden) history.pushState({ quote: q.id }, '');   // 휴대폰·브라우저 '뒤로'로 목록에 돌아가게
     $('drawer').hidden = false;
@@ -521,10 +529,11 @@
     catch { toast('복사하지 못했습니다. 다시 눌러 주세요.'); }
   });
   $('deleteBtn').addEventListener('click', async () => {
-    if (!current || !confirm(`${current.ref_code} 문의를 삭제할까요?\n삭제하면 되돌릴 수 없습니다.`)) return;
+    if (!current || !confirm(`${current.ref_code} 문의를 삭제할까요?\n삭제하면 되돌릴 수 없습니다.${qFiles.length ? (current.client_id ? '\n받은 서류는 거래처에 남습니다.' : '\n받은 서류도 함께 지워집니다.') : ''}`)) return;
     if (!DEMO) {
       const { error } = await sb.from('quote_requests').delete().eq('id', current.id);
       if (error) { flash($('dMsg'), '삭제 실패: ' + error.message, false); return; }
+      if (!current.client_id && qFiles.length) { try { await window.HADMIN.files.drop(qFiles); } catch (e) { toast('서류 파일은 지우지 못했습니다: ' + e.message); } }
     }
     quotes = quotes.filter(q => q !== current);
     closeDrawer(); render(); toast('삭제했습니다.');

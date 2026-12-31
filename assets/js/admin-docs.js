@@ -89,7 +89,7 @@
 
   // ---------- 편집 ----------
   function openDoc(d) {
-    openR = -1; doc = d; if (!Array.isArray(doc.items) || !doc.items.length) doc.items = [blankItem()];
+    fileKey = ''; askSet = false; openR = -1; doc = d; if (!Array.isArray(doc.items) || !doc.items.length) doc.items = [blankItem()];
     dirty = false;
     $('dcList').hidden = true; $('dcEdit').hidden = false;
     $('dc_client').value = doc.client || ''; $('dc_manager').value = doc.client_manager || '';
@@ -418,9 +418,23 @@
   let briefKey = '', briefTimer = 0;
   const pastOf = () => { const k = A.clientKey ? A.clientKey(doc.client) : ''; return k.length < 2 ? [] : docs.filter(d => d.id !== doc.id && A.clientKey(d.client) === k); };
   const longD = s => `${+s.slice(0, 4)}년 ${+s.slice(5, 7)}월 ${+s.slice(8, 10)}일`;
+  // 받은 서류와 '메일에 서류 요청 문구 넣기' (직접 켜고 끄면 그대로 둠)
+  let fileKey = '', askSet = false;
+  async function paintFiles(cid, force) {
+    const F = A.files, person = doc && doc.quote_id && A.quoteList && (A.quoteList().find(q => q.id === doc.quote_id) || {}).org_name === null; if (!F) return;
+    const key = doc ? '|' + cid : ''; if (key === fileKey && !force) return; if (key !== fileKey && fileKey.length > 1) askSet = false; fileKey = key;
+    $('dcFiles').hidden = !cid; F.section($('dcFiles'), { clientId: cid, compact: true });
+    $('dcAskBox').hidden = !doc; if (!doc) return;
+    const a = person ? { on: false, why: '개인 손님입니다.' } : await F.ask(cid).catch(() => ({ on: false, why: '서류를 받았는지 확인하지 못했습니다.' })); if (fileKey !== key) return;
+    if (!askSet) $('dcAsk').checked = a.on;
+    $('dcAskWhy').textContent = a.why;
+  }
+  $('dcAsk').addEventListener('change', () => { askSet = true; });
+  document.addEventListener('admin:files-changed', () => { if (doc) paintFiles(fileKey.slice(1), true); });
   function paintBrief() {
     const el = $('dcBrief'), xs = doc ? pastOf() : [], est = xs.filter(d => d.type === 'estimate'), last = est[0] || xs[0], c = doc && clients.find(x => A.clientKey && A.clientKey(x.name) === A.clientKey(doc.client));
     const cid = (c && c.id) || (last && last.client_id) || '';
+    paintFiles(doc ? cid : '');
     if (!doc || (!last && !cid)) { el.hidden = true; el.innerHTML = ''; briefKey = ''; return; }
     el.hidden = false;
     const old = $('dcBriefMail'), key = cid + '|' + (last ? last.id : ''); if (key === briefKey && old) return;   // 같은 업체면 다시 그리지 않음
@@ -596,7 +610,7 @@
 
   // ---------- 이메일로 보내기: 받는 사람·제목·본문·PDF를 채운 Gmail 초안. 발송은 사람이 직접 누름 ----------
   const OUR_MAIL = 'hongiktour@gmail.com';
-  function mailText(d, q) {
+  function mailText(d, q, ask) {
     const t = docName(d), it = d.items.filter(i => i.dest || num(i.price)), mg = (d.client_manager || '').trim(), who = [d.client, /(실|팀|부|과|처|국|센터|담당)$/.test(mg) ? mg.replace(/ ?담당$/, '') + ' 담당자' : mg || '담당자'].filter(Boolean).join(' ');
     const oneDay = s => /^\d{1,2}\/\d{1,2}(\s*~\s*\d{1,2}\/\d{1,2})?(, |$)/.test(s);
     const uniq = f => [...new Set(it.map(f).filter(Boolean))].join(', ');
@@ -607,7 +621,7 @@
         uniq(i => i.d) ? `■ ${oneDay(uniq(i => i.d)) ? '운행일' : '운행 기간'}: ${uniq(i => i.d)}` : '', uniq(i => i.dest) ? `■ 구간: ${uniq(i => i.dest)}` : '', cars ? `■ 차량: ${cars}` : '', `■ 합계: ${comma(total(d))}원`,
         q && q.ref_code ? `■ 접수번호: ${q.ref_code}` : '', '',
         d.type === 'estimate' ? '내용을 확인하시고 진행 여부를 알려 주시면 차량을 준비하겠습니다.\n일정이나 인원이 바뀌었거나 궁금하신 점이 있으시면 이 메일에 회신하시거나 02-3141-8500으로 연락 주세요.' : '궁금하신 점이 있으시면 이 메일에 회신하시거나 02-3141-8500으로 연락 주세요.',
-        '', '감사합니다.', '', '홍익관광복지재단 드림', '대표전화 02-3141-8500', OUR_MAIL].filter((l, i, a) => l || a[i - 1]).join('\n'),
+        ...(ask ? ['', ask] : []), '', '감사합니다.', '', '홍익관광복지재단 드림', '대표전화 02-3141-8500', OUR_MAIL].filter((l, i, a) => l || a[i - 1]).join('\n'),
     };
   }
   const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
@@ -619,13 +633,15 @@
     const w = window.open('', '_blank');
     if (w) { w.document.title = '메일 준비 중'; w.document.body.style.cssText = 'font:600 18px sans-serif;padding:48px;color:#0F1B33'; w.document.body.textContent = 'Gmail에 메일을 준비하는 중입니다…'; }
     const go = url => { if (w && !w.closed) { w.opener = null; w.location.href = url; } else toast('새 창이 막혔습니다. 주소창 오른쪽에서 팝업을 허용하고 다시 눌러 주세요.'); };
-    let blob, q = null;
+    let blob, q = null, ask = '';
     try {
+      if (A.files) { const a = await A.files.ask(d.client_id).catch(() => ({ on: false })), on = doc === d ? $('dcAsk').checked : a.on; if (on) ask = A.files.askText(a.card); }
       if (d.quote_id && !DEMO) { const r = await sb.from('quote_requests').select('email,ref_code').eq('id', d.quote_id).maybeSingle(); q = r.data; }
       blob = await pdfOf(pagesOf(d));
     } catch (e) { if (w) w.close(); toast('PDF를 만들지 못했습니다. 인쇄 · PDF 버튼으로 저장해 주세요.'); return; }
-    const { subject, body } = mailText(d, q), to = d.client_email || (q && q.email) || '', filename = `홍익관광복지재단 ${docName(d)} ${d.client} ${d.doc_date}.pdf`.replace(/[\\/:*?"<>|]/g, ' ');
+    const { subject, body } = mailText(d, q, ask), to = d.client_email || (q && q.email) || '', filename = `홍익관광복지재단 ${docName(d)} ${d.client} ${d.doc_date}.pdf`.replace(/[\\/:*?"<>|]/g, ' ');
     const user = encodeURIComponent(OUR_MAIL);
+    if (ask) A.files.asked(d.client_id);   // 다음 메일에는 저절로 넣지 않음
     if (mailCfg && mailCfg.url && !DEMO) {
       try {
         // text/plain: Apps Script는 사전 확인(preflight) 요청을 받지 못하므로 단순 요청으로 보냄

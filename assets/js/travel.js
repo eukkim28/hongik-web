@@ -22,6 +22,19 @@
         </div>
       </a>`;
 
+  // 기차여행: 업무협약을 맺은 홍익관광개발 홈페이지로 연결 (예약·결제는 그쪽에서 함). 제휴 전용 주소를 받으면 TRAIN_URL만 바꾸면 됨
+  const TRAIN_URL = 'https://www.ktxtour.co.kr/';
+  const TRAIN = `
+      <a class="trip reveal" href="${TRAIN_URL}" target="_blank" rel="noopener">
+        <div class="trip-img"><img src="assets/img/travel-ktx-boarding-v4.webp" alt="기차역 앞에서 전용버스로 이동하는 여행객들" loading="lazy" /></div>
+        <div class="trip-body">
+          <span class="trip-meta">기차여행 · 당일 · 숙박</span>
+          <h3>KTX·SRT 기차여행</h3>
+          <p>업무협약을 맺은 홍익관광개발 홈페이지에서 일정과 요금을 보고 바로 예약하실 수 있습니다.</p>
+          <div class="trip-foot"><span class="trip-price-sm">예약·결제: 홍익관광개발</span><span class="link-arrow">상품 보기</span></div>
+        </div>
+      </a>`;
+
   function card(p) {
     return `
       <a class="trip reveal${ended(p) ? ' is-ended' : ''}" href="trip.html?p=${encodeURIComponent(p.slug)}">
@@ -52,7 +65,8 @@
   const daysOf = p => { const m = /(\d+)\s*박/.exec(p.duration || ''); return m ? `${m[1]}박 ${+m[1] + 1}일` : '당일'; };
   // 시즌이 끝난 상품은 숨기지 않고 [시즌종료]로 표시해 뒤로 보냄
   const byOpen = rows => [...rows.filter(p => !ended(p)), ...rows.filter(ended)];
-  const PIN_INFO = { category: '바다·섬', duration: '당일' };
+  // 맨 앞에 고정하는 카드. any = 계절·기간을 골라도 항상 나옴
+  const PINS = [{ category: '바다·섬', duration: '당일', html: PINNED }, { category: '기차여행', any: true, html: TRAIN }];
 
   async function list() {
     const box = $('travelList');
@@ -60,7 +74,7 @@
       .order('sort_order').order('created_at', { ascending: false });
     box.setAttribute('aria-busy', 'false');
     const all = error || !data ? [] : byOpen(data);
-    const withPin = [PIN_INFO, ...all];
+    const withPin = [...PINS, ...all];
     const ORDER = ['꽃·축제', '바다·섬', '산·자연', '역사·문화', '기차여행'];
     const rank = c => (ORDER.indexOf(c) + 1 || 99);
     const cats = [...new Set(withPin.map(p => p.category).filter(Boolean))].sort((x, y) => rank(x) - rank(y));
@@ -70,16 +84,16 @@
       + cats.map(c => `<button class="chip" data-cat="${esc(c)}" role="tab">${esc(c)} ${cnt(c)}</button>`).join('');
     const fill = (id, label, vals) => { $(id).innerHTML = `<option value="">${label}</option>` + vals.map(v => `<option>${esc(v)}</option>`).join(''); };
     fill('fSeason', '모든 계절', ['봄', '여름', '가을', '겨울', '연중'].filter(v => withPin.some(p => seasonsOf(p).includes(v))));
-    fill('fDays', '모든 기간', [...new Set(withPin.map(daysOf))].sort((x, y) => (x === '당일' ? 0 : parseInt(x, 10)) - (y === '당일' ? 0 : parseInt(y, 10))));
+    fill('fDays', '모든 기간', [...new Set(withPin.filter(p => !p.any).map(daysOf))].sort((x, y) => (x === '당일' ? 0 : parseInt(x, 10)) - (y === '당일' ? 0 : parseInt(y, 10))));
     const want = new URLSearchParams(location.search).get('cat');
     let cat = want && cats.includes(want) ? want : 'all';
     function show() {
       const se = $('fSeason').value, dy = $('fDays').value;
-      const ok = p => (cat === 'all' || p.category === cat) && (!se || seasonsOf(p).includes(se)) && (!dy || daysOf(p) === dy);
-      const rows = all.filter(ok), pin = ok(PIN_INFO);
-      box.innerHTML = (pin ? PINNED : '') + rows.map(card).join('');
+      const ok = p => (cat === 'all' || p.category === cat) && (p.any || ((!se || seasonsOf(p).includes(se)) && (!dy || daysOf(p) === dy)));
+      const rows = all.filter(ok), pins = PINS.filter(ok);
+      box.innerHTML = pins.map(p => p.html).join('') + rows.map(card).join('');
       revealNew(box);
-      const n = rows.length + (pin ? 1 : 0);
+      const n = rows.length + pins.length;
       $('travelCount').textContent = `${n}개 상품`;
       $('travelEmpty').hidden = n > 0;
       document.querySelectorAll('#travelChips .chip').forEach(b => b.classList.toggle('active', b.dataset.cat === cat));
@@ -210,13 +224,13 @@
     if (mq) mq.href = $('tripQuote').href;
   }
 
-  // ---------- 홈 미리보기 (하나개 고정 + 상품 2개) ----------
+  // ---------- 홈 미리보기 (하나개·기차여행 고정 + 상품 1개) ----------
   async function home() {
     const box = document.querySelector('[data-travel-home]');
     const { data, error } = await sb.from('travel_products').select(COLS).eq('published', true)
       .order('sort_order').order('created_at', { ascending: false });
     if (error || !data) return; // 불러오지 못하면 기존 카드 유지
-    box.innerHTML = PINNED + byOpen(data).slice(0, 2).map(card).join('');
+    box.innerHTML = PINNED + TRAIN + byOpen(data).slice(0, 1).map(card).join('');
     revealNew(box);
   }
 

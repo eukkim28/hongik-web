@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>관리자 | 홍익관광복지재단</title>
   <link rel="stylesheet" href="../assets/css/site.css?v=68" />
-  <link rel="stylesheet" href="../assets/css/admin.css?v=103" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=113" />
 </head>
 <body class="admin">
 
@@ -286,6 +286,7 @@
             <fieldset class="dp-set"><legend>① 받는 곳</legend>
               <label><span>업체(받는 곳) <em style="color:#D8402C;font-style:normal">*</em></span><input id="dc_client" placeholder="업체 이름이나 초성 (예: ㅇㅊㅅㅎ)" autocomplete="off" /></label>
               <div class="dc-brief" id="dcBrief" hidden></div>
+              <div class="dc-files" id="dcFiles" hidden></div>
               <div class="dp-two">
                 <label>현장 / 담당자<input id="dc_manager" placeholder="담당자 이름" autocomplete="off" /></label>
                 <label>연락처<input id="dc_phone" placeholder="010-0000-0000" inputmode="tel" autocomplete="off" /></label>
@@ -308,6 +309,7 @@
               <div id="dcCalc" class="dc-calc" hidden></div>
             </fieldset>
             <fieldset class="dp-set" id="dcDealSet"><legend>⑤ 계약되면</legend><div id="dcDeal"></div></fieldset>
+            <label class="dc-send dc-askbox" id="dcAskBox" hidden><input type="checkbox" id="dcAsk" /> <span><b>메일에 사업자등록증·명함 요청 문구 넣기</b> <span id="dcAskWhy"></span></span></label>
             <div class="dc-actions">
               <div class="dc-next" id="dcNext" role="status" hidden></div>
               <button class="btn btn-primary dp-save" id="dcSave">저장</button>
@@ -591,6 +593,7 @@
           <li>프로필 위쪽 <b>👀 한눈에 보기</b>에 마지막 대화, 마지막 서류, 진행 중인 문의가 나옵니다. 그 아래 <b>✉️ 주고받은 메일</b>에서 메일을 누르면 Gmail의 그 메일이 바로 열립니다. 담당자 <b>이메일</b>이 등록되어 있어야 나옵니다. 메일 내용은 우리 쪽에 저장하지 않고 볼 때마다 Gmail에서 읽어 옵니다.</li>
           <li>프로필의 <b>🧾 견적서 만들기 · 🚌 배차 추가 · 📄 청구서</b>를 누르면 업체·담당자·연락처가 채워진 채로 열립니다.</li>
           <li><b>✏️ 정보 고치기</b>에서 업체 종류, 사업자번호, 대표 전화, 주소, 메모, <b>담당자 여러 명</b>(＋ 담당자 추가, 대표 담당 선택)을 고칩니다.</li>
+          <li><b>📎 받은 서류</b>: 손님이 보낸 사업자등록증·명함이 거래처에 계속 보관됩니다. 메일이나 카톡으로 받은 것은 <b>＋ 사업자등록증 · ＋ 명함</b>으로 직접 올리세요. 사업자등록증을 누르면 서류 옆에 <b>사업자번호·대표자·주소</b> 칸이 나오니 보면서 한 번만 적고 저장하세요. 로그인한 직원만 볼 수 있습니다. 거래가 끝난 곳의 서류는 <b>지우기</b>로 지우세요.</li>
           <li>이름이 조금 다르거나 담당자 전화가 같은 업체는 <b>🔁 같은 업체 같아요</b>로 표시됩니다. 프로필에서 <b>합치기</b>를 누르면 견적·견적서·배차표·담당자가 한 업체로 모입니다.</li>
           <li><b>🖨️ 출력 · 📥 엑셀 저장</b>은 지금 걸러 본 목록 그대로 나옵니다.</li>
           <li><b>📝 상담 기록</b>: 프로필에서 전화·방문·메일·문자·메모를 고르고 내용을 적은 뒤 <b>＋ 기록 남기기</b>. <b>📅 다시 연락할 날</b>은 1주·2주·1달·3달 뒤 버튼이나 날짜로 정합니다.</li>
@@ -604,6 +607,7 @@
           <li>새 견적이 오면 <b>텔레그램</b>으로 바로 알림이 가고, 이메일 알림을 켜 두면 <b>hongiktour@gmail.com</b>으로도 옵니다.</li>
           <li>위쪽 오른쪽 <b>🏠 홈페이지 보기</b>를 누르면 같은 화면에서 홈페이지로 넘어갑니다. 홈페이지에서는 왼쪽 아래 노란 <b>🔧 관리자 화면</b> 버튼(로그인한 직원에게만 보임)이나 맨 아래 작은 <b>관리자</b> 글자로 다시 돌아옵니다.</li>
           <li>견적을 누르면 <b>출발지 · 경유지 · 목적지</b>의 장소명과 <b>주소</b>, 손님이 적은 <b>📌 상세 위치</b>(예: 정문 롯데리아 오른쪽 도로), 각 장소의 <b>출발 시간</b>이 보입니다. 왕복은 <b>돌아오는 편</b>(목적지에서 다시 출발하는 시간)과 <b>돌아오는 경유지</b>, 출발지와 다른 곳에 내리면 <b>돌아오는 편 도착지</b>, 정기 운행은 <b>운행 요일</b>과 <b>하루 왕복/편도</b>도 함께 나옵니다.</li>
+          <li><b>📎 받은 서류</b>: 회사·단체 손님은 문의할 때 <b>사업자등록증(고유번호증)</b>과 <b>명함</b>을 붙일 수 있습니다(선택). 붙였으면 텔레그램 알림에 📎 줄이 나오고, 상세 화면 <b>받은 서류</b>에서 눌러 크게 보거나 내려받습니다. 전에 받은 서류도 함께 나옵니다. 없으면 <b>서류 아직 없음</b>으로 보입니다. 손님은 나중에 <b>견적 확인하기</b> 화면에서도 올릴 수 있고, 그때는 견적 방에 도착 알림이 옵니다.</li>
           <li>이 화면은 1분마다 자동으로 새로 고쳐집니다. 바로 확인하려면 <b>↻ 새로고침</b>을 누르세요.</li>
           <li>맨 위 <b>🏢 업무</b> 버튼 옆 빨간 숫자와 <b>📝 견적 문의</b> 옆 숫자는 아직 처리하지 않은 <b>신규</b> 견적 건수입니다.</li>
         </ul>
@@ -702,6 +706,7 @@
           <li>더 쉬운 방법: <b>견적 문의</b> 상세에서 <b>🧾 견적서 만들기</b>를 누르면 업체·담당자·연락처·일정·구간·차종·대수가 <b>자동으로 채워집니다.</b> 단가만 넣으면 됩니다. 손님이 <b>우등+대형 조합</b>을 고른 문의는 우등과 대형이 <b>두 줄</b>로 나뉘어 들어갑니다.</li>
           <li><b>전에 거래한 업체</b>면 업체 이름을 넣자마자 <b>지난번 서류 그대로 가져오기</b> 버튼과 마지막 메일이 나옵니다. 누르면 품목·메모·산출내역서가 모두 채워지니 <b>날짜와 바뀐 금액만</b> 고치세요. 원래 문서는 그대로 남습니다.</li>
           <li><b>이메일</b> 칸을 채우면 메일을 보낼 때 받는 사람에 자동으로 들어가고, 거래처에도 저장되어 다음부터는 저절로 채워집니다.</li>
+          <li><b>메일에 사업자등록증·명함 요청 문구 넣기</b>: 아직 서류를 받지 않은 거래처의 <b>첫 메일</b>에는 저절로 켜집니다. "처음 거래하시는 경우 보내 주시고, 전에 보내 주셨다면 다시 보내지 않으셔도 됩니다"라는 글이 들어갑니다. 서류를 받았거나 이미 요청한 곳은 저절로 꺼집니다. 필요하면 직접 켜고 끄세요.</li>
           <li>품목마다 <b>대수 × 단가 = 금액</b>이 자동 계산되고, 아래 <b>합계</b>도 자동입니다. 출발일은 직접 쓰거나(10/14) 달력에서 고를 수 있습니다.</li>
           <li>맨 위 버튼으로 <b>문서 종류</b>(견적서·청구서·거래명세서·입금표)를 바꾸면 제목과 안내 문구만 바뀝니다.</li>
           <li><b>저장</b>을 눌러야 보관됩니다. <b>🖨️ 인쇄 · PDF</b>는 A4 세로 한 장으로 나오며, 인쇄 창에서 "PDF로 저장"을 고르면 파일로 저장해 메일·카톡으로 보낼 수 있습니다. 회사 인감이 자동으로 찍힙니다.</li>
@@ -826,6 +831,7 @@
             </div>
             <div class="q-side">
               <section class="q-card"><h3>손님 연락</h3><div class="d-contact" id="dContact"></div></section>
+              <section class="q-card" id="dFilesCard" hidden><h3>받은 서류</h3><div id="dFiles"></div></section>
               <section class="q-card">
                 <h3>우리끼리 메모</h3>
                 <p class="q-help">통화 내용, 제시한 금액, 주의할 점을 적어 두는 곳입니다. 손님에게는 보이지 않고 다른 직원은 볼 수 있습니다.</p>
@@ -1022,7 +1028,7 @@
   <script src="../assets/js/receipt.js?v=112"></script>
   <script src="../assets/js/to-top.js?v=1"></script>
   <script src="../assets/js/admin-find.js?v=90"></script>
-  <script src="../assets/js/admin.js?v=110"></script>
+  <script src="../assets/js/admin.js?v=113"></script>
   <script src="../assets/js/admin-genre.js?v=64"></script>
   <script src="../assets/js/admin-costs.js?v=69"></script>
   <script src="../assets/js/admin-cards.js?v=69"></script>
@@ -1034,14 +1040,16 @@
   <script src="../assets/js/admin-biz.js?v=69"></script>
   <script src="../assets/js/admin-dispatch.js?v=108"></script>
   <script src="../assets/js/admin-drivers.js?v=103"></script>
-  <script src="../assets/js/admin-clients.js?v=102"></script>
+  <script src="../assets/js/admin-clients.js?v=113"></script>
   <script src="../assets/js/admin-vip.js?v=61"></script>
   <script src="../assets/js/admin-mail.js?v=102"></script>
   <script src="../assets/js/admin-bids.js?v=79"></script>
   <script src="../assets/js/admin-plan.js?v=104"></script>
   <script src="../assets/js/admin-weather.js?v=87"></script>
   <script src="../assets/js/admin-today.js?v=86"></script>
-  <script src="../assets/js/admin-docs.js?v=108"></script>
+  <script src="../assets/js/docs-upload.js?v=113"></script>
+  <script src="../assets/js/admin-files.js?v=113"></script>
+  <script src="../assets/js/admin-docs.js?v=113"></script>
   <script src="../assets/js/admin-content.js?v=92"></script>
 </body>
 </html>

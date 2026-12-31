@@ -1400,3 +1400,33 @@ button.bz-r:focus-visible, .td-row:focus-visible, .vp-g:focus-visible, .td-card:
 .hf-o { display: grid; gap: 1px; align-content: center; min-height: 52px; padding: 8px 12px; border-radius: 9px; cursor: pointer; word-break: keep-all; overflow-wrap: anywhere; } .hf-o + .hf-o { border-top: 1px solid var(--line); }
 .hf-o b { font-size: 17px; font-weight: 700; line-height: 1.35; color: var(--ink); } .hf-o small { font-size: 15px; line-height: 1.4; color: var(--text); } .hf-o:hover, .hf-o.on { background: var(--blue-soft); }
 .hf-pop p { margin: 0; padding: 10px 12px; font-size: 15px; color: var(--text); }
+
+/* 받은 서류 (사업자등록증·명함) */
+.cf-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.cf-open { display: block; width: 100%; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; text-align: left; font: inherit; cursor: pointer; }
+.cf-open:hover, .cf-open:focus-visible { border-color: var(--blue); background: var(--blue-soft); }
+.cf-open b { display: block; font-size: 17px; color: #173AA8; }
+.cf-open small { display: block; font-size: 15px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cf-none { margin: 0; font-size: 16px; color: var(--muted); }
+.cf-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cf-add .a-btn { position: relative; cursor: pointer; overflow: hidden; }
+.cf-add input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+.cf-add .a-btn:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
+.dc-files { margin: 0 0 14px; } .dc-files[hidden], .dc-askbox[hidden] { display: none !important; }
+.dc-askbox { padding: 16px 18px; margin: 0 0 6px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.cf-view { position: fixed; inset: 0; z-index: 125; display: grid; place-items: center; padding: 20px; background: rgba(5, 10, 22, .72); }
+.cf-view[hidden] { display: none; }
+.cf-box { display: flex; flex-direction: column; width: min(1240px, 100%); height: min(940px, 100%); border-radius: 18px; background: #fff; overflow: hidden; }
+.cf-box header { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 22px; border-bottom: 1px solid var(--line); }
+.cf-box h2 { margin: 0; font-size: 21px; color: var(--ink); } .cf-box header small { font-size: 15px; color: var(--muted); }
+.cf-btns { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; } .cf-del { color: #C5221F; }
+.cf-body { flex: 1; min-height: 0; display: flex; }
+.cf-doc { flex: 1; min-width: 0; padding: 16px; overflow: auto; background: #EDF0F5; text-align: center; }
+.cf-doc img { max-width: 100%; height: auto; background: #fff; } .cf-doc iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+.cf-form { flex: 0 0 340px; padding: 22px; border-left: 1px solid var(--line); overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+.cf-form[hidden] { display: none; }
+.cf-form h3 { margin: 0; font-size: 19px; color: var(--ink); } .cf-form p { margin: 0; font-size: 16px; line-height: 1.55; word-break: keep-all; }
+.cf-form label { font-size: 16px; font-weight: 700; color: var(--ink); }
+.cf-form input, .cf-form textarea { display: block; width: 100%; margin-top: 6px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 10px; font: inherit; font-size: 18px; font-weight: 500; }
+.cf-form .btn { min-height: 52px; font-size: 18px; justify-content: center; }
+@media (max-width: 860px) { .cf-view { padding: 0; } .cf-box { height: 100%; border-radius: 0; } .cf-box header { flex-wrap: wrap; } .cf-body { flex-direction: column; overflow-y: auto; } .cf-doc { flex: 0 0 auto; min-height: 46vh; } .cf-doc iframe { height: 60vh; } .cf-form { flex: 0 0 auto; border-left: 0; border-top: 1px solid var(--line); } }

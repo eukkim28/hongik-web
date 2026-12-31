@@ -387,11 +387,12 @@
       m.textContent = msg;
     } else if (m) m.remove();
   }
+  const files = window.HDOCS.mount($('docsBox'));   // 사업자등록증·명함 (선택). 접수한 뒤 접수번호로 올림
   // 연락처: 회사·단체 / 개인 (개인이면 회사·부서 칸을 숨기고 보내지 않음)
   const isPerson = () => checked('customer_type') === '개인';
   function syncCustomer() {
     const person = isPerson();
-    $('orgField').hidden = $('deptField').hidden = person;
+    $('orgField').hidden = $('deptField').hidden = $('docsField').hidden = person;
     setLabel('contactLabel', person ? '성함' : '담당자 성함', true);
     if (person) fieldError($('org_name'), '');
     fieldError($('contact_name'), '');
@@ -493,6 +494,7 @@
     e.preventDefault();
     $('formError').hidden = true;
     if (form.elements.website.value) return; // 스팸 봇
+    if (!isPerson() && files.busy()) { $('formError').textContent = '첨부 파일을 확인하는 중입니다. 잠시 후 다시 눌러 주세요.'; $('formError').hidden = false; return; }
     const errs = validate();
     if (errs.length) { errs[0].focus(); errs[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
 
@@ -528,6 +530,7 @@
         days: [...form.querySelectorAll('input[name="run_days"]:checked')].map(i => i.value).join(''),
       };
     }
+    const attach = isPerson() ? [] : files.kinds(); if (attach.length) route.docs = attach;
     const payload = {
       service: checked('service'),
       trip_type: type,
@@ -566,10 +569,18 @@
       btn.disabled = false; btn.textContent = '견적 요청하기';
       return;
     }
-    showDone(code, payload);   // 접수는 끝났으므로 여기서 문제가 생겨도 '전송 실패'로 보이지 않게 밖에 둠
+    let docs = null;
+    if (attach.length) { btn.textContent = '서류 보내는 중…'; docs = await files.send(code, payload.phone, 'quote'); }
+    showDone(code, payload, docs);   // 접수는 끝났으므로 여기서 문제가 생겨도 '전송 실패'로 보이지 않게 밖에 둠
   });
 
-  function showDone(code, p) {
+  function showDone(code, p, docs) {
+    $('doneDocs').hidden = !docs;
+    if (docs) {
+      const names = docs.sent.map(k => k === 'biz' ? '사업자등록증(고유번호증)' : '명함').join(', ');
+      $('doneDocs').className = 'done-docs' + (docs.failed ? ' bad' : '');
+      $('doneDocs').innerHTML = (names ? `첨부하신 ${names}도 함께 받았습니다.` : '') + (docs.failed ? ` 견적 요청은 접수되었지만 보내지 못한 서류가 있습니다. <a href="check.html">견적 확인하기</a>에서 다시 보내 주세요.` : '');
+    }
     $('doneCode').innerHTML = esc(code).replace(/-(?=\d)/, '-<wbr>');   // 줄이 넘치면 회사명 뒤에서만 나눔
     const rows = window.HRECEIPT.rowsFrom(p);
     $('doneSummary').innerHTML = window.HRECEIPT.html(rows);
