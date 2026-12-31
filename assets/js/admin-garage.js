@@ -23,7 +23,8 @@
   function fmtPhone(v) { const d = digits(v); if (d.length === 11) return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`; if (d.length === 10) return d.startsWith('02') ? `02-${d.slice(2, 6)}-${d.slice(6)}` : `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`; return String(v || '').trim(); }
 
   // ---------- 버스 돈 계산 ----------
-  const insMonthly = v => (v.insurance_period === '월' ? 1 : 1 / 12) * Number(v.insurance_fee || 0);
+  const INS = { 월: ['매달', 1], 분기: ['분기마다', 3], 연: ['1년', 12] }, insOf = p => INS[p] || INS.연;   // 보험료 내는 방식: 이름, 몇 달 치인지
+  const insMonthly = v => Number(v.insurance_fee || 0) / insOf(v.insurance_period)[1];
   const loanOn = v => Number(v.loan_monthly || 0) > 0 && (!v.loan_until || v.loan_until >= today());
   const loanLeft = v => { // 남은 개월(이번 달 포함)
     if (!v.loan_until) return null;
@@ -120,7 +121,7 @@
     $('gaCards').innerHTML = vehicles.length ? [
       card('운행 중 버스', `${on.length}대`, vehicles.length > on.length ? `쉬는 버스 ${vehicles.length - on.length}대` : '전체 운행 중'),
       card('한 달 고정비 합계', `${won(tFixed)}원`, `1년이면 ${won(tFixed * 12)}원`),
-      card('보험료 <small>(한 달 기준)</small>', `${won(tIns)}원`, '1년에 내는 보험료는 ÷12로 계산'),
+      card('보험료 <small>(한 달 기준)</small>', `${won(tIns)}원`, '분기 금액은 ÷3, 1년 금액은 ÷12로 계산'),
       card('할부금 <small>(한 달)</small>', `${won(tLoan)}원`, `할부 중 ${on.filter(loanOn).length}대`),
       card('기타 고정비 <small>(한 달)</small>', `${won(tExtra)}원`, '차고지비·GPS 등'),
     ].join('') : '';
@@ -152,7 +153,7 @@
         const drv = drivers.filter(d => d.vehicle_short_no === v.short_no && d.active).map(d => d.name).join(', ');
         const ins = Number(v.insurance_fee || 0);
         const insCell = ins || v.insurer || v.insurance_until
-          ? `${ins ? `<b>${won(insMonthly(v))}원</b><small>${v.insurance_period === '월' ? '매달' : `1년 ${won(ins)}원`}${v.insurer ? ' · ' + esc(v.insurer) : ''}</small>` : esc(v.insurer || '')}${dueBadge('보험', v.insurance_until)}` : '-';
+          ? `${ins ? `<b>${won(insMonthly(v))}원</b><small>${v.insurance_period === '월' ? '매달' : `${insOf(v.insurance_period)[0]} ${won(ins)}원`}${v.insurer ? ' · ' + esc(v.insurer) : ''}</small>` : esc(v.insurer || '')}${dueBadge('보험', v.insurance_until)}` : '-';
         const left = loanLeft(v);
         const loanCell = Number(v.loan_monthly || 0)
           ? (loanOn(v) ? `<b>${won(v.loan_monthly)}원</b><small>${v.loan_company ? esc(v.loan_company) + ' · ' : ''}${left !== null ? `${left}개월 남음 (~${v.loan_until.slice(2).replace(/-/g, '.')})` : ''}${v.loan_day ? ` · 매달 ${v.loan_day}일` : ''}</small>`
@@ -396,7 +397,7 @@
       <div class="gp-grid">
         <section class="gp-sec"><h3>🛡️ 보험</h3><dl class="gp-dl">
           ${row2('보험사', esc(v.insurer || '-'))}
-          ${row2('보험료', ins ? `${won(ins)}원 <small>(${v.insurance_period === '월' ? '매달' : '1년'} · 한 달 ${won(insMonthly(v))}원)</small>` : '-')}
+          ${row2('보험료', ins ? `${won(ins)}원 <small>(${insOf(v.insurance_period)[0]} · 한 달 ${won(insMonthly(v))}원)</small>` : '-')}
           ${row2('보험 만료', v.insurance_until ? esc(v.insurance_until.replace(/-/g, '.')) : '-')}
         </dl></section>
         <section class="gp-sec"><h3>💳 할부</h3><dl class="gp-dl">
@@ -485,7 +486,7 @@
         ${box('기본 정보', tr('차량번호', esc(v.plate)) + tr('차종', esc(v.vtype)) + tr('모델 · 연식', esc([v.model, v.year ? v.year + '년식' : ''].filter(Boolean).join(' · ') || '-'))
           + tr('차종류', esc(v.kind_label || '-')) + tr('좌석 · 정원', esc([v.seat_desc || (v.seats ? v.seats + '석' : ''), v.capacity ? `정원 ${v.capacity}명` : ''].filter(Boolean).join(' · ') || '-')) + tr('최초 등록일', dot(v.reg_date)))}
         ${box('담당 기사', drv.length ? drv.map(d => tr(esc(d.name), `${d.emp_type === '예비' ? '예비' : '정규'} · ${esc(fmtPhone(d.phone) || '-')}`)).join('') : tr('-', '지정된 기사 없음'))}
-        ${box('보험 · 검사', tr('보험사', esc(v.insurer || '-')) + tr('보험료', ins ? `${won(ins)}원 (${v.insurance_period === '월' ? '매달' : '1년'})` : '-')
+        ${box('보험 · 검사', tr('보험사', esc(v.insurer || '-')) + tr('보험료', ins ? `${won(ins)}원 (${insOf(v.insurance_period)[0]})` : '-')
           + tr('보험 만료', dot(v.insurance_until)) + tr('정기검사일', dot(v.inspection_until)) + tr('정기점검일', dot(v.checkup_until)) + tr('차량만료일', dot(v.age_until)) + tr('디젤 / CNG', esc(v.fuel || '-')))}
         ${box('할부', Number(v.loan_monthly || 0) ? tr('할부 회사', esc(v.loan_company || '-')) + tr('한 달 할부금', `${won(v.loan_monthly)}원${v.loan_day ? ` (매달 ${v.loan_day}일)` : ''}`)
           + tr('끝나는 날', v.loan_until ? `${dot(v.loan_until)} ${loanOn(v) ? `(${left}개월 남음)` : '(완납)'}` : '-') + (loanOn(v) && left ? tr('남은 금액(약)', `${won(left * v.loan_monthly)}원`) : '') : tr('할부', '없음'))}
@@ -600,7 +601,7 @@
       </fieldset>
       <fieldset class="dp-set"><legend>🛡️ 보험 · 정기검사 <small>(만료 30일 전부터 빨간 알림)</small></legend>
         <label>보험사${inp('ga_insurer', r.insurer, '예: 전국버스공제조합')}</label>
-        <div class="dp-lab">보험료 내는 방식${chips('insper', [['연', '1년에 한 번'], ['월', '매달']], r.insurance_period || '연')}</div>
+        <div class="dp-lab">보험료 내는 방식${chips('insper', [['분기', '분기마다 (1년에 4번)'], ['연', '1년에 한 번'], ['월', '매달']], Number(r.insurance_fee) ? r.insurance_period || '연' : '분기')}</div>
         <label><span id="ga_ins_lab">보험료 (1년 금액, 원)</span>${moneyInp('ga_insfee', r.insurance_fee, '예: 4,800,000')}</label>
         <div class="dp-two"><label>보험 만료일${inp('ga_ins', r.insurance_until, '', 'type="date"')}</label><label>정기검사일${inp('ga_insp', r.inspection_until, '', 'type="date"')}</label></div>
       </fieldset>
@@ -678,8 +679,8 @@
   function syncForm() {
     if (!edit) return;
     if (edit.kind === 'vehicles') {
-      const per = chipVal('insper') || '연';
-      $('ga_ins_lab').textContent = per === '월' ? '보험료 (한 달 금액, 원)' : '보험료 (1년 금액, 원)';
+      const per = chipVal('insper') || '분기', fee = money($('ga_insfee').value);
+      $('ga_ins_lab').textContent = `보험료 (${{ 월: '한 달 금액', 분기: '한 번 낼 때 금액', 연: '1년 금액' }[per]}, 원)${per !== '연' && fee ? ` · 1년이면 ${won(fee * 12 / insOf(per)[1])}원` : ''}`;
       const v = { insurance_period: per, insurance_fee: money($('ga_insfee').value), loan_monthly: money($('ga_loan').value), loan_until: $('ga_loanuntil').value || null, extra_costs: readExtras() };
       $('ga_fixedsum').textContent = won(fixedOf(v)) + '원';
     } else {
@@ -725,7 +726,7 @@
       if (sn.length < 4) { toast('차량번호를 끝 4자리 숫자까지 입력해 주세요.'); return; }
       const day = n('ga_loanday');
       rec = { plate, short_no: sn, vtype: chipVal('vtype') || '일반', kind_label: v('ga_kind') || null, seat_desc: v('ga_seatdesc') || null, capacity: n('ga_cap'), model: v('ga_model') || null, year: n('ga_year'), seats: n('ga_seats'), wheelchair_seats: n('ga_wc'), reg_date: v('ga_reg') || null,
-        insurer: v('ga_insurer') || null, insurance_fee: money(v('ga_insfee')), insurance_period: chipVal('insper') || '연', insurance_until: v('ga_ins') || null, inspection_until: v('ga_insp') || null,
+        insurer: v('ga_insurer') || null, insurance_fee: money(v('ga_insfee')), insurance_period: chipVal('insper') || '분기', insurance_until: v('ga_ins') || null, inspection_until: v('ga_insp') || null,
         loan_company: v('ga_loanco') || null, loan_monthly: money(v('ga_loan')), loan_until: v('ga_loanuntil') || null, loan_day: day && day <= 31 ? day : null,
         extra_costs: readExtras(), memo: v('ga_memo') || null, active: $('ga_active').checked };
       rec.monthly_fixed = fixedOf(rec);
