@@ -709,6 +709,8 @@ p { text-wrap: pretty; }
 .dr-time { display: block; font-size: 15px; font-weight: 700; color: var(--blue); }
 .dr-time em { margin-left: 6px; font-style: normal; font-size: 13.5px; color: #C5221F; white-space: nowrap; }
 .dr-sub { display: block; margin-top: 2px; font-size: 14px; font-weight: 500; line-height: 1.5; color: var(--muted); }
+.dr-spot { display: block; margin-top: 4px; font-size: 16px; font-weight: 700; line-height: 1.5; color: var(--ink); }
+.dr-spot em { display: inline-block; margin-right: 8px; padding: 1px 9px; border-radius: 6px; background: #FFE9B8; color: #6B4700; font-style: normal; font-size: 14px; font-weight: 800; }
 .done-card > p.done-save-note { margin: 14px 0 0; font-size: 14.5px; color: var(--text); word-break: keep-all; }
 .done-card > p.done-links { display: flex; justify-content: center; gap: 24px; margin: 26px 0 0; padding-top: 20px; border-top: 1px solid var(--line); }
 .done-links a { font-weight: 700; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }

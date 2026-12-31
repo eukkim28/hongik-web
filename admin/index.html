@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
   <title>관리자 | 홍익관광복지재단</title>
-  <link rel="stylesheet" href="../assets/css/site.css?v=68" />
-  <link rel="stylesheet" href="../assets/css/admin.css?v=114" />
+  <link rel="stylesheet" href="../assets/css/site.css?v=126" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=126" />
 </head>
 <body class="admin">
 
@@ -288,11 +288,14 @@
               <div class="dc-brief" id="dcBrief" hidden></div>
               <div class="dc-files" id="dcFiles" hidden></div>
               <div class="dp-two">
-                <label>현장 / 담당자<input id="dc_manager" placeholder="담당자 이름" autocomplete="off" /></label>
-                <label>연락처<input id="dc_phone" placeholder="010-0000-0000" inputmode="tel" autocomplete="off" /></label>
+                <label>부서(현장)<input id="dc_dept" placeholder="예: 총무팀" autocomplete="off" /></label>
+                <label>담당자<input id="dc_manager" placeholder="담당자 이름" autocomplete="off" /></label>
               </div>
               <div class="dp-two">
+                <label>연락처<input id="dc_phone" placeholder="010-0000-0000" inputmode="tel" autocomplete="off" /></label>
                 <label>이메일<input id="dc_email" type="email" placeholder="견적서를 받을 주소" inputmode="email" autocomplete="off" /></label>
+              </div>
+              <div class="dp-two">
                 <label>작성일<input id="dc_date" type="date" /></label>
               </div>
             </fieldset>
@@ -606,9 +609,10 @@
           <li>홈페이지 <b>견적 문의</b>로 들어온 요청이 <b>견적 문의</b> 탭에 최신순으로 쌓입니다.</li>
           <li>새 견적이 오면 <b>텔레그램</b>으로 바로 알림이 가고, 이메일 알림을 켜 두면 <b>hongiktour@gmail.com</b>으로도 옵니다.</li>
           <li>위쪽 오른쪽 <b>🏠 홈페이지 보기</b>를 누르면 같은 화면에서 홈페이지로 넘어갑니다. 홈페이지에서는 왼쪽 아래 노란 <b>🔧 관리자 화면</b> 버튼(로그인한 직원에게만 보임)이나 맨 아래 작은 <b>관리자</b> 글자로 다시 돌아옵니다.</li>
-          <li>견적을 누르면 <b>출발지 · 경유지 · 목적지</b>의 장소명과 <b>주소</b>, 손님이 적은 <b>📌 상세 위치</b>(예: 정문 롯데리아 오른쪽 도로), 각 장소의 <b>출발 시간</b>이 보입니다. 왕복은 <b>돌아오는 편</b>(목적지에서 다시 출발하는 시간)과 <b>돌아오는 경유지</b>, 출발지와 다른 곳에 내리면 <b>돌아오는 편 도착지</b>, 정기 운행은 <b>운행 요일</b>과 <b>하루 왕복/편도</b>도 함께 나옵니다.</li>
+          <li>견적을 누르면 <b>출발지 · 경유지 · 목적지</b>의 장소명과 <b>주소</b>, 손님이 적은 <b>상세 위치</b>(노란 표시)(예: 정문 롯데리아 오른쪽 도로), 각 장소의 <b>출발 시간</b>이 보입니다. 왕복은 <b>돌아오는 편</b>(목적지에서 다시 출발하는 시간)과 <b>돌아오는 경유지</b>, 출발지와 다른 곳에 내리면 <b>돌아오는 편 도착지</b>, 정기 운행은 <b>운행 요일</b>과 <b>하루 왕복/편도</b>도 함께 나옵니다.</li>
           <li>상세 화면 위 <b>✉️ 메일</b>을 누르면 hongiktour@gmail.com 지메일의 메일 쓰기 창이 새 탭으로 열리고, <b>받는 사람과 제목</b>이 채워져 있습니다. 내용을 적고 보내기만 누르세요.</li>
           <li><b>🤝 거래처 보기</b>를 누르면 보던 문의 위에 거래처 창이 겹쳐 열립니다. <b>← 문의로</b>를 누르면 그대로 돌아옵니다.</li>
+          <li><b>📎 자동으로 채우기</b>: 사업자등록증(고유번호증)을 누르면 <b>사업자번호·대표자·주소</b>를 서류에서 읽어 빈 칸에 채웁니다. 서류와 맞는지 보고 <b>저장</b>만 누르세요. 휴대폰 사진은 흐리면 틀릴 수 있으니 꼭 확인하세요.</li>
           <li><b>📎 받은 서류</b>: 회사·단체 손님은 문의할 때 <b>사업자등록증(고유번호증)</b>과 <b>명함</b>을 붙일 수 있습니다(선택). 붙였으면 텔레그램 알림에 📎 줄이 나오고, 상세 화면 <b>받은 서류</b>에서 눌러 크게 보거나 내려받습니다. 전에 받은 서류도 함께 나옵니다. 없으면 <b>서류 아직 없음</b>으로 보입니다. 손님은 나중에 <b>견적 확인하기</b> 화면에서도 올릴 수 있고, 그때는 견적 방에 도착 알림이 옵니다.</li>
           <li>이 화면은 1분마다 자동으로 새로 고쳐집니다. 바로 확인하려면 <b>↻ 새로고침</b>을 누르세요.</li>
           <li>맨 위 <b>🏢 업무</b> 버튼 옆 빨간 숫자와 <b>📝 견적 문의</b> 옆 숫자는 아직 처리하지 않은 <b>신규</b> 견적 건수입니다.</li>
@@ -618,7 +622,7 @@
         <ul>
           <li>목록에서 한 줄을 누르면 <b>전체 화면</b>으로 상세 내용이 열립니다. <b>← 목록으로</b>나 뒤로 가기를 누르면 돌아옵니다.</li>
           <li><b>📞 전화</b> · <b>💬 문자</b> 버튼으로 고객에게 바로 연락할 수 있습니다(휴대폰에서 열었을 때).</li>
-          <li><b>⏱ 운행 시간 확정</b>: 손님이 적은 시간은 <b>희망 시간</b>입니다. <b>손님 문의 시간으로 한 번에 채우기</b>를 누르면 모두 채워집니다. 안 되는 시간만 고치고 <b>확정 저장</b>을 누르세요. 확정한 시간은 견적서와 배차표에 들어가고, 손님의 견적 확인하기 화면에도 보입니다. <b>손님께 보낼 시간 안내 복사</b>는 확정 시간을 문자·카톡용 글로 만들어 복사합니다(저절로 보내지지는 않습니다). ❗꼭 지켜야 함이 붙은 곳은 손님이 꼭 맞춰 달라고 한 시간입니다.</li>
+          <li><b>⏱ 운행 시간 확정</b>: <b>손님과 통화해 시간이 정해지면, 견적서를 만들기 전에</b> 누르세요. 확정하지 않으면 견적서 만들기로 넘어가지 않습니다. 손님이 적은 시간은 <b>희망 시간</b>입니다. <b>손님 문의 시간으로 한 번에 채우기</b>를 누르면 모두 채워집니다. 안 되는 시간만 고치고 <b>확정 저장</b>을 누르세요. 확정한 시간은 견적서와 배차표에 들어가고, 손님의 견적 확인하기 화면에도 보입니다. <b>손님께 보낼 시간 안내 복사</b>는 확정 시간을 문자·카톡용 글로 만들어 복사합니다(저절로 보내지지는 않습니다). ❗꼭 지켜야 함이 붙은 곳은 손님이 꼭 맞춰 달라고 한 시간입니다.</li>
           <li>빨간색 <b>❗꼭 지켜야 함</b>은 손님이 그 시간을 꼭 맞춰 달라고 표시한 곳입니다. 어려운 시간이면 먼저 전화하세요. 확정 시간은 그 뒤에 만드는 <b>견적서</b>와 <b>배차표</b>에 들어갑니다. 이미 배차표에 넣은 뒤 바꿨다면 배차표에서도 고쳐 주세요.</li>
           <li><b>📋 요약 복사</b>는 이 문의의 일정·경로·인원·차량·연락처를 한 덩어리 글로 복사합니다. 기사님이나 직원에게 카톡으로 알려 줄 때 붙여넣으세요.</li>
           <li>위쪽 <b>진행 단계</b>는 이 문의가 어디까지 왔는지 표시하는 곳입니다: 신규(새 문의) → 연락함(통화함) → 견적 발송(견적서를 만듦) → 계약(운행 확정) / 무산. 바로 아래 <b>지금 할 일</b> 칸이 단계마다 다음에 누를 버튼을 알려 줍니다. 아래로 내려도 그 버튼이 화면 아래에 따라옵니다. 단계를 잘못 눌렀으면 다른 단계를 다시 누르면 됩니다.</li>
@@ -1027,10 +1031,10 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../assets/js/config.js?v=41"></script>
   <script src="../assets/js/time-input.js?v=56"></script>
-  <script src="../assets/js/receipt.js?v=112"></script>
+  <script src="../assets/js/receipt.js?v=126"></script>
   <script src="../assets/js/to-top.js?v=1"></script>
   <script src="../assets/js/admin-find.js?v=90"></script>
-  <script src="../assets/js/admin.js?v=123"></script>
+  <script src="../assets/js/admin.js?v=126"></script>
   <script src="../assets/js/admin-genre.js?v=64"></script>
   <script src="../assets/js/admin-costs.js?v=69"></script>
   <script src="../assets/js/admin-cards.js?v=69"></script>
@@ -1042,7 +1046,7 @@
   <script src="../assets/js/admin-biz.js?v=69"></script>
   <script src="../assets/js/admin-dispatch.js?v=108"></script>
   <script src="../assets/js/admin-drivers.js?v=103"></script>
-  <script src="../assets/js/admin-clients.js?v=123"></script>
+  <script src="../assets/js/admin-clients.js?v=126"></script>
   <script src="../assets/js/admin-vip.js?v=61"></script>
   <script src="../assets/js/admin-mail.js?v=102"></script>
   <script src="../assets/js/admin-bids.js?v=79"></script>
@@ -1050,8 +1054,9 @@
   <script src="../assets/js/admin-weather.js?v=87"></script>
   <script src="../assets/js/admin-today.js?v=86"></script>
   <script src="../assets/js/docs-upload.js?v=113"></script>
-  <script src="../assets/js/admin-files.js?v=113"></script>
-  <script src="../assets/js/admin-docs.js?v=113"></script>
+  <script src="../assets/js/admin-read.js?v=126"></script>
+  <script src="../assets/js/admin-files.js?v=126"></script>
+  <script src="../assets/js/admin-docs.js?v=126"></script>
   <script src="../assets/js/admin-content.js?v=92"></script>
 </body>
 </html>

@@ -60,29 +60,52 @@
       const c = DEMO ? (A.clientById && A.clientById(clientId)) || { name: '예시 업체' } : (await sb.from('company_clients').select('id,name,biz_no,ceo,address').eq('id', clientId).maybeSingle()).data;
       if (cur !== me) return;
       if (c) { const f = v.querySelector('.cf-form'); f.hidden = false;
-        f.innerHTML = `<h3>${esc(c.name)}</h3><p>서류를 보면서 한 번만 적어 두세요. 거래처 정보에 저장됩니다.</p>
+        f.innerHTML = `<h3>${esc(c.name)}</h3><div class="cf-read" role="status"><p>서류를 보면서 한 번만 적어 두세요. 거래처 정보에 저장됩니다.</p></div>
           <label>사업자번호(고유번호)<input name="biz_no" value="${esc(c.biz_no || '')}" placeholder="000-00-00000" inputmode="numeric" autocomplete="off" /></label>
           <label>대표자<input name="ceo" value="${esc(c.ceo || '')}" autocomplete="off" /></label>
-          <label>주소<textarea name="address" rows="3">${esc(c.address || '')}</textarea></label><button type="submit" class="btn btn-primary">저장</button>`; }
+          <label>주소<textarea name="address" rows="3">${esc(c.address || '')}</textarea></label><button type="submit" class="btn btn-primary">저장</button><button type="button" class="a-btn" data-v="read">서류에서 다시 읽어 채우기</button>`; }
     }
     try {
-      if (DEMO) { v.querySelector('.cf-doc').innerHTML = `<img src="${DEMO_IMG}" alt="${NAME[x.kind]}" />`; return; }
+      if (DEMO) { v.querySelector('.cf-doc').innerHTML = `<img src="${DEMO_IMG}" alt="${NAME[x.kind]}" />`; fill(me); return; }
       const { data, error } = await sb.storage.from(B).download(x.path); if (error) throw error; if (cur !== me) return;
       me.blob = new Blob([data], { type: x.mime }); url = URL.createObjectURL(me.blob);
       v.querySelector('.cf-doc').innerHTML = x.mime === 'application/pdf' ? `<iframe src="${url}" title="${NAME[x.kind]}"></iframe>` : `<img src="${url}" alt="${NAME[x.kind]}" />`;
+      fill(me);
     } catch (e) { if (cur === me) v.querySelector('.cf-doc').innerHTML = '<p class="muted">파일을 불러오지 못했습니다.</p>'; }
   }
+  // 서류에서 사업자번호·대표자·주소를 읽어 빈 칸에 채움 (admin-read.js). 저장은 사람이 확인하고 누름
+  const same = (a, b) => { const n = s => String(s || '').replace(/주식회사|\(주\)|㈜|\(연습\)|[^가-힣A-Za-z0-9]/g, ''); a = n(a); b = n(b); return a.includes(b) || b.includes(a); };
+  async function fill(me, force) {
+    const f = v.querySelector('.cf-form'), keys = ['biz_no', 'ceo', 'address']; if (!f || f.hidden || !A.readBiz) return;
+    const box = f.querySelector('.cf-read'), btn = f.querySelector('[data-v="read"]'), empty = keys.filter(k => !f[k].value.trim()), say = (cls, ...t) => { box.className = 'cf-read ' + cls; box.innerHTML = t.filter(Boolean).map(x => `<p>${x}</p>`).join(''); };
+    if (!force && !empty.length && me.x.mime !== 'application/pdf') return;   // 이미 다 적힌 거래처의 사진은 다시 읽지 않음
+    btn.disabled = true; say('busy', me.x.mime === 'application/pdf' ? '서류를 읽는 중입니다…' : '사진의 글자를 읽는 중입니다. 10초쯤 걸립니다…');
+    let r = null; try { r = DEMO ? { biz_no: '123-45-67891', ok: true, name: f.querySelector('h3').textContent, ceo: '홍길동', address: '서울특별시 마포구 예시로 10' } : await A.readBiz(me.blob); } catch (e) { console.warn('서류 읽기', e); }
+    if (cur !== me) return; btn.disabled = false;
+    if (!r || !keys.some(k => r[k])) { say('warn', '서류의 글자를 읽지 못했습니다. 서류를 보면서 직접 적어 주세요.'); return; }
+    const done = keys.filter(k => r[k] && (force || !f[k].value.trim())), miss = keys.filter(k => !f[k].value.trim() && !r[k]);
+    done.forEach(k => { f[k].value = r[k]; f[k].classList.add('auto'); });
+    const L = { biz_no: '사업자번호', ceo: '대표자', address: '주소' }, num = s => s.replace(/\D/g, '');
+    const w = [
+      r.biz_no && !r.ok && done.includes('biz_no') ? '사업자번호가 정확하지 않을 수 있습니다. 숫자를 꼭 확인하세요.' : '',
+      r.biz_no && !done.includes('biz_no') && num(r.biz_no) !== num(f.biz_no.value) ? `저장된 사업자번호가 서류(${esc(r.biz_no)})와 다릅니다.` : '',
+      r.name && !same(r.name, f.querySelector('h3').textContent) ? `서류의 상호는 <b>${esc(r.name)}</b>입니다. 이 거래처의 서류가 맞는지 확인하세요.` : '',
+      miss.length ? `${miss.map(k => L[k]).join('·')} 칸은 읽지 못했습니다. 직접 적어 주세요.` : ''];
+    say(w.some(Boolean) ? 'warn' : 'ok', done.length ? '서류에서 읽어 채웠습니다. 서류와 맞는지 보고 <b>저장</b>을 누르세요.' : '이미 적혀 있는 거래처입니다.', ...w);
+  }
+  v.addEventListener('input', e => e.target.classList.remove('auto'));
   v.addEventListener('change', e => { if (e.target.name === 'biz_no') { const d = e.target.value.replace(/\D/g, ''); if (d.length === 10) e.target.value = `${d.slice(0, 3)}-${d.slice(3, 5)}-${d.slice(5)}`; } });
   v.addEventListener('submit', async e => {
     e.preventDefault(); const f = e.target, id = cur.clientId, d = f.biz_no.value.replace(/\D/g, '');
     if (d && d.length !== 10) { toast('사업자번호는 숫자 10자리입니다.'); f.biz_no.focus(); return; }
     const rec = { biz_no: d ? `${d.slice(0, 3)}-${d.slice(3, 5)}-${d.slice(5)}` : null, ceo: f.ceo.value.trim() || null, address: f.address.value.trim() || null, updated_at: new Date().toISOString() };
     if (!DEMO) { const { error } = await sb.from('company_clients').update(rec).eq('id', id); if (error) { toast('저장 실패: ' + error.message); return; } }
-    if (A.patchClient) A.patchClient(id, rec); f.biz_no.value = rec.biz_no || ''; toast('거래처 정보에 저장했습니다.');
+    if (A.patchClient) A.patchClient(id, rec); f.biz_no.value = rec.biz_no || ''; f.querySelectorAll('.auto').forEach(i => i.classList.remove('auto')); toast('거래처 정보에 저장했습니다.');
   });
   v.addEventListener('click', async e => {
     const b = e.target.closest('[data-v]'); if (e.target === v || (b && b.dataset.v === 'close')) return close();
     if (!b || !cur) return; const { x, blob } = cur;
+    if (b.dataset.v === 'read') { if (blob || DEMO) fill(cur, true); return; }
     if (b.dataset.v === 'down') { if (!blob) return; const a = document.createElement('a'); a.href = url; a.download = x.name || NAME[x.kind]; document.body.append(a); a.click(); a.remove(); return; }
     if (!confirm(`${NAME[x.kind]} (${x.name || ''}) 파일을 지울까요?\n지우면 되돌릴 수 없습니다.`)) return;
     try { await drop([x]); close(); refresh(); document.dispatchEvent(new CustomEvent('admin:files-changed')); toast('지웠습니다.'); } catch (er) { toast('지우지 못했습니다: ' + er.message); }

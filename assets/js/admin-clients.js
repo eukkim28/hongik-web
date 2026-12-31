@@ -56,7 +56,7 @@
   A.loadClients = async () => { await load(); return clients; };
 
   // 업체 찾기(없으면 만들기) — 견적서·배차표 저장 때 사용
-  A.ensureClient = async (name, manager, phone, email) => {
+  A.ensureClient = async (name, manager, phone, email, dept) => {
     name = String(name || '').trim(); if (!name) return null;
     if (DEMO) {
       let c = clients.find(x => clientKey(x.name) === clientKey(name));
@@ -65,11 +65,13 @@
     }
     const { data, error } = await sb.rpc('client_ensure', { p_name: name, p_manager: manager || null, p_phone: phone || null, p_email: email || null, p_source: 'admin' });
     if (error) { console.warn('client_ensure', error); return null; }
+    // 담당자의 부서가 비어 있으면 채움 (적어 둔 내용은 바꾸지 않음)
+    if (data && dept && manager) await sb.from('client_contacts').update({ title: dept }).eq('client_id', data).eq('name', String(manager).trim()).or('title.is.null,title.eq.');
     loaded = false;   // 다음에 거래처 탭을 열 때 새로 불러옴
     return data;
   };
   // 자동완성용: [{ id, name, manager, phone }]
-  A.clientOptions = () => clients.filter(c => c.active !== false).map(c => { const p = primaryOf(c.id); return { id: c.id, name: c.name, manager: personOf(p, c), phone: p ? fmtPhone(p.phone) : '', email: (p && p.email) || c.email || '' }; });
+  A.clientOptions = () => clients.filter(c => c.active !== false).map(c => { const p = primaryOf(c.id); return { id: c.id, name: c.name, manager: personOf(p, c), dept: (p && p.title) || '', phone: p ? fmtPhone(p.phone) : '', email: (p && p.email) || c.email || '' }; });
   A.ensureClientOptions = async () => { try { await ensureLoaded(); } catch (e) {} return A.clientOptions(); };
 
   // 메일 연결용: 이 거래처의 이메일 주소들 · 모든 거래처의 주소 목록
@@ -98,17 +100,17 @@
   A.peopleOptions = (field, client, extra, done, el) => {
     if (!loaded) ensureLoaded().then(() => { if (loaded) HFIND.refresh(el); });
     const at = {}; docs.forEach(d => { const k = clientKey(d.client); if (!at[k] || d.doc_date > at[k]) at[k] = d.doc_date; });
-    const all = clients.filter(c => c.active !== false).flatMap(c => { const ps = contactsOf(c.id); return (ps.length ? ps : [{}]).map(p => ({ name: c.name, manager: personOf(p, c), phone: fmtPhone(p.phone || (ps.length ? '' : c.phone)), email: p.email || (ps.length > 1 ? '' : c.email) || '' })); });
+    const all = clients.filter(c => c.active !== false).flatMap(c => { const ps = contactsOf(c.id); return (ps.length ? ps : [{}]).map(p => ({ name: c.name, manager: personOf(p, c), dept: p.title || '', phone: fmtPhone(p.phone || (ps.length ? '' : c.phone)), email: p.email || (ps.length > 1 ? '' : c.email) || '' })); });
     const by = {}; all.forEach(p => (by[clientKey(p.name)] = by[clientKey(p.name)] || []).push(p));
     (extra || []).forEach(x => { const k = clientKey(x.name); if (!k) return; const ps = by[k] = by[k] || [], m = String(x.manager || '').trim(), ph = digits(x.phone), em = low(x.email);
       if (ps.length && (!(m || ph || em) || ps.some(p => (m && p.manager === m) || (ph && digits(p.phone) === ph) || (em && low(p.email) === em)))) return;
-      const p = { name: x.name, manager: m, phone: fmtPhone(x.phone), email: em }; ps.push(p); all.push(p); });
+      const p = { name: x.name, manager: m, dept: x.dept || '', phone: fmtPhone(x.phone), email: em }; ps.push(p); all.push(p); });
     const k = clientKey(client); let xs = all;
     if (field !== 'name') xs = (k ? by[k] || [] : all).filter(p => p[field]);
     const seen = new Set(), rec = p => at[clientKey(p.name)] || '';
     return xs.slice().sort((a, b) => (rec(a) < rec(b) ? 1 : rec(a) > rec(b) ? -1 : 0) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
       .filter(p => { const s = [p.name, p.manager, p.phone, p.email].join('|'); return !seen.has(s) && seen.add(s); })
-      .map(p => ({ v: p[field], sub: ['name', 'manager', 'phone', 'email'].filter(f => f !== field && p[f]).map(f => p[f]).join(' · '), keys: [p[field], ...['name', 'manager', 'phone', 'email'].filter(f => f !== field).map(f => p[f])], pick: () => done(p) }));
+      .map(p => ({ v: p[field], sub: ['name', 'dept', 'manager', 'phone', 'email'].filter(f => f !== field && p[f]).map(f => p[f]).join(' · '), keys: [p[field], ...['name', 'manager', 'phone', 'email'].filter(f => f !== field).map(f => p[f])], pick: () => done(p) }));
   };
   // 이 업체가 다녀온 곳 (견적 문의 · 배차표)
   A.clientTrips = () => [...quotes.filter(q => q.destination).map(q => ({ id: q.client_id, name: (clients.find(c => c.id === q.client_id) || {}).name || q.org_name || '', dest: `${q.origin ? q.origin + ' → ' : ''}${q.destination}${/왕복|편도/.test(q.trip_type || '') ? ` (${q.trip_type})` : ''}`, date: q.depart_date || '' })),
@@ -419,7 +421,7 @@
     if (dl) { if (!confirm('이 상담 기록을 지울까요?')) return; if (!DEMO) { const { error } = await sb.from('client_notes').delete().eq('id', dl.dataset.ndel); if (error) { toast('삭제 실패: ' + error.message); return; } } notes = notes.filter(n => n.id !== dl.dataset.ndel); renderProfile(); render(); return; }
     const go = e.target.closest('[data-go]');
     if (go) {
-      const c = prof, p = primaryOf(c.id), info = { id: c.id, name: c.name, manager: personOf(p, c), phone: p ? fmtPhone(p.phone) : '', email: (p && p.email) || c.email || '' };
+      const c = prof, p = primaryOf(c.id), info = { id: c.id, name: c.name, manager: personOf(p, c), dept: (p && p.title) || '', phone: p ? fmtPhone(p.phone) : '', email: (p && p.email) || c.email || '' };
       closeProfile(); if (overQuote()) A.closeQuote();
       if (go.dataset.go === 'dispatch') { if (A.newDispatchForClient) A.newDispatchForClient(info); }
       else if (A.newDocForClient) A.newDocForClient(info, go.dataset.go);

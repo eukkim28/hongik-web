@@ -33,7 +33,7 @@
   const stopTxt = (s, fallback, timeLabel) => {
     if (!s) return fallback || '';
     const name = s.name || fallback || '';
-    return [name, s.address && s.address !== name ? s.address : '', s.detail ? `📌 ${s.detail}` : '', s.time ? `${timeLabel} ${s.time}${s.fixed ? ' ❗꼭 지켜야 함' : ''}` : '', s.by ? `늦어도 ${s.by}까지 도착` : ''].filter(Boolean).join('\n');
+    return [name, s.address && s.address !== name ? s.address : '', s.detail ? `📌 상세 위치: ${s.detail}` : '', s.time ? `${timeLabel} ${s.time}${s.fixed ? ' ❗꼭 지켜야 함' : ''}` : '', s.by ? `늦어도 ${s.by}까지 도착` : ''].filter(Boolean).join('\n');
   };
   const routeRows = q => {
     const r = q.route || {};
@@ -236,13 +236,14 @@
       ] : []),
     ];
   }
+  const showTimes = () => { $('dTimes').open = true; $('dTimes').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
   function paintTimes(keepOpen) {
     const q = current, box = $('dTimes'), T = window.HTIME, stops = timeStops(q), c = q.confirmed, saved = (c && c.times) || {};
     const must = stops.some(s => s.fixed);
-    box.open = keepOpen || (must && !c);
+    box.open = keepOpen || (must && !c); box.classList.remove('need');
     const at = c && c.at ? new Date(c.at) : null;
     let leg = '';
-    box.innerHTML = `<summary>⏱ 운행 시간 확정 <span class="${c ? 'dt-ok' : 'dt-no'}">${c ? `확정함${at ? ` · ${at.getMonth() + 1}/${at.getDate()}` : ''}` : '아직 안 함'}</span></summary>
+    box.innerHTML = `<summary>⏱ 운행 시간 확정 <span class="${c ? 'dt-ok' : 'dt-no'}">${c ? `확정함${at ? ` · ${at.getMonth() + 1}/${at.getDate()}` : ''}` : '아직 안 함 · 통화로 정해지면 넣으세요'}</span></summary>
       <div class="dt-body">
         ${stops.some(s => s.wish) ? '<div class="dt-fill"><button type="button" class="btn btn-primary q-btn" id="dtFill">손님 문의 시간으로 한 번에 채우기</button><p>채운 뒤 안 되는 시간만 고치고 <b>확정 저장</b>을 누르세요.</p></div>' : ''}
         ${stops.map((s, i) => {
@@ -288,7 +289,7 @@
     const text = pre => timeRows.filter(x => x.key.startsWith(pre)).map(x => x.name + (x.t.value ? ` ${x.t.value}` : x.wish ? ` ${x.wish}(희망)` : '')).join(' → ');
     const confirmed = Object.keys(times).length ? { times, waypoints_text: text('wp'), return_waypoints_text: text('rwp'), at: new Date().toISOString() } : null;
     if (!await update({ confirmed })) return false;
-    paintInfo(); paintTimes(true);
+    paintInfo(); paintTimes(true); paintNext();
     flash($('dMsg'), confirmed ? '운행 시간을 확정했습니다. 견적서와 배차표를 새로 만들면 이 시간이 들어갑니다.' : '확정한 시간을 모두 지웠습니다.', true);
     toast(confirmed ? '운행 시간을 확정했습니다.' : '확정한 시간을 모두 지웠습니다.');
     return true;
@@ -312,12 +313,12 @@
   const SOURCE = s => !s ? '' : s === 'web' ? '홈페이지' : s.startsWith('fleet') ? '차량 안내 페이지' : s.startsWith('travel') ? '여행상품 페이지' : s;
   function paintInfo() {
     const q = current, r = q.route || {}, saved = (q.confirmed && q.confirmed.times) || {}, ko = window.HTIME.timeKo;
-    const sub = o => o ? [o.address && o.address !== o.name ? o.address : '', o.detail ? `📌 ${o.detail}` : ''].filter(Boolean).join(' · ') : '';
+    const sub = o => (o && o.address && o.address !== o.name ? o.address : '');
     const legs = {};
     timeStops(q).forEach(s => {
       const wish = s.wish ? `${s.by ? '늦어도 ' : ''}${ko(s.wish)} ${s.act}` : '', done = saved[s.key];
       (legs[s.leg] = legs[s.leg] || []).push({
-        role: s.no ? '경유지' : s.act, no: s.no, name: s.name, must: s.fixed, sub: sub(s.at),
+        role: s.no ? '경유지' : s.act, no: s.no, name: s.name, must: s.fixed, sub: sub(s.at), spot: (s.at || {}).detail || '',
         time: done ? `${ko(done)} ${s.act} 확정${s.wish && s.wish !== done ? ` (손님 희망 ${wish})` : ''}` : wish ? `${wish} 희망` : '',
       });
     });
@@ -372,8 +373,9 @@
       : newest.shared_at ? ['손님 답을 기다리는 단계입니다', '견적서가 손님의 견적 확인하기 화면에 보이는 중입니다. 아직 안 알렸다면 안내 글을 복사해 문자나 카톡으로 보내세요.', answer(true) + (q.email ? btn('mail', '✉️ 이메일로 보내기') : '') + btn('guide', '📋 안내 글 복사') + btn('unshare', '견적서 내리기') + make(false)]
       : ['견적서를 손님께 보내세요', `${q.email ? `<b class="q-to">${esc(q.email)}</b> 앞으로 견적서와 인사말이 담긴 메일이 Gmail에 준비됩니다. 확인하고 발송만 누르세요.` : '손님이 이메일을 적지 않았습니다. 손님 화면에 올리고 안내 글을 문자로 보내세요.'} 손님 화면에 올리면 접수번호와 전화번호로 금액을 볼 수 있습니다.${seen ? ' 지금은 예전 견적서가 보이는 중입니다.' : ''}`, (q.email ? btn('mail', '✉️ 이메일로 보내기', true) : '') + btn('share', seen ? '새 견적서로 바꿔 올리기' : '손님 화면에 올리기', !q.email) + answer(false) + make(false)];
     const S = {
-      new: ['손님께 전화해 일정과 시간을 확인하세요', '통화한 뒤 아래 버튼을 누르면 다음 단계로 넘어갑니다. 안 되는 시간이 있으면 ‘운행 시간 확정’에서 고쳐 두세요.', btn('contacted', '통화했습니다', true) + make(false)],
-      contacted: ['견적서를 만들어 손님께 보내세요', '손님 정보와 일정은 자동으로 채워집니다. 단가만 넣으면 됩니다. 저장하면 ‘견적 발송’ 단계로 바뀝니다.', make(true)],
+      new: ['손님께 전화해 일정과 시간을 확인하세요', '통화로 시간이 정해지면 아래 ‘운행 시간 확정’에 넣어 두세요. 통화가 끝나면 버튼을 눌러 다음 단계로 넘어갑니다.', btn('contacted', '통화했습니다', true) + make(false)],
+      contacted: q.confirmed ? ['견적서를 만들어 손님께 보내세요', '확정한 시간과 손님 정보는 자동으로 채워집니다. 단가만 넣으면 됩니다. 저장하면 ‘견적 발송’ 단계로 바뀝니다.', make(true)]
+        : ['운행 시간을 확정한 다음 견적서를 만드세요', '<b>1.</b> 통화에서 정한 시간을 넣고 확정 저장 <b>2.</b> 견적서 만들기. 시간을 확정해야 견적서를 만들 수 있습니다.', btn('times', '⏱ 1. 운행 시간 확정하기') + make(true)],
       quoted,
       won: q.dispatched_at ? ['배차표에 들어갔습니다', '기사·차량·금액은 배차표에서 채우세요.', btn('dispatch-open', '배차표 열기', true)]
         : !q.depart_date ? ['출발일이 없어 배차표에 넣을 수 없습니다', '배차표에서 직접 추가해 주세요.', '']
@@ -406,8 +408,13 @@
         if (!confirm('넣은 운행 시간이 아직 저장되지 않았습니다.\n확정 저장하고 견적서를 만들까요?')) return;
         if (!await saveTimes()) return;
       }
+      if (!q.confirmed) {   // 운행 시간을 확정하기 전에는 견적서로 넘어가지 않음
+        showTimes(); $('dTimes').classList.add('need');
+        toast('운행 시간을 먼저 확정해 주세요. 시간을 넣고 확정 저장을 누르면 견적서를 만들 수 있습니다.'); return;
+      }
       closeDrawer(); window.HADMIN.newDocFromQuote(q);
     }
+    else if (act === 'times') showTimes();
     else if (act === 'share' || act === 'unshare') { b.disabled = true; await shareEstimate(act === 'share'); b.disabled = false; }
     else if (act === 'mail') window.HADMIN.mailDocById(qDocs.find(x => x.type === 'estimate').id);
     else if (act === 'guide') copyGuide();

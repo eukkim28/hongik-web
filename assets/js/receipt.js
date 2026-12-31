@@ -8,7 +8,8 @@
       <span class="dr-mark">${s.role === '경유지' ? s.no : s.role}</span>
       <div><b>${s.role === '경유지' ? `<small>경유지</small> ` : ''}${esc(s.name)}</b>
         ${s.time ? `<span class="dr-time">${esc(s.time)}${s.must ? ' <em>꼭 지켜야 함</em>' : ''}</span>` : ''}
-        ${s.sub ? `<span class="dr-sub">${esc(s.sub)}</span>` : ''}</div></li>`;
+        ${s.sub ? `<span class="dr-sub">${esc(s.sub)}</span>` : ''}
+        ${s.spot ? `<span class="dr-spot"><em>상세 위치</em>${esc(s.spot)}</span>` : ''}</div></li>`;
     return rows.map(r => `<div><dt>${esc(r.k)}</dt><dd>${r.stops ? `<ol class="done-route">${r.stops.map(stop).join('')}</ol>` : esc(r.v)}</dd></div>`).join('');
   }
 
@@ -29,12 +30,12 @@
       : q.return_date && q.return_date !== q.depart_date ? `${dayFull(q.depart_date)} ~ ${dayFull(q.return_date)}`
       : dayFull(q.depart_date) + (q.trip_type === '왕복' && q.return_date ? ' · 당일 왕복' : '');
     const nm = o => o ? o.name || o.address || '' : '';
-    const sub = o => [o.address && o.address !== o.name ? o.address : '', o.detail].filter(Boolean).join(' · ');
+    const sub = o => (o.address && o.address !== o.name ? o.address : '');
     const at = (key, act, wish) => ok[key] ? `${ko(ok[key])} ${act} 확정` : wish;
     const leg = (pre, from, leave, wps, to, by) => [
-      { role: '출발', name: nm(from), time: at(pre ? 'ret' : 'depart', '출발', leave ? `${ko(leave)} 출발` : ''), sub: sub(from) },
-      ...(wps || []).map((w, n) => ({ role: '경유지', no: n + 1, name: nm(w), time: at(`${pre}wp${n}`, '출발', w.time ? `${ko(w.time)} 출발 희망` : ''), must: w.fixed && !ok[`${pre}wp${n}`], sub: sub(w) })),
-      { role: '도착', name: nm(to), time: at(pre ? 'ret_arrive' : 'arrive', '도착', by ? `늦어도 ${ko(by)} 도착` : ''), sub: sub(to) },
+      { role: '출발', name: nm(from), time: at(pre ? 'ret' : 'depart', '출발', leave ? `${ko(leave)} 출발` : ''), sub: sub(from), spot: from.detail },
+      ...(wps || []).map((w, n) => ({ role: '경유지', no: n + 1, name: nm(w), time: at(`${pre}wp${n}`, '출발', w.time ? `${ko(w.time)} 출발 희망` : ''), must: w.fixed && !ok[`${pre}wp${n}`], sub: sub(w), spot: w.detail })),
+      { role: '도착', name: nm(to), time: at(pre ? 'ret_arrive' : 'arrive', '도착', by ? `늦어도 ${ko(by)} 도착` : ''), sub: sub(to), spot: to.detail },
     ];
     const from = nm(r.origin) ? r.origin : { name: q.origin }, to = nm(r.destination) ? r.destination : { name: q.destination };
     return [
@@ -67,7 +68,7 @@
   async function drawAt({ code, at, rows, title = TITLE, foot = FOOT }, zoom, tall, end) {
     const W = tall ? 520 : 794 * zoom, H = tall || 1123 * zoom, M = tall ? 34 : 64, LABEL = tall ? 92 : 118, PX = end ? .05 : SCALE;
     const family = getComputedStyle(document.body).fontFamily;
-    const all = '홍익관광복지재단견적요청접수증번호일경유지출발도착꼭켜야함문의대표전화' + title + foot + code + at + rows.map(r => r.k + (r.v || '') + (r.stops || []).map(s => s.role + s.name + (s.time || '') + (s.sub || '')).join('')).join('');
+    const all = '홍익관광복지재단견적요청접수증번호일경유지출발도착꼭켜야함문의대표전화' + title + foot + code + at + rows.map(r => r.k + (r.v || '') + (r.stops || []).map(s => s.role + s.name + (s.time || '') + (s.sub || '') + (s.spot ? '상세 위치: ' + s.spot : '')).join('')).join('');
     if (document.fonts && document.fonts.load) await Promise.all([500, 700, 800].map(w => document.fonts.load(`${w} 16px ${family}`, all))).catch(() => {});
     const pages = []; let c, y;
     const font = (size, weight = 500) => { c.font = `${weight} ${size}px ${family}`; };
@@ -112,7 +113,7 @@
       if (r.stops) {
         const label = () => text(r.k, M, y + 27, 15, 700, MUTED);
         const blocks = r.stops.map(s => {
-          const name = wrap(s.name, MAX - 62, 17, 700), sub = s.sub ? wrap(s.sub, MAX - 62, 13.5, 500) : [];
+          const name = wrap(s.name, MAX - 62, 17, 700), sub = [s.sub, s.spot ? `상세 위치: ${s.spot}` : ''].filter(Boolean).flatMap(t => wrap(t, MAX - 62, 13.5, 500));
           return { s, name, sub, h: 12 + name.length * 24 + (s.time ? 22 : 0) + sub.length * 20 + 6 };
         });
         room(blocks[0].h + 16); y += 4; label();

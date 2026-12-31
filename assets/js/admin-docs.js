@@ -38,7 +38,7 @@
   const lineAmt = it => num(it.qty) * num(it.price);
   const total = d => d.items.reduce((s, it) => s + lineAmt(it), 0);
   const blankItem = () => ({ d: '', t: '', dest: '', car: '', qty: '1', price: '', note: '포함' });
-  const blankDoc = type => ({ id: null, type, doc_date: todayISO(), client: '', client_manager: '', client_phone: '', client_email: '', items: [blankItem()], memo: '', quote_id: null, client_id: null, mail_thread: null, calc: null });
+  const blankDoc = type => ({ id: null, type, doc_date: todayISO(), client: '', client_dept: '', client_manager: '', client_phone: '', client_email: '', items: [blankItem()], memo: '', quote_id: null, client_id: null, mail_thread: null, calc: null });
   // 거래처 목록 + 배차표 업체를 합친 자동완성
   const mergeClients = (a, b) => { const m = new Map(); [...a, ...b].forEach(c => { if (c && c.name && !m.has(c.name)) m.set(c.name, c); }); return [...m.values()]; };
 
@@ -71,12 +71,12 @@
   // ---------- 목록 ----------
   function renderList() {
     const term = $('dcSearch').value.trim();
-    const list = docs.filter(d => !term || HFIND.has([d.client, d.client_manager, d.client_phone, TYPES[d.type].name, d.doc_date, ...(d.items || []).map(it => it.dest)], term));
+    const list = docs.filter(d => !term || HFIND.has([d.client, d.client_dept, d.client_manager, d.client_phone, TYPES[d.type].name, d.doc_date, ...(d.items || []).map(it => it.dest)], term));
     $('dcRows').innerHTML = list.map(d => `
       <tr data-id="${d.id}">
         <td><span class="pill dt-${d.type}">${TYPES[d.type].name}</span>${calcOn(d) ? '<small>＋ 산출내역서</small>' : ''}${d.dispatched_at ? `<small class="dc-ok">✅ 배차표 ${d.dispatch_days || 1}일</small>` : ''}</td>
         <td class="nowrap">${esc(d.doc_date)}</td>
-        <td><b>${esc(d.client || '(받는 곳 미입력)')}</b><small>${esc(d.client_manager || '')}</small></td>
+        <td><b>${esc(d.client || '(받는 곳 미입력)')}</b><small>${esc([d.client_dept, d.client_manager].filter(Boolean).join(' '))}</small></td>
         <td class="nowrap money"><b>${comma(d.total)}원</b></td>
         <td class="nowrap">${(d.items || []).length}건</td>
       </tr>`).join('');
@@ -92,7 +92,7 @@
     fileKey = ''; askSet = false; openR = -1; doc = d; if (!Array.isArray(doc.items) || !doc.items.length) doc.items = [blankItem()];
     dirty = false;
     $('dcList').hidden = true; $('dcEdit').hidden = false;
-    $('dc_client').value = doc.client || ''; $('dc_manager').value = doc.client_manager || '';
+    $('dc_client').value = doc.client || ''; $('dc_dept').value = doc.client_dept || ''; $('dc_manager').value = doc.client_manager || '';
     $('dc_phone').value = doc.client_phone || ''; $('dc_email').value = doc.client_email || ''; $('dc_date').value = doc.doc_date || todayISO(); $('dc_memo').value = doc.memo || '';
     filled = {}; lastKey = keyOf(doc.client);
     if (A.ensureClientOptions) A.ensureClientOptions().then(o => { clients = mergeClients(o, clients); paintBrief(); });
@@ -384,12 +384,12 @@
   }
 
   // 받는 곳 · 날짜 · 메모
-  [['dc_client', 'client'], ['dc_manager', 'client_manager'], ['dc_phone', 'client_phone'], ['dc_email', 'client_email'], ['dc_date', 'doc_date'], ['dc_memo', 'memo']].forEach(([id, f]) =>
+  [['dc_client', 'client'], ['dc_dept', 'client_dept'], ['dc_manager', 'client_manager'], ['dc_phone', 'client_phone'], ['dc_email', 'client_email'], ['dc_date', 'doc_date'], ['dc_memo', 'memo']].forEach(([id, f]) =>
     $(id).addEventListener('input', e => { doc[f] = e.target.value; touch(); }));
   $('dc_phone').addEventListener('change', e => { e.target.value = fmtPhone(e.target.value); doc.client_phone = e.target.value; renderPreview(); });
   $('dc_client').addEventListener('change', e => {
     const c = clients.find(x => x.name === e.target.value.trim()); if (!c) return; lastKey = keyOf(c.name);
-    if (c.manager && !$('dc_manager').value) { $('dc_manager').value = c.manager; doc.client_manager = c.manager; }
+    if (c.manager && !$('dc_manager').value) { $('dc_manager').value = c.manager; doc.client_manager = c.manager; if (c.dept && !$('dc_dept').value) $('dc_dept').value = doc.client_dept = c.dept; }
     if (c.phone && !$('dc_phone').value) { $('dc_phone').value = fmtPhone(c.phone); doc.client_phone = $('dc_phone').value; }
     if (c.email && !$('dc_email').value) { $('dc_email').value = c.email; doc.client_email = c.email; }
     renderPreview();
@@ -399,11 +399,11 @@
   function fill(p) {
     const k = keyOf(p.name), other = lastKey && lastKey !== k && !doc.quote_id;   // 다른 업체로 바꾸면 앞 업체의 연락처가 남지 않게
     doc.client = $('dc_client').value = p.name;
-    [['client_manager', 'dc_manager', 'manager'], ['client_phone', 'dc_phone', 'phone'], ['client_email', 'dc_email', 'email']].forEach(([f, id, x]) => {
+    [['client_dept', 'dc_dept', 'dept'], ['client_manager', 'dc_manager', 'manager'], ['client_phone', 'dc_phone', 'phone'], ['client_email', 'dc_email', 'email']].forEach(([f, id, x]) => {
       const v = p[x] || ''; if (v || other || $(id).value === filled[f]) doc[f] = $(id).value = v; filled[f] = v; });
     lastKey = k; touch(); paintBrief();
   }
-  const extraPeople = () => [...docs.filter(d => !doc || d.id !== doc.id).map(d => ({ name: d.client, manager: d.client_manager, phone: d.client_phone, email: d.client_email })), ...clients];
+  const extraPeople = () => [...docs.filter(d => !doc || d.id !== doc.id).map(d => ({ name: d.client, dept: d.client_dept, manager: d.client_manager, phone: d.client_phone, email: d.client_email })), ...clients];
   [['#dc_client', 'name'], ['#dc_manager', 'manager'], ['#dc_phone', 'phone'], ['#dc_email', 'email']].forEach(([s, f]) =>
     HFIND.use(s, el => (doc && A.peopleOptions ? A.peopleOptions(f, f === 'name' ? '' : doc.client, extraPeople(), fill, el) : [])));
   HFIND.use('#dcItems [data-f="dest"]', el => {
@@ -452,7 +452,7 @@
     // 견적 문의에서 만드는 중이면 손님이 적은 기간·시간·메모는 그대로 둠
     if (doc.quote_id && now.d) { const d0 = doc.items[0].d; doc.items.forEach(i => { if (i.d === d0) { i.d = now.d; if (now.t) i.t = now.t; } }); }
     doc.memo = doc.quote_id ? [...new Set([doc.memo, c.memo].filter(Boolean))].join('\n') : c.memo || ''; doc.calc = c.calc || null;
-    [['client_manager', 'dc_manager'], ['client_phone', 'dc_phone'], ['client_email', 'dc_email']].forEach(([f, i]) => { if (!String(doc[f] || '').trim() && c[f]) { doc[f] = c[f]; $(i).value = c[f]; } });
+    [['client_dept', 'dc_dept'], ['client_manager', 'dc_manager'], ['client_phone', 'dc_phone'], ['client_email', 'dc_email']].forEach(([f, i]) => { if (!String(doc[f] || '').trim() && c[f]) { doc[f] = c[f]; $(i).value = c[f]; } });
     $('dc_memo').value = doc.memo; openR = -1; easyRow = null; renderItems(); renderCalc(); touch();
     const has = /20\d\d년/.test(JSON.stringify([doc.items, doc.memo, doc.calc]));
     toast(has ? '지난번 서류를 가져왔습니다. 연도와 날짜, 바뀐 금액만 고치고 저장하세요.' : '지난번 서류를 가져왔습니다. 날짜와 바뀐 금액만 고치고 저장하세요.');
@@ -480,7 +480,8 @@
       <table style="width:100%;border-collapse:collapse;border:1.5px solid #333;margin-top:14px;"><tr>
         <td style="width:44%;vertical-align:top;border-right:1.5px solid #333;padding:12px 14px;">
           <div style="font-size:20px;font-weight:800;border-bottom:1px solid #bbb;padding-bottom:8px;">${esc(doc.client) || '&nbsp;'} <span style="font-size:15px;font-weight:600;color:#555;">귀하</span></div>
-          ${doc.client_manager ? `<div style="font-size:13px;color:#333;margin-top:6px;">현장/담당: ${esc(doc.client_manager)}</div>` : ''}
+          ${doc.client_dept ? `<div style="font-size:13px;color:#333;margin-top:6px;">부서(현장): ${esc(doc.client_dept)}</div>` : ''}
+          ${doc.client_manager ? `<div style="font-size:13px;color:#333;margin-top:${doc.client_dept ? 4 : 6}px;">담당자: ${esc(doc.client_manager)}</div>` : ''}
           ${doc.client_phone ? `<div style="font-size:13px;color:#333;margin-top:4px;">연락처: ${esc(fmtPhone(doc.client_phone))}</div>` : ''}
           <div style="font-size:14px;color:#333;margin-top:6px;">${dateK(doc.doc_date)}</div>
           <div style="font-size:15px;font-weight:700;margin-top:6px;">${esc(intro)}</div>
@@ -571,12 +572,12 @@
   async function save() {
     const em = (doc.client_email || '').trim(); if (em && !/^[^\s@,]+@[^\s@,]+\.[a-zA-Z]{2,}$/.test(em)) { toast('이메일 주소를 다시 확인해 주세요. 예: name@school.go.kr'); $('dc_email').focus(); return false; }
     if (!doc.client.trim()) { toast('받는 곳(업체)을 입력해 주세요.'); $('dc_client').focus(); return false; }
-    const rec = { type: doc.type, doc_date: doc.doc_date || todayISO(), client: doc.client.trim(), client_manager: (doc.client_manager || '').trim() || null,
+    const rec = { type: doc.type, doc_date: doc.doc_date || todayISO(), client: doc.client.trim(), client_dept: (doc.client_dept || '').trim() || null, client_manager: (doc.client_manager || '').trim() || null,
       client_phone: fmtPhone(doc.client_phone) || null, client_email: (doc.client_email || '').trim() || null, mail_thread: doc.mail_thread || null, items: doc.items, memo: (doc.memo || '').trim() || null, total: total(doc), quote_id: doc.quote_id || null, client_id: doc.client_id || null, calc: doc.calc || null };
     if (DEMO) { dirty = false; status('미리보기 — 실제로 저장되지 않습니다'); return true; }
     status('저장 중…');
     // 거래처에 연결 (없으면 새로 만들고 담당자도 추가)
-    if (A.ensureClient) rec.client_id = (await A.ensureClient(rec.client, rec.client_manager, rec.client_phone, rec.client_email)) || rec.client_id;
+    if (A.ensureClient) rec.client_id = (await A.ensureClient(rec.client, rec.client_manager, rec.client_phone, rec.client_email, rec.client_dept)) || rec.client_id;
     const q = doc.id ? sb.from('biz_documents').update(rec).eq('id', doc.id).select().single() : sb.from('biz_documents').insert(rec).select().single();
     const { data, error } = await q;
     if (error) { status('저장 실패', true); toast('저장 실패: ' + error.message); return false; }
@@ -611,7 +612,7 @@
   // ---------- 이메일로 보내기: 받는 사람·제목·본문·PDF를 채운 Gmail 초안. 발송은 사람이 직접 누름 ----------
   const OUR_MAIL = 'hongiktour@gmail.com';
   function mailText(d, q, ask) {
-    const t = docName(d), it = d.items.filter(i => i.dest || num(i.price)), mg = (d.client_manager || '').trim(), who = [d.client, /(실|팀|부|과|처|국|센터|담당)$/.test(mg) ? mg.replace(/ ?담당$/, '') + ' 담당자' : mg || '담당자'].filter(Boolean).join(' ');
+    const t = docName(d), it = d.items.filter(i => i.dest || num(i.price)), mg = (d.client_manager || '').trim(), dp = (d.client_dept || '').trim(), who = [d.client, dp, /(실|팀|부|과|처|국|센터|담당)$/.test(mg) ? mg.replace(/ ?담당$/, '') + ' 담당자' : mg || '담당자'].filter(Boolean).join(' ');
     const oneDay = s => /^\d{1,2}\/\d{1,2}(\s*~\s*\d{1,2}\/\d{1,2})?(, |$)/.test(s);
     const uniq = f => [...new Set(it.map(f).filter(Boolean))].join(', ');
     const cars = it.map(i => [carName(i.car), i.qty ? `${i.qty}대` : ''].filter(Boolean).join(' ')).filter(Boolean).join(', ');
@@ -695,7 +696,7 @@
   function docFromQuote(q) {
     const cf = q.confirmed || {}, ct = cf.times || {}, rt = q.route || {};   // 확정한 운행 시간이 있으면 그것을 씀
     const d = blankDoc('estimate');
-    d.client = q.org_name || q.contact_name || ''; d.client_manager = q.org_name ? [q.org_dept, q.contact_name].filter(Boolean).join(' ') : ''; d.client_phone = fmtPhone(q.phone); d.client_email = String(q.email || '').trim(); d.mail_thread = q.mail_thread || null; d.quote_id = q.id; d.client_id = q.client_id || null;
+    d.client = q.org_name || q.contact_name || ''; d.client_dept = q.org_name ? q.org_dept || '' : ''; d.client_manager = q.org_name ? q.contact_name || '' : ''; d.client_phone = fmtPhone(q.phone); d.client_email = String(q.email || '').trim(); d.mail_thread = q.mail_thread || null; d.quote_id = q.id; d.client_id = q.client_id || null;
     const car = q.vehicle_type === '휠체어 리프트' ? '리프트 버스' : carName(q.vehicle_type);
     const route = `${q.origin} → ${q.destination}${q.trip_type === '왕복' ? ' (왕복)' : q.trip_type === '편도' ? ' (편도)' : ''}`;
     const far = q.return_date && q.return_date.slice(0, 4) !== String(q.depart_date).slice(0, 4), yd = s => s.split('-').map(Number).join('.');   // 해가 바뀌면 연도까지
@@ -714,7 +715,7 @@
   document.addEventListener('admin:tab', async e => {
     if (e.detail !== 'docs') return;
     if (!started) await start();
-    if (pendingClient) { const { c, type } = pendingClient; pendingClient = null; const d = blankDoc(type); Object.assign(d, { client: c.name, client_manager: c.manager || '', client_phone: c.phone || '', client_email: c.email || '', mail_thread: c.thread || null, client_id: c.id || null }); openDoc(d); touch(); if (!c.name) $('dc_client').focus(); toast(c.name ? `${c.name} — ${TYPES[type].name}를 채워 주세요.` : '메일 보낸 분의 이름과 이메일을 넣었습니다. 업체 이름부터 적어 주세요.'); }
+    if (pendingClient) { const { c, type } = pendingClient; pendingClient = null; const d = blankDoc(type); Object.assign(d, { client: c.name, client_dept: c.dept || '', client_manager: c.manager || '', client_phone: c.phone || '', client_email: c.email || '', mail_thread: c.thread || null, client_id: c.id || null }); openDoc(d); touch(); if (!c.name) $('dc_client').focus(); toast(c.name ? `${c.name} — ${TYPES[type].name}를 채워 주세요.` : '메일 보낸 분의 이름과 이메일을 넣었습니다. 업체 이름부터 적어 주세요.'); }
     if (pendingDocId) { const d = docs.find(x => x.id === pendingDocId); pendingDocId = null; if (d) openDoc(JSON.parse(JSON.stringify(d))); else toast('문서를 찾지 못했습니다.'); }
     if (pendingQuote) { const q = pendingQuote; pendingQuote = null; openDoc(docFromQuote(q)); touch(); toast('견적 문의 내용으로 견적서를 채웠습니다. 단가를 입력하고 저장하세요.'); }
   });

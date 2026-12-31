@@ -1426,8 +1426,11 @@ button.bz-r:focus-visible, .td-row:focus-visible, .vp-g:focus-visible, .td-card:
 .cf-form { flex: 0 0 340px; padding: 22px; border-left: 1px solid var(--line); overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
 .cf-form[hidden] { display: none; }
 .cf-form h3 { margin: 0; font-size: 19px; color: var(--ink); } .cf-form p { margin: 0; font-size: 16px; line-height: 1.55; word-break: keep-all; }
+.d-times.need { outline: 3px solid #F2A900; outline-offset: 2px; }
+.cf-read p + p { margin-top: 8px; } .cf-read.ok, .cf-read.warn, .cf-read.busy { padding: 12px 14px; border-radius: 10px; background: #EAF1FF; } .cf-read.warn { background: #FFF4DC; } .cf-form .auto { border-color: #1D46C2; background: #F3F7FF; }
 .cf-form label { font-size: 16px; font-weight: 700; color: var(--ink); }
 .cf-form input, .cf-form textarea { display: block; width: 100%; margin-top: 6px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 10px; font: inherit; font-size: 18px; font-weight: 500; }
 .cf-form .btn { min-height: 52px; font-size: 18px; justify-content: center; }
 @media (max-width: 860px) { .cf-view { padding: 0; } .cf-box { height: 100%; border-radius: 0; } .cf-box header { flex-wrap: wrap; } .cf-body { flex-direction: column; overflow-y: auto; } .cf-doc { flex: 0 0 auto; min-height: 46vh; } .cf-doc iframe { height: 60vh; } .cf-form { flex: 0 0 auto; border-left: 0; border-top: 1px solid var(--line); } }
 .dc-brief:has(> #dcBriefMail:only-child:empty) { display: none; }
+@media (max-width: 640px) { .toast { left: 16px; right: 16px; width: auto; max-width: none; margin: 0; transform: none; border-radius: 14px; text-align: center; word-break: keep-all; } }
