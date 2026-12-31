@@ -89,7 +89,7 @@
 
   // ---------- 편집 ----------
   function openDoc(d) {
-    fileKey = ''; askSet = false; openR = -1; doc = d; if (!Array.isArray(doc.items) || !doc.items.length) doc.items = [blankItem()];
+    fileKey = ''; askSet = false; bizSet = false; openR = -1; doc = d; if (!Array.isArray(doc.items) || !doc.items.length) doc.items = [blankItem()];
     dirty = false;
     $('dcList').hidden = true; $('dcEdit').hidden = false;
     $('dc_client').value = doc.client || ''; $('dc_dept').value = doc.client_dept || ''; $('dc_manager').value = doc.client_manager || '';
@@ -129,7 +129,7 @@
   });
 
   function renderType() {
-    paintDeal();
+    paintDeal(); paintBiz();
     $('dcTypes').innerHTML = ORDER.map(k => `<button type="button" class="dp-chip${doc.type === k ? ' on' : ''}" data-type="${k}">${TYPES[k].name}</button>`).join('');
     document.querySelectorAll('.dc-lastlabel').forEach(el => { el.textContent = TYPES[doc.type].last; });
   }
@@ -430,6 +430,14 @@
     $('dcAskWhy').textContent = a.why;
   }
   $('dcAsk').addEventListener('change', () => { askSet = true; });
+  // 우리 사업자등록증 첨부: 견적서는 처음부터 켜 두고, 다른 문서는 필요할 때 켬
+  let bizSet = false;
+  async function paintBiz() {
+    if (!bizSet) $('dcBiz').checked = doc.type === 'estimate';
+    const ok = A.companyBizReady ? await A.companyBizReady().catch(() => false) : false; $('dcBizBox').hidden = !ok;
+  }
+  $('dcBiz').addEventListener('change', () => { bizSet = true; });
+  document.addEventListener('admin:company-docs', () => { if (doc) paintBiz(); });
   document.addEventListener('admin:files-changed', () => { if (doc) paintFiles(fileKey.slice(1), true); });
   function paintBrief() {
     const el = $('dcBrief'), xs = doc ? pastOf() : [], est = xs.filter(d => d.type === 'estimate'), last = est[0] || xs[0], c = doc && clients.find(x => A.clientKey && A.clientKey(x.name) === A.clientKey(doc.client));
@@ -611,20 +619,23 @@
 
   // ---------- 이메일로 보내기: 받는 사람·제목·본문·PDF를 채운 Gmail 초안. 발송은 사람이 직접 누름 ----------
   const OUR_MAIL = 'hongiktour@gmail.com';
-  function mailText(d, q, ask) {
+  function mailText(d, q, ask, biz) {
     const t = docName(d), it = d.items.filter(i => i.dest || num(i.price)), mg = (d.client_manager || '').trim(), dp = (d.client_dept || '').trim(), who = [d.client, dp, /(실|팀|부|과|처|국|센터|담당)$/.test(mg) ? mg.replace(/ ?담당$/, '') + ' 담당자' : mg || '담당자'].filter(Boolean).join(' ');
     const oneDay = s => /^\d{1,2}\/\d{1,2}(\s*~\s*\d{1,2}\/\d{1,2})?(, |$)/.test(s);
     const uniq = f => [...new Set(it.map(f).filter(Boolean))].join(', ');
     const cars = it.map(i => [carName(i.car), i.qty ? `${i.qty}대` : ''].filter(Boolean).join(' ')).filter(Boolean).join(', ');
     return {
       subject: `[홍익관광복지재단] ${d.client} ${t}${uniq(i => i.d) ? ` (${uniq(i => i.d)}${oneDay(uniq(i => i.d)) ? ' 운행' : ''})` : ''}`,
-      body: [`${who}님, 안녕하세요.`, '홍익관광복지재단입니다.', '', d.type === 'estimate' ? `문의해 주신 운행의 ${calcOn(d) && d.calc.send ? `견적서와 ${d.calc.title || '산출내역서'}를` : '견적서를'} 첨부해 보내 드립니다.` : `${t}를 첨부해 보내 드립니다.`, '',
+      body: [`${who}님, 안녕하세요.`, '홍익관광복지재단입니다.', '', d.type === 'estimate' ? `문의해 주신 운행의 ${and(['견적서', calcOn(d) && d.calc.send ? d.calc.title || '산출내역서' : '', biz ? '사업자등록증' : ''])} 첨부해 보내 드립니다.` : `${and([t, biz ? '사업자등록증' : ''])} 첨부해 보내 드립니다.`, '',
         uniq(i => i.d) ? `■ ${oneDay(uniq(i => i.d)) ? '운행일' : '운행 기간'}: ${uniq(i => i.d)}` : '', uniq(i => i.dest) ? `■ 구간: ${uniq(i => i.dest)}` : '', cars ? `■ 차량: ${cars}` : '', `■ 합계: ${comma(total(d))}원`,
         q && q.ref_code ? `■ 접수번호: ${q.ref_code}` : '', '',
         d.type === 'estimate' ? '내용을 확인하시고 진행 여부를 알려 주시면 차량을 준비하겠습니다.\n일정이나 인원이 바뀌었거나 궁금하신 점이 있으시면 이 메일에 회신하시거나 02-3141-8500으로 연락 주세요.' : '궁금하신 점이 있으시면 이 메일에 회신하시거나 02-3141-8500으로 연락 주세요.',
         ...(ask ? ['', ask] : []), '', '감사합니다.', '', '홍익관광복지재단 드림', '대표전화 02-3141-8500', OUR_MAIL].filter((l, i, a) => l || a[i - 1]).join('\n'),
     };
   }
+  // ['견적서', '산출내역서', '사업자등록증'] → "견적서, 산출내역서와 사업자등록증을"
+  const tail = (w, a, b) => w + ((w.charCodeAt(w.length - 1) - 0xAC00) % 28 ? a : b);
+  function and(list) { const x = list.filter(Boolean), last = tail(x.pop(), '을', '를'); return x.length ? `${tail(x.join(', '), '과', '와')} ${last}` : last; }
   const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
   async function mailDoc(d) {
     if (!(total(d) > 0)) { toast('단가가 없습니다. 단가를 넣고 저장한 뒤 보내 주세요.'); return; }
@@ -635,12 +646,17 @@
       // 요청 문구: 직접 누르지 않았으면 보내는 순간의 서류 상태로 정함
       if (A.files) { const a = await A.files.ask(d.client_id).catch(() => ({ on: false })), on = doc === d && askSet ? $('dcAsk').checked : a.on; if (on) ask = A.files.askText(a.card); }
       if (d.quote_id && !DEMO) { const r = await sb.from('quote_requests').select('email,ref_code').eq('id', d.quote_id).maybeSingle(); q = r.data; }
+      let biz = null;
+      if (doc === d && !$('dcEdit').hidden ? $('dcBiz').checked : d.type === 'estimate') {
+        try { biz = A.companyBiz ? await A.companyBiz() : null; } catch (e) { throw Object.assign(new Error('biz'), { say: '우리 사업자등록증을 불러오지 못해 메일을 만들지 않았습니다. 잠시 후 다시 눌러 주세요.' }); }
+      }
       const blob = await pdfOf(pagesOf(d));
       if (ask) A.files.asked(d.client_id);   // 다음 메일에는 저절로 넣지 않음
-      return { blob, ...mailText(d, q, ask), to: d.client_email || (q && q.email) || '', filename: `홍익관광복지재단 ${docName(d)} ${d.client} ${d.doc_date}.pdf`.replace(/[\\/:*?"<>|]/g, ' ') };
+      return { blob, extra: biz ? [biz] : [], ...mailText(d, q, ask, !!biz), to: d.client_email || (q && q.email) || '', filename: `홍익관광복지재단 ${docName(d)} ${d.client} ${d.doc_date}.pdf`.replace(/[\\/:*?"<>|]/g, ' ') };
     });
   }
-  // PDF 한 개를 붙인 Gmail 초안 열기 (견적서·청구서, 차량 사진이 같이 씀). make()가 { blob, to, subject, body, filename }을 돌려줌
+  // PDF를 붙인 Gmail 초안 열기 (견적서·청구서, 차량 사진이 같이 씀). make()가 { blob, to, subject, body, filename, extra: [{ blob, filename }] }을 돌려줌
+  const saveFile = f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f.blob); a.download = f.filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
   async function sendPdf(make) {
     // 새 창은 버튼을 누른 순간에 열어야 막히지 않음 → 먼저 열고 준비가 끝나면 Gmail로 보냄
     const w = window.open('', '_blank');
@@ -650,8 +666,8 @@
     try {
       if (!started && !DEMO) await start();   // 견적서 탭을 아직 안 열었으면 Gmail 연결 정보부터 읽음
       m = await make();
-    } catch (e) { if (w) w.close(); toast('PDF를 만들지 못했습니다. 잠시 후 다시 눌러 주세요.'); return; }
-    const { blob, to, subject, body, filename } = m;
+    } catch (e) { if (w) w.close(); toast(e.say || 'PDF를 만들지 못했습니다. 잠시 후 다시 눌러 주세요.'); return; }
+    const { blob, to, subject, body, filename, extra = [] } = m, files = [{ blob, filename }, ...extra];
     const user = encodeURIComponent(OUR_MAIL);
     let why = '';
     if (mailCfg && mailCfg.url && !DEMO) {
@@ -659,21 +675,22 @@
         // text/plain: Apps Script는 사전 확인(preflight) 요청을 받지 못하므로 단순 요청으로 보냄
         // 로그인 증표를 함께 보내 스크립트가 관리자인지 확인함
         const { data: { session } } = await sb.auth.getSession();
-        const r = await (await fetch(mailCfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ session: session.access_token, to, subject, body, filename, pdf: await b64(blob) }) })).json();
+        const r = await (await fetch(mailCfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ session: session.access_token, to, subject, body, filename, pdf: await b64(blob), more: await Promise.all(extra.map(async x => ({ name: x.filename, type: x.blob.type, data: await b64(x.blob) }))) }) })).json();
         if (!r.ok) throw new Error(r.error);
+        const short = extra.length && r.files !== files.length; if (short) extra.forEach(saveFile);
         go(`https://mail.google.com/mail/u/?authuser=${user}#drafts?compose=${encodeURIComponent(r.id)}`);
-        toast(to ? 'Gmail에 메일을 준비했습니다. 확인하고 발송을 눌러 주세요.' : 'Gmail에 메일을 준비했습니다. 받는 사람 주소가 비어 있으니 Gmail에서 넣어 주세요.');
+        toast(short ? '견적서만 첨부되었습니다. 내려받은 사업자등록증을 Gmail 창에 직접 넣어 주세요.' : to ? 'Gmail에 메일을 준비했습니다. 확인하고 발송을 눌러 주세요.' : 'Gmail에 메일을 준비했습니다. 받는 사람 주소가 비어 있으니 Gmail에서 넣어 주세요.');
         return;
       } catch (e) { console.warn('메일 초안', e); why = /너무 많이|too many/i.test(e.message) ? '오늘은 Gmail에 자동으로 첨부할 수 있는 하루 한도를 다 썼습니다.' : 'Gmail에 자동으로 첨부하지 못했습니다.'; }
     }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    for (const [i, f] of files.entries()) { if (i) await new Promise(r => setTimeout(r, 400)); saveFile(f); }   // 여러 개를 한꺼번에 내려받으면 브라우저가 빠뜨릴 수 있어 조금씩 띄움
     const url = `https://mail.google.com/mail/?authuser=${user}&view=cm&fs=1&tf=cm&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-    if (!why || !w || w.closed) { go(url); if (why) toast(`${why} PDF를 내려받았으니 Gmail 창에 직접 넣어 주세요.`); return; }
+    if (!why || !w || w.closed) { go(url); if (why) toast(`${why} 파일 ${files.length}개를 내려받았으니 Gmail 창에 직접 넣어 주세요.`); return; }
     // 자동 첨부가 안 된 때: 바로 Gmail로 넘기지 않고, 파일을 직접 넣어야 한다고 먼저 알려 줌
     const el = (t, css, text) => { const x = w.document.createElement(t); x.style.cssText = css; x.textContent = text; w.document.body.append(x); return x; };
     w.document.title = '첨부 파일을 직접 넣어 주세요'; w.document.body.textContent = ''; w.document.body.style.cssText = 'max-width:680px;margin:0 auto;padding:48px 24px;font:500 19px/1.7 "Malgun Gothic",sans-serif;color:#0F1B33;word-break:keep-all';
-    el('h1', 'margin:0 0 12px;font-size:28px', '첨부 파일을 직접 넣어 주세요'); el('p', 'margin:0 0 20px', `${why} 대신 PDF를 이 컴퓨터의 다운로드 폴더에 내려받았습니다.`);
-    el('p', 'margin:0 0 24px;padding:16px 18px;border-radius:12px;background:#FFF4DC;font-weight:700;overflow-wrap:anywhere', `📎 ${filename}`);
+    el('h1', 'margin:0 0 12px;font-size:28px', '첨부 파일을 직접 넣어 주세요'); el('p', 'margin:0 0 20px', `${why} 대신 파일${files.length > 1 ? ` ${files.length}개` : ''}을 이 컴퓨터의 다운로드 폴더에 내려받았습니다.`);
+    el('p', 'margin:0 0 24px;padding:16px 18px;border-radius:12px;background:#FFF4DC;font-weight:700;overflow-wrap:anywhere;white-space:pre-line', files.map(f => `📎 ${f.filename}`).join('\n'));
     el('p', 'margin:0', '1. 아래 버튼을 누르면 받는 사람과 내용이 채워진 메일이 열립니다.'); el('p', 'margin:0 0 28px', '2. 내려받은 파일을 메일 창에 끌어다 놓고, 첨부된 것을 확인한 뒤 보내세요.');
     const b = el('a', 'display:inline-block;padding:16px 30px;border-radius:999px;background:#1D46C2;color:#fff;font-weight:800;text-decoration:none', 'Gmail 열기'); b.href = url; b.rel = 'noreferrer';
   }
@@ -730,7 +747,7 @@
 
   // ---------- 시작 ----------
   let started = false;
-  async function start() { started = true; await loadAll(); renderList(); }
+  async function start() { started = true; if (A.paintCompany) A.paintCompany(); await loadAll(); renderList(); }
   A.loadDocs = () => started ? loadAll() : start();
   document.addEventListener('admin:tab', async e => {
     if (e.detail !== 'docs') return;

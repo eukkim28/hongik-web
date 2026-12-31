@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>관리자 | 홍익관광복지재단</title>
   <link rel="stylesheet" href="../assets/css/site.css?v=133" />
-  <link rel="stylesheet" href="../assets/css/admin.css?v=145" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=146" />
 </head>
 <body class="admin">
 
@@ -276,6 +276,7 @@
           <p>위의 <b>＋ 새 견적서</b>를 누르거나, 견적 문의 상세에서 <b>🧾 견적서 만들기</b>를 누르세요.</p>
         </div>
         <p class="a-foot">줄을 누르면 문서가 열립니다.</p>
+        <section class="co-box" id="dcCompany" aria-label="우리 회사 사업자등록증"></section>
       </div>
 
       <!-- 편집 -->
@@ -318,6 +319,7 @@
             </fieldset>
             <fieldset class="dp-set" id="dcDealSet"><legend>⑤ 계약되면</legend><div id="dcDeal"></div></fieldset>
             <label class="dc-send dc-askbox" id="dcAskBox" hidden><input type="checkbox" id="dcAsk" /> <span><b>메일에 사업자등록증·명함 요청 문구 넣기</b> <span id="dcAskWhy"></span></span></label>
+            <label class="dc-send dc-askbox" id="dcBizBox" hidden><input type="checkbox" id="dcBiz" /> <span><b>메일에 우리 사업자등록증 같이 첨부</b> 필요 없으면 체크를 끄세요.</span></label>
             <div class="dc-actions">
               <div class="dc-next" id="dcNext" role="status" hidden></div>
               <button class="btn btn-primary dp-save" id="dcSave">저장</button>
@@ -634,7 +636,8 @@
           <li>위쪽 <b>진행 단계</b>는 이 문의가 어디까지 왔는지 표시하는 곳입니다: 신규(새 문의) → 연락함(통화함) → 견적 발송(견적서를 만듦) → 계약(운행 확정) / 무산. 바로 아래 <b>지금 할 일</b> 칸이 단계마다 다음에 누를 버튼을 알려 줍니다. 아래로 내려도 그 버튼이 화면 아래에 따라옵니다. 단계를 잘못 눌렀으면 다른 단계를 다시 누르면 됩니다.</li>
           <li><b>우리끼리 메모</b>에 통화 내용, 제시한 금액, 주의할 점을 적으세요. 손님에게는 보이지 않고, 다른 직원이 이 문의를 열면 볼 수 있습니다. <b>메모 저장</b>을 누르거나 화면을 닫으면 저장됩니다.</li>
           <li><b>🧾 견적서 만들기</b>를 누르면 손님·일정·구간이 채워진 견적서가 열립니다. 우등과 대형을 함께 쓰는 건은 <b>품목이 두 줄로 나뉘어</b> 단가를 따로 넣습니다. 저장하면 단계가 <b>견적 발송</b>으로 바뀌고, 이 문의에서 다시 열 수 있습니다. </li>
-          <li><b>✉️ 이메일로 보내기</b>를 누르면 손님이 적은 이메일 앞으로 견적서 PDF와 인사말이 담긴 메일이 <b>Gmail</b>(hongiktour@gmail.com)에 준비됩니다. 내용을 확인하고 <b>보내기</b>만 직접 누르세요. 자동으로 발송되지는 않습니다.</li>
+          <li><b>✉️ 이메일로 보내기</b>를 누르면 손님이 적은 이메일 앞으로 견적서 PDF와 인사말이 담긴 메일이 <b>Gmail</b>(hongiktour@gmail.com)에 준비됩니다. 내용을 확인하고 <b>보내기</b>만 직접 누르세요. 자동으로 발송되지는 않습니다. <b>우리 사업자등록증</b>도 별도 파일로 같이 첨부됩니다. 빼려면 견적서 아래쪽 <b>메일에 우리 사업자등록증 같이 첨부</b>의 체크를 끄고 보내세요. 청구서·거래명세서·입금표는 필요할 때 체크를 켜면 됩니다.</li>
+          <li><b>우리 회사 사업자등록증</b>은 견적서·청구서 목록 맨 아래에 있습니다. <b>보기</b>와 <b>내려받기</b>를 할 수 있고, 새로 발급받으면 <b>새 것으로 바꾸기</b>로 올리세요. 그다음 메일부터 새 파일이 첨부됩니다. 로그인한 관리자만 볼 수 있습니다.</li>
           <li><b>손님 화면에 올리기</b>를 누르면 손님이 홈페이지 <b>견적 확인하기</b>에서 접수번호와 전화번호로 견적 금액을 볼 수 있습니다. 누르기 전에는 보이지 않습니다. 올린 뒤 <b>안내 글 복사</b>로 손님께 알려 주세요. 직인이 있는 견적서가 필요하면 견적서를 열어 인쇄·PDF로 보내세요.</li>
           <li><b>🚌 배차표에 추가</b>는 단계가 <b>계약</b>일 때만 나옵니다. 누르면 운행일 배차표에 차량 대수만큼 줄이 생기고(1박 이상이면 날마다), 출발지·행선지·시간·거래처·연락처가 채워집니다. 기사·차량·금액은 배차표에서 채우세요. 한 견적은 한 번만 추가됩니다. <b>정기 운행</b>은 견적서를 만들었으면 <b>🚌 배차표에 넣기</b>가 나옵니다. 요일은 손님이 적은 대로 골라져 있으니 방학만 빼고 누르면 <b>운행하는 날 모두</b> 들어갑니다.</li>
           <li>손님이 적은 <b>비장애인·장애인 인원</b>, <b>전동 휠체어 대수</b>, <b>안내견</b>, <b>리프트 버스 종류</b>(우등·대형·중형)는 문의 내용, 텔레그램 알림, 견적서 메모, 배차표 비고에 함께 나옵니다.</li>
@@ -1078,7 +1081,8 @@
   <script src="../assets/js/docs-upload.js?v=113"></script>
   <script src="../assets/js/admin-read.js?v=145"></script>
   <script src="../assets/js/admin-files.js?v=126"></script>
-  <script src="../assets/js/admin-docs.js?v=138"></script>
+  <script src="../assets/js/admin-company.js?v=146"></script>
+  <script src="../assets/js/admin-docs.js?v=146"></script>
   <script src="../assets/js/admin-bussend.js?v=144"></script>
   <script src="../assets/js/admin-content.js?v=92"></script>
 </body>
