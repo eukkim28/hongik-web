@@ -32,17 +32,17 @@
     const nm = o => o ? o.name || o.address || '' : '';
     const sub = o => (o.address && o.address !== o.name ? o.address : '');
     const at = (key, act, wish) => ok[key] ? `${ko(ok[key])} ${act} 확정` : wish;
-    const leg = (pre, from, leave, wps, to, by) => [
+    const leg = (pre, from, leave, wps, to) => [
       { role: '출발', name: nm(from), time: at(pre ? 'ret' : 'depart', '출발', leave ? `${ko(leave)} 출발` : ''), sub: sub(from), spot: from.detail },
       ...(wps || []).map((w, n) => ({ role: '경유지', no: n + 1, name: nm(w), time: at(`${pre}wp${n}`, '출발', w.time ? `${ko(w.time)} 출발 희망` : ''), must: w.fixed && !ok[`${pre}wp${n}`], sub: sub(w), spot: w.detail })),
-      { role: '도착', name: nm(to), time: at(pre ? 'ret_arrive' : 'arrive', '도착', by ? `늦어도 ${ko(by)} 도착` : ''), sub: sub(to), spot: to.detail },
+      { role: '도착', name: nm(to), time: at(pre ? 'ret_arrive' : 'arrive', '도착', ''), sub: sub(to), spot: to.detail },
     ];
     const from = nm(r.origin) ? r.origin : { name: q.origin }, to = nm(r.destination) ? r.destination : { name: q.destination };
     return [
       { k: '운행', v: [q.service, q.trip_type].filter(Boolean).join(' · ') + (reg ? ` (${reg.days} · ${reg.mode})` : '') },
       { k: '일정', v: date },
-      { k: back ? '가는 편' : '경로', stops: leg('', from, q.depart_time, r.waypoints, to, r.arrive_by) },
-      ...(back ? [{ k: '돌아오는 편', stops: leg('r', { name: nm(to) }, q.return_time, r.return_waypoints, nm(r.return_destination) ? r.return_destination : { name: nm(from) }, r.return_arrive_by) }] : []),
+      { k: back ? '가는 편' : '경로', stops: leg('', from, q.depart_time, r.waypoints, to) },
+      ...(back ? [{ k: '돌아오는 편', stops: leg('r', { name: nm(to) }, q.return_time, r.return_waypoints, nm(r.return_destination) ? r.return_destination : { name: nm(from) }) }] : []),
       { k: '인원', v: `${q.passengers}명` + (aids(q) ? ` (${aids(q)})` : '') },
       ...(q.vehicle_type ? [{ k: '희망 차량', v: carName(q.vehicle_type) + (q.vehicle_count && !q.vehicle_type.includes('대 +') ? ` ${q.vehicle_count}대` : '') }] : []),
       ...(q.org_name ? [{ k: '회사·단체', v: [q.org_name, q.org_dept].filter(Boolean).join(' · ') }] : []),

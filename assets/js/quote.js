@@ -579,8 +579,6 @@
       destination: { name: vid('destination'), address: vid('dest_addr'), detail: vid('dest_detail'), time: returnTime },
       waypoints: wps,
       return_waypoints: rwps,
-      ...(vid('arrive_by') ? { arrive_by: vid('arrive_by') } : {}),
-      ...(back && vid('return_arrive_by') ? { return_arrive_by: vid('return_arrive_by') } : {}),
       return_waypoints_text: stopsText(rwps),
       ...(aidNum('able_people') ? { able_people: aidNum('able_people') } : {}),
       ...(aidNum('disabled_people') ? { disabled_people: aidNum('disabled_people') } : {}),
