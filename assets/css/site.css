@@ -188,7 +188,8 @@ p { text-wrap: pretty; }
 .car-tag.lift { display: block; background: var(--blue-soft); color: var(--blue); }
 .car h3 { margin: 12px 0 4px; font-size: 21px; color: var(--ink); font-weight: 800; letter-spacing: -.02em; }
 .car p { margin: 0 0 18px; color: var(--muted); font-size: 15.5px; }
-.car-specs { display: flex; gap: 18px; margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line); font-size: 15px; color: var(--text); }
+.car-specs { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line); font-size: 15px; color: var(--text); }
+.car-specs span { white-space: nowrap; }
 .car-specs span b { color: var(--ink); }
 .fleet-more { margin-top: 40px; text-align: center; }
 
