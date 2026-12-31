@@ -168,7 +168,7 @@
         <td class="nowrap">${fmtPhone(q.phone)}</td>
         <td class="nowrap">${fmtWhen(q)}</td>
         <td class="route">${esc(q.origin)} → ${esc(q.destination)}</td>
-        <td class="nowrap">${q.passengers || '-'}명${q.wheelchairs > 0 ? ` <span class="wc">♿${q.wheelchairs}</span>` : ''}</td>
+        <td class="nowrap">${q.passengers || '-'}명${q.wheelchairs > 0 ? ` <span class="wc">♿${q.wheelchairs}</span>` : ''}${q.route && +q.route.guide_dogs > 0 ? ` <span class="wc">🐕‍🦺${+q.route.guide_dogs}</span>` : ''}</td>
         <td class="nowrap">${esc(q.service || '-')}</td>
       </tr>`).join('');
     $('emptyMsg').hidden = list.length > 0;
@@ -318,7 +318,7 @@
       { k: '운행 요일', v: r.regular ? `${r.regular.days} · 하루 ${r.regular.mode}` : '' },
       { k: two ? '가는 편' : '경로', stops: legs['가는 편'] },
       ...(two ? [{ k: '돌아오는 편', stops: legs['돌아오는 편'] }] : []),
-      { k: '인원', v: `${q.passengers || '-'}명` + (q.wheelchairs > 0 ? ` (휠체어 ${q.wheelchairs}명)` : '') },
+      { k: '인원', v: `${q.passengers || '-'}명` + (window.HRECEIPT.aids(q) ? ` (${window.HRECEIPT.aids(q)})` : '') },
       { k: '희망 차량', v: q.vehicle_type ? q.vehicle_type + (q.vehicle_count ? (q.vehicle_type.includes('대 +') ? ` · 모두 ${q.vehicle_count}대` : ` · ${q.vehicle_count}대`) : '') : '추천 요청' + (q.vehicle_count ? ` · ${q.vehicle_count}대` : '') },
       { k: '이메일', v: q.email }, { k: '요청사항', v: q.message }, { k: '들어온 곳', v: SOURCE(q.source) },
     ].filter(x => x.stops || x.v);
@@ -367,6 +367,7 @@
       quoted,
       won: q.dispatched_at ? ['배차표에 들어갔습니다', '기사·차량·금액은 배차표에서 채우세요.', btn('dispatch-open', '배차표 열기', true)]
         : !q.depart_date ? ['출발일이 없어 배차표에 넣을 수 없습니다', '배차표에서 직접 추가해 주세요.', '']
+        : q.trip_type === '정기 운행' && est ? ['배차표에 넣으세요', '정기 운행입니다. 요일과 방학을 고르면 운행하는 날 모두 한 번에 들어가고, 견적 금액은 날짜별로 나눠 적힙니다.', btn('plan', '🚌 배차표에 넣기', true)]
         : ['배차표에 넣으세요', `운행일 배차표에 버스 ${n}대가 ${n}줄로 들어갑니다${q.return_date && q.return_date !== q.depart_date && q.trip_type !== '정기 운행' ? ' (운행하는 날마다)' : ''}. 기사와 차량은 배차표에서 정합니다.`, btn('dispatch', '🚌 배차표에 추가', true)],
       lost: ['진행하지 않는 문의입니다', '이유를 메모에 남겨 두면 다음 견적에 도움이 됩니다. 다시 진행하게 되면 위에서 단계를 바꾸세요.', ''],
     }[q.status] || ['', '', ''];
@@ -401,6 +402,7 @@
     else if (act === 'mail') window.HADMIN.mailDocById(qDocs.find(x => x.type === 'estimate').id);
     else if (act === 'guide') copyGuide();
     else if (act === 'dispatch') addToDispatch();
+    else if (act === 'plan') planFromQuote(q, b);
     else if (act === 'dispatch-open') { closeDrawer(); window.HADMIN.dispatchDate(q.depart_date); openTab('dispatch'); }
     else document.querySelector(`#dSteps [data-st="${act}"]`).click();
   });
@@ -425,6 +427,24 @@
   }
   setInterval(checkVersion, 5 * 60000);
   document.addEventListener('visibilitychange', checkVersion);
+
+  // 정기 운행: 이 문의의 견적서로 운행하는 날을 모두 넣음 (admin-plan.js)
+  async function planFromQuote(q, b) {
+    const d = qDocs.find(x => x.shared_at && x.type === 'estimate') || qDocs.find(x => x.type === 'estimate'); if (!d) return;
+    let full = { id: d.id, client: q.org_name || q.contact_name, doc_date: d.doc_date, items: [{ d: `${q.depart_date.replace(/-/g, '.')}~${(q.return_date || q.depart_date).replace(/-/g, '.')}`, t: q.depart_time, dest: `${q.origin} → ${q.destination}`, car: '', qty: '1', price: String(d.total || '') }] };
+    if (!DEMO) {
+      b.disabled = true; const r = await sb.from('biz_documents').select('*').eq('id', d.id).single(); b.disabled = false;
+      if (r.error) { toast('견적서를 읽지 못했습니다: ' + r.error.message); return; }
+      full = r.data;
+    }
+    const reg = (q.route || {}).regular || {}, back = ((q.confirmed || {}).times || {}).ret || q.return_time;
+    window.HADMIN.planDispatch(full, () => {
+      Object.assign(q, { dispatched_at: new Date().toISOString(), status: 'won' });
+      if (current === q) { syncSteps(); loadQuoteDocs(q); } render();
+      if (window.HADMIN.loadDocs) window.HADMIN.loadDocs();
+    }, { start: q.depart_date, end: q.return_date, days: reg.days, kind: kindOfService(q.service), time: ((q.confirmed || {}).times || {}).depart || q.depart_time,
+      note: [window.HRECEIPT.aids(q), back ? `돌아오는 편 ${back} 출발` : ''].filter(Boolean).join(' · ') });
+  }
 
   async function addToDispatch() {
     const q = current; if (!q) return;
@@ -493,7 +513,7 @@
       `일정: ${fmtWhen(q)}`,
       `경로: ${q.origin} → ${q.destination}${q.waypoints ? ` (경유: ${q.waypoints})` : ''}`,
       ...routeRows(q).filter(r => r[1] && r[0] !== '경유지').map(([k, v]) => `${k}: ${String(v).replace(/\n/g, ' / ')}`),
-      `인원: ${q.passengers || '-'}명${q.wheelchairs > 0 ? ` (휠체어 ${q.wheelchairs}명)` : ''}`,
+      `인원: ${q.passengers || '-'}명${window.HRECEIPT.aids(q) ? ` (${window.HRECEIPT.aids(q)})` : ''}`,
       `차량: ${q.vehicle_type || '추천 요청'}${q.vehicle_count ? ` ${q.vehicle_count}대` : ''}`,
       q.message ? `요청사항: ${q.message}` : '',
     ].filter(Boolean).join('\n');
@@ -653,7 +673,7 @@
     const ago = m => new Date(Date.now() - m * 60000).toISOString();
     return [
       { id: '1', ref_code: 'Q260930-1024', created_at: ago(12), status: 'new', service: '기업 전세', trip_type: '왕복', depart_date: day(21), return_date: day(22), depart_time: '08:00', origin: '서울 강남구 테헤란로 본사', destination: '강원 평창 리조트', passengers: 130, wheelchairs: 0, vehicle_type: '우등 4대 + 대형 1대', vehicle_count: null, org_name: '(예시) 한빛테크', org_dept: '인사팀', contact_name: '김민지', phone: '01012345678', email: 'hr@example.com', message: '1박 2일 워크숍입니다. 짐이 많아요.', source: 'web' },
-      { id: '2', ref_code: 'Q260930-5531', created_at: ago(95), status: 'new', service: '휠체어 리프트', trip_type: '왕복', depart_date: day(9), depart_time: '09:30', origin: '마포구 장애인복지관', destination: '인천 을왕리', passengers: 24, wheelchairs: 5, vehicle_type: '휠체어 리프트', org_name: '(예시) 마포복지관', contact_name: '이정훈', phone: '0231234567', message: '전동휠체어 2대 포함', source: 'fleet:lift-standard' },
+      { id: '2', ref_code: 'Q260930-5531', created_at: ago(95), status: 'new', service: '휠체어 리프트', trip_type: '왕복', depart_date: day(9), depart_time: '09:30', origin: '마포구 장애인복지관', destination: '인천 을왕리', passengers: 24, wheelchairs: 5, route: { power_chairs: 2, guide_dogs: 1 }, vehicle_type: '휠체어 리프트', org_name: '(예시) 마포복지관', contact_name: '이정훈', phone: '0231234567', message: '전동휠체어 2대 포함', source: 'fleet:lift-standard' },
       { id: '3', ref_code: 'Q260929-8812', created_at: ago(1500), status: 'contacted', service: '통근·통학 셔틀', trip_type: '정기 운행', depart_date: day(30), return_date: day(395), depart_time: '07:20', return_time: '18:10', origin: '일산 대화역', destination: '파주 LCD 산업단지', waypoints: '주엽역 07:35', route: { origin: { name: '일산 대화역', address: '경기 고양시 일산서구 중앙로 1569', detail: '5번 출구 앞 버스정류장 뒤쪽', time: '07:20' }, destination: { name: '파주 LCD 산업단지', address: '경기 파주시 월롱면 엘지로 245', time: '18:10' }, waypoints: [{ name: '주엽역', address: '경기 고양시 일산서구 중앙로 1430', time: '07:35', fixed: true }], arrive_by: '08:20', return_arrive_by: '19:20', return_waypoints: [{ name: '주엽역', address: '경기 고양시 일산서구 중앙로 1430', time: '18:40' }], return_waypoints_text: '주엽역 18:40', return_destination: { name: '일산 마두역', address: '경기 고양시 일산동구 중앙로 1180' }, return_destination_text: '일산 마두역', regular: { mode: '왕복', days: '월화수목금' } }, passengers: 40, wheelchairs: 0, vehicle_type: '대형', vehicle_count: 2, org_name: '(예시) 파주정밀', contact_name: '박서준', phone: '01098765432', admin_memo: '월 단가 문의, 다음주 재통화', source: 'web' },
       { id: '4', ref_code: 'Q260926-3307', created_at: ago(6000), status: 'quoted', service: 'VIP 의전·행사', trip_type: '편도', depart_date: day(5), depart_time: '17:00', origin: '인천공항 T2', destination: '서울 신라호텔', passengers: 18, wheelchairs: 0, vehicle_type: '리무진', org_name: '(예시) 국제학회 사무국', contact_name: 'Olivia Kim', phone: '01055556666', email: 'office@example.org', source: 'web' },
       { id: '5', ref_code: 'Q260920-9981', created_at: ago(14000), status: 'won', service: '관광·여행', trip_type: '왕복', depart_date: day(-3), origin: '고양시청', destination: '설악산', passengers: 44, wheelchairs: 0, contact_name: '최영자', phone: '01011112222', admin_memo: '계약 완료 · 대형 1대', source: 'web' },

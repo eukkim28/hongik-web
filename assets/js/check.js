@@ -42,7 +42,7 @@
     $('ckNow').innerHTML = `<b>${NOW[0]}</b><p>${NOW[1].replace(TEL, `<a href="tel:0231418500">${TEL}</a>`)}</p>`;
 
     const items = est ? (est.items || []).filter(i => i.dest || num(i.price)) : [];
-    const car = i => [i.car, `${num(i.qty)}대`].filter(Boolean).join(' '), amt = i => num(i.qty) * num(i.price);
+    const car = i => [R.carName(i.car), `${num(i.qty)}대`].filter(Boolean).join(' '), amt = i => num(i.qty) * num(i.price);
     $('ckEst').hidden = !est;
     $('ckEst').innerHTML = !est ? '' : `<div class="ck-est-h"><h3>견적서</h3><small>${R.dayFull(est.doc_date)}</small></div>
       <ul>${items.map(i => `<li><div><b>${esc(car(i))}</b><small>${esc([i.d, i.t, i.dest].filter(Boolean).join(' · '))}</small></div>

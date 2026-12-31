@@ -15,6 +15,12 @@
   // 견적 문의 한 건 → 접수증 줄 (접수 직후 화면과 '견적 확인하기'가 같이 씀)
   // q: submit_quote_request에 보낸 값 또는 lookup_quote가 돌려준 값. confirmed_times가 있으면 확정 시간을 보여 줌
   const dayFull = d => { const [y, m, n] = String(d).slice(0, 10).split('-').map(Number); return `${y}년 ${m}월 ${n}일(${'일월화수목금토'[new Date(y, m - 1, n).getDay()]})`; };
+  // 휠체어 6명 · 전동 휠체어 3대 · 안내견 1마리 (DB의 quote_aids_text와 같은 글)
+  function aids(q) {
+    const t = q.route || {}, w = +q.wheelchairs || 0, p = +t.power_chairs || 0, d = +t.guide_dogs || 0;
+    return [w > 0 ? `휠체어 ${w}명` : '', p > 0 ? `전동 휠체어 ${p}대` : '', d > 0 ? `안내견 ${d}마리` : ''].filter(Boolean).join(' · ');
+  }
+  const carName = c => /리프트$/.test(c || '') ? `${c} 버스` : c || '';   // 견적서에는 '리프트 버스'로 적음
   function rowsFrom(q) {
     const r = q.route || {}, reg = r.regular, ok = q.confirmed_times || {}, ko = window.HTIME.timeKo;
     const back = q.trip_type === '왕복' || (q.trip_type === '정기 운행' && (reg || {}).mode !== '편도') || !!q.return_time;
@@ -36,10 +42,10 @@
       { k: '일정', v: date },
       { k: back ? '가는 편' : '경로', stops: leg('', from, q.depart_time, r.waypoints, to, r.arrive_by) },
       ...(back ? [{ k: '돌아오는 편', stops: leg('r', { name: nm(to) }, q.return_time, r.return_waypoints, nm(r.return_destination) ? r.return_destination : { name: nm(from) }, r.return_arrive_by) }] : []),
-      { k: '인원', v: `${q.passengers}명` + (+q.wheelchairs > 0 ? ` (휠체어 ${q.wheelchairs}명)` : '') },
-      ...(q.vehicle_type ? [{ k: '희망 차량', v: q.vehicle_type + (q.vehicle_count && !q.vehicle_type.includes('대 +') ? ` ${q.vehicle_count}대` : '') }] : []),
+      { k: '인원', v: `${q.passengers}명` + (aids(q) ? ` (${aids(q)})` : '') },
+      ...(q.vehicle_type ? [{ k: '희망 차량', v: carName(q.vehicle_type) + (q.vehicle_count && !q.vehicle_type.includes('대 +') ? ` ${q.vehicle_count}대` : '') }] : []),
       ...(q.org_name ? [{ k: '회사·단체', v: [q.org_name, q.org_dept].filter(Boolean).join(' · ') }] : []),
-      { k: q.org_name ? '담당자' : '성함', v: `${q.contact_name} · ${String(q.phone).replace(/^(01\d)-?(\d{3,4})-?(\d{4})$/, '$1-$2-$3')}` },
+      { k: q.org_name ? '담당자' : '성함', v: `${q.contact_name} · ${String(q.phone).replace(/^(02|0\d{2})-?(\d{3,4})-?(\d{4})$/, '$1-$2-$3')}` },
       ...(q.message ? [{ k: '요청사항', v: q.message }] : []),
     ];
   }
@@ -269,5 +275,5 @@
       }),
     };
   }
-  window.HRECEIPT = { html, rowsFrom, dayFull, actions, prepare, toPdf, fromHtml, shot, onPaper };
+  window.HRECEIPT = { html, rowsFrom, aids, carName, dayFull, actions, prepare, toPdf, fromHtml, shot, onPaper };
 })();

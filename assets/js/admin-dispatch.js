@@ -153,9 +153,9 @@
     $('dl-dp-clients').innerHTML = clientList().map(c => `<option value="${esc(c.name)}">${esc([c.manager, c.phone].filter(Boolean).join(' '))}</option>`).join('');
   }
   // 견적에서 배차할 때 자동으로 적힌 말(… · 견적 Q번호)과 사무실이 직접 쓴 말을 나눔
-  const AUTO = /^(\d+명|휠체어 \d+명|경유 .+|복귀 경유 .+|(목적지|복귀) (늦어도 )?\d\d:\d\d( 도착(\(희망\))?)?|복귀 도착 .+|📌 .+)$/;
+  const AUTO = /^(\d+명|휠체어 \d+명|전동 휠체어 \d+대|안내견 \d+마리|[월화수목금토일]+( 왕복| 편도)?|경유 .+|복귀 경유 .+|(목적지|복귀) (늦어도 )?\d\d:\d\d( 도착(\(희망\))?)?|복귀 도착 .+|📌 .+)$/;
   function splitNote(note) {
-    const all = String(note || '').trim(), m = /(^|\s·\s)견적 Q\d{6}-\d+/.exec(all);
+    const all = String(note || '').trim(), m = /(^|\s·\s)견적 (?:Q\d{6}-\d+|\S+-\d{4}-\d{4}(?:-\d+)?)/.exec(all);
     if (!m) return { auto: [], own: all };
     const head = all.slice(0, m.index).split(' · ').map(t => t.trim()).filter(Boolean), tail = all.slice(m.index + m[0].length).replace(/^[\s·]+/, '');
     return { auto: head.filter(t => AUTO.test(t)), own: [...head.filter(t => !AUTO.test(t)), tail].filter(Boolean).join(' · ') };

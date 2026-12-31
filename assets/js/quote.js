@@ -53,11 +53,30 @@
 
   // 휠체어 인원 칸: 리프트 서비스/차량을 고르면 표시
   let autoLift = false;   // 1번에서 리프트를 골라 희망 차량이 저절로 채워졌는지
+  let autoAid = false;    // 리프트를 골라 휠체어·안내견 칸이 저절로 열렸는지
+  const AID = ['wheelchairs', 'power_chairs', 'guide_dogs'];
+  const aidNum = id => $('aidOn').checked ? Math.max(0, parseInt($(id).value, 10) || 0) : 0;
+  const chairs = () => Math.max(aidNum('wheelchairs'), aidNum('power_chairs'));   // 전동만 적어도 휠체어 인원으로 셈
   function syncWheelchair() {
     const lift = checked('service') === '휠체어 리프트' || $('vehicle_type').value === '휠체어 리프트';
-    $('wheelchairField').hidden = !lift;
-    if (lift && !$('vehicle_type').value) { $('vehicle_type').value = '휠체어 리프트'; autoLift = true; }
+    if (lift && !$('aidOn').checked) { $('aidOn').checked = autoAid = true; }
+    else if (!lift && autoAid && !AID.some(aidNum)) { $('aidOn').checked = autoAid = false; }
+    $('aidFields').hidden = !$('aidOn').checked;
+    if ((checked('service') === '휠체어 리프트' || chairs()) && !$('vehicle_type').value) { $('vehicle_type').value = '휠체어 리프트'; autoLift = true; }
+    else if (autoLift && checked('service') !== '휠체어 리프트' && !chairs()) { $('vehicle_type').value = ''; autoLift = false; }
   }
+  $('aidOn').addEventListener('change', () => {
+    autoAid = false; $('aidFields').hidden = !$('aidOn').checked;
+    if ($('aidOn').checked) { if (chairs() && !$('vehicle_type').value) { $('vehicle_type').value = '휠체어 리프트'; autoLift = true; } $('wheelchairs').focus(); }
+    else if (autoLift && checked('service') !== '휠체어 리프트') { $('vehicle_type').value = ''; autoLift = false; }
+    syncHint();
+  });
+  AID.forEach(id => $(id).addEventListener('input', () => {
+    const lift = checked('service') === '휠체어 리프트';
+    if (chairs() && !$('vehicle_type').value) { $('vehicle_type').value = '휠체어 리프트'; autoLift = true; }
+    else if (!chairs() && autoLift && !lift) { $('vehicle_type').value = ''; autoLift = false; }
+    syncHint();
+  }));
 
   // 운행 형태별 화면: 왕복 / 편도 / 정기 운행
   const setLabel = (id, text, req) => { $(id).innerHTML = esc(text) + (req ? ' <em>*</em>' : ''); };
@@ -286,7 +305,7 @@
     if (autoCount && hit) $('vehicle_count').value = hit.count;
     $('busPlan').innerHTML = `<p class="q-plan-title"><b>${n.toLocaleString()}명</b> 기준 필요 대수</p>
       <div class="q-plan-list">${list.map(x => `<button type="button" class="q-plan-item${x.type === cur ? ' on' : ''}" data-plan="${x.type}" aria-pressed="${x.type === cur}"><span>${x.title} <small>${x.seat}</small></span><b>${x.text}</b></button>`).join('')}</div>
-      ${mixing ? comboPanel(n) : '<p class="q-plan-note">누르시면 희망 차량과 필요 대수에 바로 들어갑니다. 조합은 누른 뒤 대수를 바꿀 수 있습니다.</p>'}`;
+      ${mixing ? comboPanel(n) : '<p class="q-plan-note">누르시면 희망 차량과 버스 대수에 바로 들어갑니다. 조합은 누른 뒤 대수를 바꿀 수 있습니다.</p>'}`;
   }
   function comboPanel(n) {
     const c = curCombo(n), seats = c.p * SEAT.premium + c.s * SEAT.standard, left = seats - n, opts = comboList(n);
@@ -324,7 +343,7 @@
   form.addEventListener('change', e => {
     // 리프트를 골랐다가 다른 운행으로 바꾸면, 저절로 채워진 희망 차량은 비움
     if (e.target.id === 'vehicle_type') autoLift = false;
-    if (e.target.name === 'service' && autoLift && e.target.value !== '휠체어 리프트') { $('vehicle_type').value = ''; autoLift = false; }
+    if (e.target.name === 'service' && autoLift && e.target.value !== '휠체어 리프트' && !chairs()) { $('vehicle_type').value = ''; autoLift = false; }
     if (e.target.name === 'service' || e.target.id === 'vehicle_type') { syncWheelchair(); syncHint(); }
     if (e.target.name === 'service' && e.target.value === '통근·통학 셔틀') {
       form.querySelector('input[name="trip_type"][value="정기 운행"]').checked = true;
@@ -450,6 +469,8 @@
       ...(vid('arrive_by') ? { arrive_by: vid('arrive_by') } : {}),
       ...(back && vid('return_arrive_by') ? { return_arrive_by: vid('return_arrive_by') } : {}),
       return_waypoints_text: stopsText(rwps),
+      ...(aidNum('power_chairs') ? { power_chairs: aidNum('power_chairs') } : {}),
+      ...(aidNum('guide_dogs') ? { guide_dogs: aidNum('guide_dogs') } : {}),
       ...(backEndOther() ? { return_destination: { name: vid('back_end_name'), address: vid('back_end_addr'), detail: vid('back_end_detail') }, return_destination_text: vid('back_end_name') || vid('back_end_addr') } : {}),
     };
     // 상세 위치만 모은 글 (텔레그램·배차표 메모용)
@@ -474,7 +495,7 @@
       waypoints: stopsText(wps),
       route,
       passengers: val('passengers'),
-      wheelchairs: $('wheelchairField').hidden ? '' : val('wheelchairs'),
+      wheelchairs: chairs() || '',
       vehicle_type: vehicleTypeOut(),
       vehicle_count: val('vehicle_count') || (/^우등 (\d+)대 \+ 대형 (\d+)대$/.exec(vehicleTypeOut()) || []).slice(1).reduce((x, y) => x + +y, 0) || '',
       org_name: isPerson() ? '' : val('org_name'),

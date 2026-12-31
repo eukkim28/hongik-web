@@ -38,14 +38,19 @@
   const base = (x, d) => x.days.has(at(d).getDay()) && !(x.hol && HOL[d]) && !x.off.some(([a, b]) => d >= a && d <= b);
   const isShort = x => span(x) > 0 && span(x) <= 7;
 
-  A.planDispatch = (d, onDone) => {
+  // opt: 견적 문의에서 열면 문의의 기간·요일·시간·비고를 넘겨받음
+  A.planDispatch = (d, onDone, opt = {}) => {
     doc = d; done = onDone; busy = false;
     const text = i => [i.dest, i.d, i.car].join(' '), want = i => { const m = /(\d{2,3})\s*일/.exec(`${i.dest || ''} ${i.d || ''}`); return m ? +m[1] : 0; };
     // 버스가 아닌 줄(도우미·통행료·부족 금액 등)은 따로 배차하지 않고 첫 버스 금액에 합침
     const all = d.items.filter(i => i.dest || num(i.price)), sub = i => !/→/.test(i.dest || '') && /부족 금액|조정액|도우미|지도요원|통행료|주차비|식비|숙박비/.test(i.dest || ''), bus = all.some(i => !sub(i)) ? all.filter(i => !sub(i)) : all.slice(0, 1), plus = all.filter(i => !bus.includes(i));
     items = bus.map(i => {
       const [s, e] = dates(i.d, d.doc_date), x = { name: i.dest || '운행', start: s, end: e || s, off: [], flip: {}, hol: true, days: new Set([1, 2, 3, 4, 5]), kind: guess(text(i) + ' ' + d.client), time: /^\d{1,2}:\d\d$/.test(i.t || '') ? i.t.padStart(5, '0') : '', driver: '', car: '', count: num(i.qty) > 20 ? 1 : Math.max(1, num(i.qty)), total: num(i.qty) * num(i.price), vtype: /리프트/.test(i.car) ? '리프트' : /우등|28/.test(i.car) ? '우등' : /대형/.test(i.car) ? '일반' : '', want: want(i), open: false };
+      if (!x.start && opt.start) { x.start = opt.start; x.end = opt.end || opt.start; }   // 견적서에 적힌 기간이 먼저
+      x.kind = opt.kind || x.kind; x.time = x.time || opt.time || '';
+      x.note = opt.note || '';
       if (isShort(x)) { x.days = new Set([0, 1, 2, 3, 4, 5, 6]); x.hol = false; }
+      if (opt.days) x.days = new Set([...opt.days].map(c => DOW.indexOf(c)).filter(n => n >= 0));
       return x;
     });
     if (items[0]) { items[0].total += plus.reduce((s, i) => s + num(i.qty) * num(i.price), 0); items[0].plus = plus.map(i => i.dest).filter(Boolean); }
@@ -122,7 +127,7 @@
     if (!all.length || !confirm(`${doc.client}\n${md(all[0])} ~ ${md(all[all.length - 1])} · ${days.size}일 · 배차 ${n}줄을 배차표에 넣을까요?\n\n잘못 넣었으면 이 견적서에서 한 번에 뺄 수 있습니다.`)) return;
     const pay = items.flatMap(x => {
       const parts = x.name.replace(/\s*\((왕복|편도)\)\s*$/, '').split(/\s*→\s*/), work = x.kind === '통근', g = (/\((왕복|편도)\)/.exec(x.name) || [])[1] || '', ds = list(x);
-      const row = { driver: '', car: '', kind: x.kind, paid: false, t1: work ? x.time : '', commute: work ? x.name : '', t2: work ? '' : x.time, origin: !work && parts.length > 1 ? parts[0] : '', dest: work ? '' : parts.length > 1 ? parts.slice(1).join(' → ') : x.name, gubun: g, vtype: x.vtype, s: false, d: false, j: false, period: ds.length > 1 ? `${+x.start.slice(5, 7)}/${+x.start.slice(8)}~${+x.end.slice(5, 7)}/${+x.end.slice(8)}` : '', client: doc.client, manager: doc.client_manager || '', phone: doc.client_phone || '', payday: '', note: '', tip: '' };
+      const row = { driver: '', car: '', kind: x.kind, paid: false, t1: work ? x.time : '', commute: work ? x.name : '', t2: work ? '' : x.time, origin: !work && parts.length > 1 ? parts[0] : '', dest: work ? '' : parts.length > 1 ? parts.slice(1).join(' → ') : x.name, gubun: g, vtype: x.vtype, s: false, d: false, j: false, period: ds.length > 1 ? `${+x.start.slice(5, 7)}/${+x.start.slice(8)}~${+x.end.slice(5, 7)}/${+x.end.slice(8)}` : '', client: doc.client, manager: doc.client_manager || '', phone: doc.client_phone || '', payday: '', note: x.note || '', tip: '' };
       const first = { ...row, driver: x.driver, car: x.car }; if (x.count === 1 || (!x.driver && !x.car)) return [{ dates: ds, row: first, count: x.count, total: x.total }];
       const one = Math.floor(x.total / x.count); return [{ dates: ds, row: first, count: 1, total: x.total - one * (x.count - 1) }, { dates: ds, row, count: x.count - 1, total: one * (x.count - 1) }];
     });

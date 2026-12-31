@@ -13,7 +13,8 @@
     receipt: { name: '입금표', title: '거래내역서 / 입금표', intro: '아래 내역과 같이 거래(입금) 확인합니다.', last: '세금' },
   };
   const ORDER = ['estimate', 'invoice', 'statement', 'receipt'];
-  const CARS = ['대형', '우등', '우등 리프트', '중형', '중형 리프트', '소형', '28인승', '25인승'];
+  const carName = c => window.HRECEIPT.carName(c);
+  const CARS = ['대형', '우등', '중형', '소형', '리프트 버스', '우등 리프트 버스', '대형 리프트 버스', '중형 리프트 버스', '28인승', '25인승'];
   const NOTES = ['포함', '별도', '면세'];
   const DEFAULT_SUP = { reg: '312-81-15332', company: '(주)홍익관광복지재단', ceo: '전인자', addr1: '경기도 고양시 덕양구 동헌로 321-44', addr2: '서울시 마포구 서강로 137 신촌코업레지던스 1501',
     bizType: '서비스(운수관련)', bizItem: '전세버스, 여행알선', tel: '(02) 3141-8500', bank: '하나은행 297-810007-78104 (주)홍익관광복지재단', site: 'hongiktour.co.kr', stamp: '' };
@@ -98,6 +99,8 @@
     $('dcDelete').hidden = !doc.id;
     $('dcFrom').hidden = !doc.quote_id;
     $('dcFrom').innerHTML = doc.quote_id ? '<span>견적 문의에서 만든 문서입니다. 저장한 뒤 문의로 돌아가면 <b>손님 화면에 올리기</b>를 할 수 있습니다. 이미 올린 견적서는 고쳐 저장하면 손님 화면도 바로 바뀝니다.</span><button type="button" class="a-btn" id="dcToQuote">← 견적 문의로</button>' : '';
+    const ask = doc.quote_id && A.quoteList && A.quoteList().find(q => q.id === doc.quote_id);
+    if (ask && ask.message) $('dcFrom').insertAdjacentHTML('beforeend', `<p class="dc-ask"><b>손님 요청사항</b> ${esc(ask.message)}</p>`);
     if ($('dcToQuote')) $('dcToQuote').addEventListener('click', () => { if (dirty && !confirm('저장하지 않은 내용이 있습니다. 견적 문의로 돌아갈까요?')) return; const id = doc.quote_id; dirty = false; doc = null; $('dcEdit').hidden = true; $('dcList').hidden = false; renderList(); A.openQuote(id); });
     $('dcNext').hidden = true;
     renderType(); renderItems(); renderCalc(); renderPreview(); paintBrief(); status(doc.id ? '저장됨 ✓' : '새 문서 — 아직 저장 전');
@@ -141,7 +144,7 @@
           <label>출발일 · 기간<div class="dc-date"><input data-f="d" value="${esc(it.d)}" placeholder="10/14, 1년" /><input type="date" class="dc-pick" aria-label="달력에서 고르기" /></div></label>
           <label>시간<input data-f="t" value="${esc(it.t)}" placeholder="7:30" /></label>
           <label class="wide">행선지 / 운행구간<input data-f="dest" value="${esc(it.dest)}" placeholder="예: 서울 → 평창 (왕복)" /></label>
-          <label>차종<select data-f="car"><option value="">—</option>${[...new Set([...CARS, it.car].filter(Boolean))].map(c => `<option${c === it.car ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+          <label>차종<select data-f="car"><option value="">—</option>${[...new Set([...CARS, carName(it.car)].filter(Boolean))].map(c => `<option${c === carName(it.car) ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
           <label>대수<input data-f="qty" value="${esc(it.qty)}" inputmode="numeric" /></label>
           <label>단가 (원)<input data-f="price" value="${it.price ? comma(num(it.price)) : ''}" inputmode="numeric" placeholder="0" /></label>
           <label><span class="dc-lastlabel">${TYPES[doc.type].last}</span><select data-f="note"><option value="">—</option>${NOTES.map(n => `<option${n === it.note ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -345,7 +348,7 @@
     else if (act === 'fromitems') {
       const xs = doc.items.filter(it => it.dest || num(it.price)); if (!xs.length) { toast('위의 품목을 먼저 적어 주세요.'); return; }
       if (c.rows.some(r => num(r.price)) && !confirm('지금 적은 산출 항목이 견적 품목으로 바뀝니다. 계속할까요?')) return;
-      c.rows = xs.map(it => ({ ...blankRow('차량 임차료'), price: it.price, q1: it.qty || '1', note: [it.car, it.d].filter(Boolean).join(' · ') })); openR = -1; c.adj = 0;
+      c.rows = xs.map(it => ({ ...blankRow('차량 임차료'), price: it.price, q1: it.qty || '1', note: [carName(it.car), it.d].filter(Boolean).join(' · ') })); openR = -1; c.adj = 0;
     } else if (act === 'toprice') { if (total(doc) && !confirm(`${TYPES[doc.type].name} 금액이 ${comma(total(doc))}원에서 ${comma(sums(doc).key)}원으로 바뀝니다. 바꿀까요?`)) return; toPrice(); return; }
     else if (act === 'short') { const g = calcGap(doc); if (g < 0) c.adj = (+c.adj || 0) - g; }
     else if (act === 'easyfit') { const er = easyPick(c); if (!fit(er, total(doc))) return; easyRow = er; }
@@ -430,8 +433,11 @@
   function usePast(id) {
     const src = docs.find(d => d.id === id); if (!src) return;
     if ((total(doc) || doc.items.some(it => it.dest)) && !confirm('지금 적은 품목과 산출내역서가 지난번 내용으로 바뀝니다. 가져올까요?')) return;
-    const c = JSON.parse(JSON.stringify(src));
-    doc.items = c.items && c.items.length ? c.items : [blankItem()]; doc.memo = c.memo || ''; doc.calc = c.calc || null;
+    const c = JSON.parse(JSON.stringify(src)), now = doc.items[0] || {};
+    doc.items = c.items && c.items.length ? c.items : [blankItem()];
+    // 견적 문의에서 만드는 중이면 손님이 적은 기간·시간·메모는 그대로 둠
+    if (doc.quote_id && now.d) { const d0 = doc.items[0].d; doc.items.forEach(i => { if (i.d === d0) { i.d = now.d; if (now.t) i.t = now.t; } }); }
+    doc.memo = doc.quote_id ? [...new Set([doc.memo, c.memo].filter(Boolean))].join('\n') : c.memo || ''; doc.calc = c.calc || null;
     [['client_manager', 'dc_manager'], ['client_phone', 'dc_phone'], ['client_email', 'dc_email']].forEach(([f, i]) => { if (!String(doc[f] || '').trim() && c[f]) { doc[f] = c[f]; $(i).value = c[f]; } });
     $('dc_memo').value = doc.memo; openR = -1; easyRow = null; renderItems(); renderCalc(); touch();
     const has = /20\d\d년/.test(JSON.stringify([doc.items, doc.memo, doc.calc]));
@@ -490,7 +496,7 @@
     const th = x => `<th style="border:${bd};padding:6px;background:#eef1f6;font-weight:800;color:#223;font-size:13px;">${x}</th>`;
     const td = (x, st) => `<td style="border:${bd};padding:6px;font-size:13px;${st || C}">${x}</td>`;
     const rows = doc.items.filter(it => it.dest || it.d || num(it.price)).map((it, i) =>
-      `<tr data-pi="${doc.items.indexOf(it)}">${td(i + 1)}${td(esc(it.d))}${td(esc(it.t))}${td(esc(it.dest), L)}${td(esc(it.car))}${td(esc(it.qty))}${td(num(it.price) ? comma(num(it.price)) : '', R)}${td(lineAmt(it) ? comma(lineAmt(it)) : '', R)}${td(esc(it.note))}</tr>`).join('')
+      `<tr data-pi="${doc.items.indexOf(it)}">${td(i + 1)}${td(esc(it.d))}${td(esc(it.t))}${td(esc(it.dest), L)}${td(esc(carName(it.car)))}${td(esc(it.qty))}${td(num(it.price) ? comma(num(it.price)) : '', R)}${td(lineAmt(it) ? comma(lineAmt(it)) : '', R)}${td(esc(it.note))}</tr>`).join('')
       || `<tr><td colspan="9" style="border:${bd};padding:14px;color:#999;text-align:center;">품목을 입력하세요</td></tr>`;
     return `
     <div style="max-width:820px;margin:0 auto;color:#111;font-size:14px;font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;">
@@ -594,7 +600,7 @@
     const t = docName(d), it = d.items.filter(i => i.dest || num(i.price)), mg = (d.client_manager || '').trim(), who = [d.client, /(실|팀|부|과|처|국|센터|담당)$/.test(mg) ? mg.replace(/ ?담당$/, '') + ' 담당자' : mg || '담당자'].filter(Boolean).join(' ');
     const oneDay = s => /^\d{1,2}\/\d{1,2}(\s*~\s*\d{1,2}\/\d{1,2})?(, |$)/.test(s);
     const uniq = f => [...new Set(it.map(f).filter(Boolean))].join(', ');
-    const cars = it.map(i => [i.car, i.qty ? `${i.qty}대` : ''].filter(Boolean).join(' ')).filter(Boolean).join(', ');
+    const cars = it.map(i => [carName(i.car), i.qty ? `${i.qty}대` : ''].filter(Boolean).join(' ')).filter(Boolean).join(', ');
     return {
       subject: `[홍익관광복지재단] ${d.client} ${t}${uniq(i => i.d) ? ` (${uniq(i => i.d)}${oneDay(uniq(i => i.d)) ? ' 운행' : ''})` : ''}`,
       body: [`${who}님, 안녕하세요.`, '홍익관광복지재단입니다.', '', d.type === 'estimate' ? `문의해 주신 운행의 ${calcOn(d) && d.calc.send ? `견적서와 ${d.calc.title || '산출내역서'}를` : '견적서를'} 첨부해 보내 드립니다.` : `${t}를 첨부해 보내 드립니다.`, '',
@@ -674,13 +680,14 @@
     const cf = q.confirmed || {}, ct = cf.times || {}, rt = q.route || {};   // 확정한 운행 시간이 있으면 그것을 씀
     const d = blankDoc('estimate');
     d.client = q.org_name || q.contact_name || ''; d.client_manager = q.org_name ? [q.org_dept, q.contact_name].filter(Boolean).join(' ') : ''; d.client_phone = fmtPhone(q.phone); d.client_email = String(q.email || '').trim(); d.mail_thread = q.mail_thread || null; d.quote_id = q.id; d.client_id = q.client_id || null;
-    const car = q.vehicle_type === '휠체어 리프트' ? '리프트' : (q.vehicle_type || '');
+    const car = q.vehicle_type === '휠체어 리프트' ? '리프트 버스' : (q.vehicle_type || '');
     const route = `${q.origin} → ${q.destination}${q.trip_type === '왕복' ? ' (왕복)' : q.trip_type === '편도' ? ' (편도)' : ''}`;
-    const when = md(q.depart_date) + (q.return_date && q.return_date !== q.depart_date ? `~${md(q.return_date)}` : '');
+    const far = q.return_date && q.return_date.slice(0, 4) !== String(q.depart_date).slice(0, 4), yd = s => s.split('-').map(Number).join('.');   // 해가 바뀌면 연도까지
+    const when = far ? `${yd(q.depart_date)}~${yd(q.return_date)}` : md(q.depart_date) + (q.return_date && q.return_date !== q.depart_date ? `~${md(q.return_date)}` : '');
     d.items = [{ d: when, t: ct.depart || q.depart_time || '', dest: route, car, qty: String(q.vehicle_count || 1), price: '', note: '포함' }];
     const mix = /^우등 (\d+)대 \+ 대형 (\d+)대$/.exec(q.vehicle_type || '');
     if (mix) d.items = [['우등', mix[1]], ['대형', mix[2]]].map(([c, n]) => ({ ...d.items[0], car: c, qty: n }));
-    d.memo = [q.passengers ? `탑승 인원 ${q.passengers}명` : '', q.wheelchairs > 0 ? `휠체어 ${q.wheelchairs}명` : '', cf.waypoints_text || q.waypoints ? `경유: ${cf.waypoints_text || q.waypoints}` : '', ct.arrive ? `목적지 ${ct.arrive} 도착` : '', ct.ret || q.return_time ? `돌아오는 편 ${ct.ret || q.return_time} 출발` : '', cf.return_waypoints_text || rt.return_waypoints_text ? `돌아오는 경유: ${cf.return_waypoints_text || rt.return_waypoints_text}` : '', q.route && q.route.return_destination_text ? `돌아오는 도착지: ${q.route.return_destination_text}` : '', ct.ret_arrive ? `돌아오는 편 ${ct.ret_arrive} 도착` : ''].filter(Boolean).join(' · ');
+    d.memo = [q.passengers ? `탑승 인원 ${q.passengers}명` : '', window.HRECEIPT.aids(q), rt.regular ? `${rt.regular.days} ${rt.regular.mode}` : '', cf.waypoints_text || q.waypoints ? `경유: ${cf.waypoints_text || q.waypoints}` : '', ct.arrive ? `목적지 ${ct.arrive} 도착` : '', ct.ret || q.return_time ? `돌아오는 편 ${ct.ret || q.return_time} 출발` : '', cf.return_waypoints_text || rt.return_waypoints_text ? `돌아오는 경유: ${cf.return_waypoints_text || rt.return_waypoints_text}` : '', q.route && q.route.return_destination_text ? `돌아오는 도착지: ${q.route.return_destination_text}` : '', ct.ret_arrive ? `돌아오는 편 ${ct.ret_arrive} 도착` : ''].filter(Boolean).join(' · ');
     return d;
   }
 

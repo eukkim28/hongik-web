@@ -813,7 +813,10 @@ a.a-btn { display: inline-flex; align-items: center; }
 .q-page .drawer-panel header { justify-content: flex-start; align-items: center; gap: 18px; padding: 16px 28px; background: #fff; }
 .q-page .drawer-panel header h2 { margin: 0; font-size: 22px; }
 .q-page .drawer-panel header small { font-size: 15.5px; }
-.q-back { flex: 0 0 auto; height: 46px; font-size: 16px; }
+.a-btn.q-back, #dcBack { flex: 0 0 auto; height: 50px; padding: 0 20px; font-size: 17px; font-weight: 800; background: var(--blue, #2046C7); border-color: var(--blue, #2046C7); color: #fff; }
+.a-btn.q-back:hover, #dcBack:hover { background: #173AA8; border-color: #173AA8; }
+.dc-ask { flex: 1 1 100%; margin: 0; padding: 10px 14px; border-radius: 10px; background: #fff; white-space: pre-line; }
+.dc-ask b { margin-right: 8px; color: #173AA8; }
 .q-page .d-body { padding: 24px 28px 48px; }
 .q-wrap { width: min(1240px, 100%); margin: 0 auto; display: grid; gap: 20px; }
 .q-stage, .q-card, .q-page .d-times { background: #fff; border: 1px solid var(--line); border-radius: 16px; }

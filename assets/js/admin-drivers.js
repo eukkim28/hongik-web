@@ -55,7 +55,7 @@
     } else {
       const { q, go, back, day, last } = p, at = (list, key) => (list.find(s => s.key === key) || {}).time || '';
       const wps = go.filter(s => /^wp/.test(s.key)), ret = at(back, 'ret'), arrive = at(go, 'arrive');
-      const chair = +q.wheelchairs > 0 ? [`휠체어 ${q.wheelchairs}명`] : [];
+      const chair = window.HRECEIPT.aids(q) ? [window.HRECEIPT.aids(q)] : [];
       const via = (list, max) => list.length > max ? [`${list[0].name} ${tm(list[0].time)} 외 ${list.length - 1}곳 경유`] : list.map(s => `${s.name} ${tm(s.time)} 경유`.replace(/\s+/g, ' '));
       const home = ret ? [`복귀 ${day === 'first' ? `${md(last)} ` : ''}${tm(ret)}`] : [];
       x.people = q.passengers; x.chair = chair[0] || ''; x.wish = !q.confirmed;
