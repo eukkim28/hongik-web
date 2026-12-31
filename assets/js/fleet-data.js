@@ -30,6 +30,8 @@ window.FLEET = [
     photos: [
       { src: 'assets/img/large-sunset-v3.webp', alt: '해 질 녘 산길을 달리는 홍익관광복지재단 대형 버스' },
       { src: 'assets/img/large-studio-v3.webp', alt: '대형 전세버스 앞면과 측면' },
+      { src: 'assets/img/large-lineup-depot.webp', alt: '해 뜰 무렵 차고지에 나란히 선 대형 전세버스' },
+      { src: 'assets/img/large-lineup-lake.webp', alt: '노을 진 호숫가에 나란히 선 대형 전세버스 8대' },
       { src: 'assets/img/large-interior-v2.webp', alt: '대형 전세버스 실내 좌석' }
     ]
   },
@@ -57,8 +59,9 @@ window.FLEET = [
       { src: 'assets/img/lift-gen-premium-front-v4.webp', alt: '우등 리프트 버스 외관' },
       { src: 'assets/img/lift-gen-boarding-v4.webp', alt: '휠체어 이용객이 리프트에 올라타고 기사가 돕는 모습' },
       { src: 'assets/img/lift-premium-interior-28.webp', alt: '우등 리프트 버스 실내 (전동 휠체어 6석 + 좌석 28석)' },
-      { src: 'assets/img/lift-premium-interior-16.webp', alt: '우등 리프트 버스 실내 (전동 휠체어 6석 + 좌석 16석)' },
-      { src: 'assets/img/interior-vip.webp', alt: '우등 리프트 버스 좌석' }
+      { src: 'assets/img/lift-premium-interior-16-v2.webp', alt: '우등 리프트 버스 실내 (전동 휠체어 6석 + 좌석 16석)' },
+      { src: 'assets/img/lift-premium-vip-v2.webp', alt: '우등 리프트 버스 좌석' },
+      { src: 'assets/img/lift-premium-wheelchair-v2.webp', alt: '우등 리프트 버스 휠체어 고정 공간' }
     ]
   },
   {
@@ -73,7 +76,6 @@ window.FLEET = [
       { src: 'assets/img/lift-gen-boarding-v4.webp', alt: '휠체어 이용객이 리프트에 올라타고 기사가 돕는 모습' },
       { src: 'assets/img/lift-gen-large-rising-v5.webp', alt: '리프트가 휠체어 이용객을 태우고 올라가는 모습' },
       { src: 'assets/img/lift-interior-34.webp', alt: '대형 리프트 버스 실내 (전동 휠체어 6석 + 좌석 28석)' },
-      { src: 'assets/img/lift-wheelchair-space.webp', alt: '휠체어 고정 공간' },
       { src: 'assets/img/lift-in-use.webp', alt: '휠체어 이용객이 탑승한 실내' },
       { src: 'assets/img/lift-dog-guide.webp', alt: '버스에 함께 탑승한 시각장애인 안내견' }
     ]
