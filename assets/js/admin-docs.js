@@ -249,7 +249,7 @@
         ${past.length ? `<select id="dcCalcPast" aria-label="지난 산출내역서 불러오기"><option value="">다른 업체 산출내역서 불러오기…</option>${past.slice(0, 60).map(d => `<option value="${d.id}">${esc(`${d.client || ''} · ${d.doc_date}`)}</option>`).join('')}</select>` : ''}
       </div>
       <label>문서 제목<select data-g="title">${['산출내역서', '원가계산서'].map(t => `<option${t === (c.title || '산출내역서') ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
-      <label>건명<input data-g="subject" value="${esc(c.subject)}" placeholder="비우면 운행구간이 들어갑니다" /></label>
+      <label>무슨 운행인가요 <small>산출내역서 맨 위 ‘건명’ 줄에 적힙니다. 안 적으면 견적서의 운행구간이 적힙니다.</small><input data-g="subject" value="${esc(c.subject)}" placeholder="예: 2027년 통학버스 운행" /></label>
       <div class="dc-rows">${c.rows.map((r, i) => `
         <div class="dc-row${i === openR ? ' open' : ''}" data-r="${i}">
           <button type="button" class="dc-row-head" data-cact="toggle" aria-expanded="${i === openR}"><span class="dc-row-name">${r.g ? `<small>${esc(r.g)}</small>` : ''}<b>${esc(r.name) || '항목 이름 없음'}</b>${r.lock ? '<em>고정</em>' : ''}</span><span class="dc-row-how" data-form></span><b data-ramt></b></button>
@@ -262,7 +262,7 @@
           </div>
           <div class="dc-grid dc-g3">${qty(r, 1)}${qty(r, 2)}${qty(r, 3)}</div>
           <div class="dc-grid">
-            <label class="wide">산출 근거 직접 쓰기<input data-c="how" value="${esc(r.how)}" placeholder="비우면 계산식이 나옵니다" /></label>
+            <label class="wide">산출 근거 직접 쓰기<input data-c="how" value="${esc(r.how)}" placeholder="안 적으면 단가 × 수량이 저절로 적힙니다" /></label>
             <label class="wide">비고<input data-c="note" value="${esc(r.note)}" placeholder="예: 우등 28인승" /></label>
           </div>
           <label class="dc-send"><input type="checkbox" data-c="lock"${r.lock ? ' checked' : ''} /> <span>금액 고정 (공고에서 정한 보험료처럼 바꾸면 안 되는 금액)</span></label>
