@@ -1487,3 +1487,20 @@ button.bz-r:focus-visible, .td-row:focus-visible, .vp-g:focus-visible, .td-card:
 /* 우리 회사 사업자등록증 */
 .co-box { display: flex; align-items: center; justify-content: space-between; gap: 14px 24px; flex-wrap: wrap; margin: 0 0 16px; padding: 14px 20px; border: 1px solid var(--line); border-radius: 14px; background: #fff; } .co-box:empty { display: none; }
 .co-t b { display: block; font-size: 19px; color: var(--ink); } .co-t small { display: block; margin-top: 4px; font-size: 16px; color: var(--muted); word-break: keep-all; } .co-box .cf-add { margin-top: 0; align-items: center; } .co-box .cf-add .a-btn, .co-box .cf-add .btn { display: inline-flex; align-items: center; min-height: 46px; padding: 0 20px; font-size: 16px; }
+
+/* 입찰 › 얼마 쓸지 계산 */
+.bc-open { width: 100%; margin-top: 8px; border-color: #1D46C2; color: #173AA8; background: #EAF1FF; font-weight: 700; } .td-bid .bd-two { width: 100%; }
+.bc-box { width: min(1000px, 100%); height: auto; max-height: 100%; } .bc-box header > div:first-child { min-width: 0; } .bc-box header small { display: block; margin-top: 4px; word-break: keep-all; }
+.bc-body { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); }
+.bc-l { padding: 20px 22px; border-right: 1px solid var(--line); display: grid; gap: 14px; align-content: start; } .bc-r { padding: 20px 22px; display: grid; gap: 10px; align-content: start; }
+.bc-l label { display: block; font-size: 17px; font-weight: 700; color: var(--ink); } .bc-l label small { display: block; margin-top: 5px; font-size: 15px; font-weight: 500; line-height: 1.5; color: var(--muted); word-break: keep-all; }
+.bc-in { display: flex; align-items: center; gap: 8px; margin-top: 6px; } .bc-in input { flex: 1; min-width: 0; padding: 12px 14px; border: 1.5px solid #8C97AB; border-radius: 10px; font: inherit; font-size: 20px; font-weight: 700; text-align: right; } .bc-in i { font-style: normal; font-size: 17px; }
+.bc-l .btn { min-height: 52px; font-size: 18px; justify-content: center; } .bc-r h3 { margin: 0; font-size: 20px; } .bc-r p, .bc-l p { margin: 0; font-size: 16px; line-height: 1.6; word-break: keep-all; }
+.bc-tip { padding: 12px 14px; border-radius: 10px; background: #FFF4DC; color: #5A3A00; } .bc-sm { color: #3A4456; }
+.bc-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; font: inherit; text-align: left; cursor: pointer; } .bc-row:hover, .bc-row:focus-visible { border-color: var(--blue); } .bc-row.on { border-color: #1D46C2; background: #F3F7FF; }
+.bc-row span:last-child { flex: 0 0 auto; text-align: right; } .bc-row b { font-size: 17px; } .bc-row small { display: block; margin-top: 3px; font-size: 15px; color: var(--muted); word-break: keep-all; } .bc-row strong { display: block; font-size: 20px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.bc-view em { font-style: normal; font-size: 16px; font-weight: 700; } .bc-view em.ok { color: #14693A; } .bc-view em.no { color: #B3261E; }
+.bc-my { padding: 14px 16px; border-radius: 12px; background: #EAF6EE; font-size: 17px; } .bc-my.bad { background: #FDECEA; } .bc-my ul { margin: 8px 0 0; padding-left: 20px; line-height: 1.7; }
+.bc-foot { margin: 0; padding: 12px 22px; border-top: 1px solid var(--line); font-size: 15px; line-height: 1.5; color: var(--muted); word-break: keep-all; }
+@media (max-width: 860px) { .bc-box { height: 100%; } .bc-box header { flex-wrap: nowrap; } .bc-body { display: block; } .bc-l { border-right: 0; border-bottom: 1px solid var(--line); } }
+@media (max-width: 480px) { .bc-row { flex-direction: column; align-items: stretch; gap: 6px; } .bc-row span:last-child { text-align: left; } }
