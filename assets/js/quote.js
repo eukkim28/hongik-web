@@ -214,6 +214,55 @@
   })).map(w => (w.name || w.address || !w.detail ? w : { ...w, name: w.detail, detail: '' })).filter(w => w.name || w.address);
 
   // 주소 검색 (카카오 우편번호 서비스, 키 불필요)
+  // 카카오 우편번호 검색은 도로명·지번만 찾아서 '서울역'을 치면 역삼동이 나옴. 자주 쓰는 역·공항·터미널은 이름으로 바로 고르게 함
+  // [이름, 주소, 다른 이름들] 주소는 2026-12-31 카카오 우편번호와 대조함
+  const PLACES = [
+    ['서울역', '서울 용산구 한강대로 405'],
+    ['용산역', '서울 용산구 한강대로23길 55'],
+    ['청량리역', '서울 동대문구 왕산로 214'],
+    ['수서역 (SRT)', '서울 강남구 밤고개로 99', '수서역'],
+    ['영등포역', '서울 영등포구 경인로 846'],
+    ['광명역', '경기 광명시 광명역로 21'],
+    ['행신역', '경기 고양시 덕양구 소원로 102'],
+    ['수원역', '경기 수원시 팔달구 덕영대로 924'],
+    ['서울고속버스터미널 (경부·영동)', '서울 서초구 신반포로 194', '고속터미널 강남고속버스터미널 경부터미널 고속버스터미널'],
+    ['센트럴시티터미널 (호남)', '서울 서초구 신반포로 176', '고속터미널 호남터미널 센트럴시티 고속버스터미널'],
+    ['동서울종합터미널', '서울 광진구 강변역로 50', '동서울터미널'],
+    ['서울남부터미널', '서울 서초구 효령로 292', '남부터미널'],
+    ['인천국제공항 제1여객터미널', '인천 영종구 공항로 272', '인천공항 인천공항1터미널 인천공항제1터미널'],
+    ['인천국제공항 제2여객터미널', '인천 영종구 제2터미널대로 446', '인천공항 인천공항2터미널 인천공항제2터미널'],
+    ['김포공항 국내선', '서울 강서구 하늘길 112', '김포공항 김포국제공항'],
+    ['김포공항 국제선', '서울 강서구 하늘길 38', '김포공항 김포국제공항'],
+    ['코엑스', '서울 강남구 영동대로 513', 'coex'],
+    ['킨텍스 제1전시장', '경기 고양시 일산서구 킨텍스로 217-60', '킨텍스 kintex'],
+    ['킨텍스 제2전시장', '경기 고양시 일산서구 킨텍스로 217-59', '킨텍스 kintex'],
+    ['잠실종합운동장', '서울 송파구 올림픽로 25', '잠실운동장 잠실야구장'],
+    ['롯데월드', '서울 송파구 올림픽로 240'],
+    ['올림픽공원', '서울 송파구 올림픽로 424'],
+    ['국회의사당', '서울 영등포구 의사당대로 1', '국회'],
+    ['서울시청', '서울 중구 세종대로 110'],
+    ['경복궁', '서울 종로구 사직로 161'],
+    ['에버랜드', '경기 용인시 처인구 포곡읍 에버랜드로 199'],
+    ['부산역', '부산 동구 중앙대로 206'],
+    ['대전역', '대전 동구 중앙로 215'],
+    ['동대구역', '대구 동구 동대구로 550'],
+    ['강릉역', '강원특별자치도 강릉시 용지로 176'],
+    ['오송역', '충북 청주시 흥덕구 오송읍 오송가락로 123'],
+    ['천안아산역', '충남 아산시 배방읍 희망로 100'],
+    ['전주역', '전북특별자치도 전주시 덕진구 동부대로 680'],
+    ['광주송정역', '전남광주통합특별시 광산구 상무대로 201'],
+    ['여수엑스포역', '전남광주통합특별시 여수시 망양로 2', '여수역'],
+    ['김해국제공항', '부산 강서구 공항진입로 108', '김해공항'],
+    ['제주국제공항', '제주특별자치도 제주시 공항로 2', '제주공항'],
+  ];
+  const QUICK = ['서울역', '용산역', '수서역', '고속터미널', '인천공항', '김포공항'];
+  const flat = t => String(t || '').replace(/[\s()·]/g, '').toLowerCase();
+  function findPlaces(text) {
+    const q = flat(text);
+    if (q.length < 2 || /[로길]\d/.test(q)) return [];   // '광명역로 21'처럼 주소를 친 경우는 제외
+    return PLACES.filter(([n, , al]) => [n, ...(al || '').split(' ')].filter(Boolean).map(flat)
+      .some(k => k === q || (q.length > 2 && k.startsWith(q)) || q.startsWith(k))).slice(0, 4);
+  }
   let postcodeReady;
   function loadPostcode() {
     if (window.kakao && window.kakao.Postcode) return Promise.resolve();
@@ -243,19 +292,38 @@
   function closeAddr() { $('addrModal').hidden = true; $('addrEmbed').innerHTML = ''; document.body.style.overflow = ''; }
   async function openAddr(addrId, nameId) {
     try { await loadPostcode(); } catch (e) { allowManualAddr(addrId); return; }
+    const put = (addr, name) => {
+      $(addrId).value = addr;
+      const nm = $(nameId);
+      if (nm && !nm.value.trim() && name) nm.value = name;
+      fieldError($(addrId), '');
+      syncBack();
+      closeAddr();
+      $(addrId).focus();
+    };
+    // 이름으로 찾은 곳을 주소 검색 결과 위에 보여 줌. 없으면 자주 찾는 곳 단추
+    const showHits = text => {
+      const box = $('addrHits'), hits = findPlaces(text);
+      box.innerHTML = hits.length
+        ? hits.map(p => `<button type="button" class="q-hit" data-i="${PLACES.indexOf(p)}"><span><b>${p[0]}</b><small>${p[1]}</small></span><i>선택</i></button>`).join('')
+        : `<div class="q-quick"><span>자주 찾는 곳</span>${QUICK.map(t => `<button type="button" data-q="${t}">${t}</button>`).join('')}</div>`;
+    };
+    $('addrHits').onclick = e => {
+      const hit = e.target.closest('[data-i]'), quick = e.target.closest('[data-q]');
+      if (hit) { const p = PLACES[+hit.dataset.i]; put(p[1], p[0]); return; }
+      if (!quick) return;
+      const found = findPlaces(quick.dataset.q);
+      if (found.length === 1) put(found[0][1], found[0][0]); else showHits(quick.dataset.q);
+    };
+    showHits($(nameId) ? $(nameId).value : '');
     $('addrModal').hidden = false;
     document.body.style.overflow = 'hidden';
     new window.kakao.Postcode({
       width: '100%', height: '100%',
+      onsearch(d) { showHits(d.q); },
       oncomplete(d) {
         const addr = d.roadAddress || d.jibunAddress || d.address;
-        $(addrId).value = addr + (d.buildingName ? ` (${d.buildingName})` : '');
-        const nm = $(nameId);
-        if (nm && !nm.value.trim() && d.buildingName) nm.value = d.buildingName;
-        fieldError($(addrId), '');
-        syncBack();
-        closeAddr();
-        $(addrId).focus();
+        put(addr + (d.buildingName ? ` (${d.buildingName})` : ''), d.buildingName);
       },
     }).embed($('addrEmbed'), { autoClose: false });
   }
