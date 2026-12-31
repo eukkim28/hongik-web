@@ -88,12 +88,13 @@ window.FLEET = [
     specs: [['전동 휠체어석', '2석'], ['일반 좌석', '12석'], ['리프트', '후면 리프트'], ['추천 용도', '복지관 이용 · 소규모 기관 이동']],
     points: ['이동 중 휠체어 고정 장치 장착', '청각·시각장애인과 보조견 동반 탑승', '복지관 이용과 프로그램 참여', '결혼식과 가족 모임', '요양원과 주간보호센터의 나들이'],
     photos: [
-      { src: 'assets/img/lift-gen-mid-rear.webp', alt: '후면 리프트를 내린 중형 리프트 버스' },
-      { src: 'assets/img/lift-gen-mid-boarding-v2.webp', alt: '후면 리프트로 휠체어 이용객이 탑승하는 모습' },
-      { src: 'assets/img/lift-mid-interior.webp', alt: '중형 리프트 버스 실내' },
-      { src: 'assets/img/lift-mid-interior-a.webp', alt: '중형 리프트 버스 좌석 (전동 휠체어 2석 + 좌석 12석)' },
-      { src: 'assets/img/lift-mid-interior-b.webp', alt: '중형 리프트 버스 휠체어 공간' },
+      { src: 'assets/img/lift-mid-studio-side.webp', alt: '후면 리프트를 내린 중형 리프트 버스' },
+      { src: 'assets/img/lift-mid-studio-rear.webp', alt: '뒷문을 열고 휠체어 리프트를 내린 모습' },
       { src: 'assets/img/lift-mid-video.webp', video: 'assets/video/lift-mid-video.mp4', alt: '후면 리프트가 올라가 접히는 모습 (영상)' },
+      { src: 'assets/img/lift-mid-studio-front.webp', alt: '중형 리프트 버스 앞모습' },
+      { src: 'assets/img/lift-mid-interior-a-v2.webp', alt: '중형 리프트 버스 좌석 (전동 휠체어 2석 + 좌석 12석)' },
+      { src: 'assets/img/lift-mid-interior-b-v2.webp', alt: '중형 리프트 버스 휠체어 공간과 후면 리프트' },
+      { src: 'assets/img/lift-mid-interior-v2.webp', alt: '중형 리프트 버스 실내' },
       { src: 'assets/img/lift-dog-hearing.webp', alt: '버스 좌석에 함께 탑승한 장애인 보조견' }
     ]
   }
