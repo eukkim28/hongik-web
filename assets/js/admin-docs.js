@@ -689,7 +689,7 @@
     // 자동 첨부가 안 된 때: 바로 Gmail로 넘기지 않고, 파일을 직접 넣어야 한다고 먼저 알려 줌
     const el = (t, css, text) => { const x = w.document.createElement(t); x.style.cssText = css; x.textContent = text; w.document.body.append(x); return x; };
     w.document.title = '첨부 파일을 직접 넣어 주세요'; w.document.body.textContent = ''; w.document.body.style.cssText = 'max-width:680px;margin:0 auto;padding:48px 24px;font:500 19px/1.7 "Malgun Gothic",sans-serif;color:#0F1B33;word-break:keep-all';
-    el('h1', 'margin:0 0 12px;font-size:28px', '첨부 파일을 직접 넣어 주세요'); el('p', 'margin:0 0 20px', `${why} 대신 파일${files.length > 1 ? ` ${files.length}개` : ''}을 이 컴퓨터의 다운로드 폴더에 내려받았습니다.`);
+    el('h1', 'margin:0 0 12px;font-size:28px', '첨부 파일을 직접 넣어 주세요'); el('p', 'margin:0 0 20px', `${why} 대신 ${files.length > 1 ? `파일 ${files.length}개를` : '파일을'} 이 컴퓨터의 다운로드 폴더에 내려받았습니다.`);
     el('p', 'margin:0 0 24px;padding:16px 18px;border-radius:12px;background:#FFF4DC;font-weight:700;overflow-wrap:anywhere;white-space:pre-line', files.map(f => `📎 ${f.filename}`).join('\n'));
     el('p', 'margin:0', '1. 아래 버튼을 누르면 받는 사람과 내용이 채워진 메일이 열립니다.'); el('p', 'margin:0 0 28px', '2. 내려받은 파일을 메일 창에 끌어다 놓고, 첨부된 것을 확인한 뒤 보내세요.');
     const b = el('a', 'display:inline-block;padding:16px 30px;border-radius:999px;background:#1D46C2;color:#fff;font-weight:800;text-decoration:none', 'Gmail 열기'); b.href = url; b.rel = 'noreferrer';
