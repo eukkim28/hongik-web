@@ -252,7 +252,7 @@
   // ---------- 버스 사진 여러 장 (중고차 앱처럼 칸마다) ----------
   const SLOTS = [['front', '앞모습'], ['right', '오른쪽 옆 (출입문 쪽)'], ['left', '왼쪽 옆'], ['rear', '뒷모습'],
     ['interior', '실내 (앞에서)'], ['interior2', '실내 (뒤에서)'], ['seat', '좌석'], ['dash', '운전석 · 계기판'],
-    ['lift', '휠체어 문 · 리프트', 'lift'], ['wc', '휠체어 고정 공간', 'lift'], ['trunk', '짐칸']];
+    ['lift', '휠체어 문 · 리프트', 'lift'], ['wc', '휠체어 고정 공간', 'lift'], ['trunk', '짐칸'], ['studio', '스튜디오 (손님용)']];
   const SLOT_NAME = Object.fromEntries(SLOTS.map(s => [s[0], s[1]])); SLOT_NAME.etc = '기타';
   const ORDER = [...SLOTS.map(s => s[0]), 'etc'];
   function photoList(v) {
@@ -383,7 +383,7 @@
       </div>
       <p class="muted gp-status" id="gpStatus"></p>
 
-      <section class="gp-sec"><h3>📷 사진 <small>${gal.length}장 · 빈 칸을 누르면 올라갑니다 (휴대폰은 바로 촬영 가능)</small><span class="fx-add"><button type="button" class="a-btn" id="gpSend">✉️ 사진 보내기</button></span></h3>
+      <section class="gp-sec"><h3>📷 사진 <small>${gal.length}장 · 빈 칸을 누르면 올라갑니다 (휴대폰은 바로 촬영 가능)</small><span class="fx-add"><button type="button" class="btn btn-primary" id="gpSend">✉️ 이 버스 사진 보내기</button></span></h3>
         <div class="gp-slots">
           ${slotsFor(v).map(([k, label]) => slotTile(v, k, label, (v.photos || []).find(p => p.slot === k) || (k === 'etc' ? null : null))).join('')}
           ${photoList(v).filter(p => p.slot === 'etc').map(p => slotTile(v, 'etc', '기타', p)).join('')}

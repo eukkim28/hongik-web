@@ -11,7 +11,7 @@
 
   function range() {
     const c = D.date();
-    if (view === 'week') return [c, add(c, 6)];
+    if (view === 'week') { const a = add(c, -at(c).getDay()); return [a, add(a, 6)]; }   // 일요일부터 토요일
     const y = +c.slice(0, 4), m = +c.slice(5, 7); return [`${c.slice(0, 7)}-01`, iso(new Date(y, m, 0))];
   }
   D.label = () => { if (view === 'day') return ''; const [a, b] = range(); return view === 'month' ? `${+a.slice(0, 4)}년 ${+a.slice(5, 7)}월` : `${md(a)} ~ ${md(b)}`; };
@@ -21,7 +21,7 @@
   const shape = () => {
     const on = view !== 'day'; panel.classList.toggle('dv-on', on); $('dvBody').hidden = !on;
     $('dvTabs').querySelectorAll('[data-dv]').forEach(b => { const y = b.dataset.dv === view; b.classList.toggle('on', y); b.setAttribute('aria-pressed', y); });
-    const w = view === 'month' ? ['지난달', '다음 달'] : view === 'week' ? ['지난 7일', '다음 7일'] : ['전날', '다음 날']; $('dpPrev').setAttribute('aria-label', w[0]); $('dpNext').setAttribute('aria-label', w[1]);
+    const w = view === 'month' ? ['지난달', '다음 달'] : view === 'week' ? ['지난주', '다음 주'] : ['전날', '다음 날']; $('dpPrev').setAttribute('aria-label', w[0]); $('dpNext').setAttribute('aria-label', w[1]);
   };
   D.day = () => { view = 'day'; shape(); };   // 다른 화면에서 날짜를 정해 열 때. 기억해 둔 보기는 바꾸지 않음
 
@@ -39,10 +39,10 @@
   const route = r => [r.commute, [r.origin, r.dest].filter(Boolean).join(' → ')].filter(Boolean).join(' / ') || '-';
   const hol = d => (A.holiday ? A.holiday(d) : ''), cls = d => { const w = at(d).getDay(); return w === 0 || hol(d) ? 'sun' : w === 6 ? 'sat' : ''; };
 
-  function week(a, by) {
+  function week(a, by) {   // 넓은 화면은 일~토 일곱 칸, 좁은 화면은 날짜별로 아래로 (CSS)
     let h = ''; for (let i = 0; i < 7; i++) { const d = add(a, i), rs = sorted(by[d] || []);
-      h += `<section class="dv-day ${cls(d)}${d === today() ? ' today' : ''}"><button type="button" data-go="${d}"><b>${md(d)}</b><small>${[d === today() ? '오늘' : '', hol(d), rs.length ? `${rs.length}건` : '배차 없음'].filter(Boolean).join(' · ')}</small><em>열기 ›</em></button>
-        ${rs.map(r => `<div class="dv-run"><b>${esc(time(r)) || '시간 미정'}</b><span>${r.driver ? `<b>${esc(r.driver)}</b>` : '<b class="dv-need">기사 미정</b>'}${r.car ? ` · ${esc(r.car)}` : ''}</span><span>${esc(route(r))}</span><span>${esc(r.client || '-')}</span><small class="kind k-${esc(D.guessKind(r))}">${esc(A.kindName(D.guessKind(r)))}</small></div>`).join('')}</section>`; }
+      h += `<section class="dv-day ${cls(d)}${d === today() ? ' today' : d < today() ? ' past' : ''}"><button type="button" data-go="${d}" aria-label="${md(d)} 배차표 열기"><small>${DOW[i]}</small><b>${+d.slice(5, 7)}/${+d.slice(8)}</b><em>${rs.length ? rs.length + '건' : ''}</em></button>${d === today() || hol(d) ? `<p class="dv-note">${esc([d === today() ? '오늘' : '', hol(d)].filter(Boolean).join(' · '))}</p>` : ''}
+        ${rs.map(r => `<div class="dv-run ${r.driver ? `k-${esc(D.guessKind(r))}` : 'dv-need'}"><b>${esc(time(r)) || '시간 미정'}</b><span>${r.driver ? esc(r.driver) : '기사 미정'}${r.car ? ` · ${esc(r.car)}` : ''}</span><strong>${esc(r.client || '업체 미입력')}</strong><small>${esc(route(r))}</small></div>`).join('') || '<p class="dv-empty">배차 없음</p>'}</section>`; }
     return `<div class="dv-week">${h}</div>`;
   }
   function month(a, b, by) {
