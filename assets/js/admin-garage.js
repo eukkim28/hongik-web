@@ -382,7 +382,7 @@
       </div>
       <p class="muted gp-status" id="gpStatus"></p>
 
-      <section class="gp-sec"><h3>📷 사진 <small>${gal.length}장 · 빈 칸을 누르면 올라갑니다 (휴대폰은 바로 촬영 가능)</small></h3>
+      <section class="gp-sec"><h3>📷 사진 <small>${gal.length}장 · 빈 칸을 누르면 올라갑니다 (휴대폰은 바로 촬영 가능)</small><span class="fx-add"><button type="button" class="a-btn" id="gpSend">✉️ 사진 보내기</button></span></h3>
         <div class="gp-slots">
           ${slotsFor(v).map(([k, label]) => slotTile(v, k, label, (v.photos || []).find(p => p.slot === k) || (k === 'etc' ? null : null))).join('')}
           ${photoList(v).filter(p => p.slot === 'etc').map(p => slotTile(v, 'etc', '기타', p)).join('')}
@@ -466,6 +466,7 @@
   const closeProfile = () => { $('gaProfile').hidden = true; document.body.style.overflow = ''; prof = null; };
   document.querySelectorAll('[data-gpclose]').forEach(el => el.addEventListener('click', closeProfile));
   $('gpEdit').addEventListener('click', () => { const v = prof; closeProfile(); sub = 'vehicles'; open(v); });
+  $('gpBody').addEventListener('click', e => { if (!e.target.closest('#gpSend')) return; const id = prof.id; closeProfile(); A.sendBus(id); });
   $('gpBody').addEventListener('click', e => { if (!e.target.closest('#gpDrv')) return; const v = prof; closeProfile(); sub = 'vehicles'; open(v); $('ga_driver').scrollIntoView({ block: 'center' }); $('ga_driver').focus(); });
 
   // ---------- 버스 프로필 출력 (A4 세로 한 장) ----------
@@ -499,6 +500,15 @@
       ${v.notice ? `<div class="gpp-box gpp-memo"><h3>특이사항</h3><p>${esc(v.notice)}</p></div>` : ''}${v.memo ? `<div class="gpp-box gpp-memo"><h3>비고</h3><p>${esc(v.memo)}</p></div>` : ''}
       <p class="gpp-foot">(주)홍익관광복지재단 · 02-3141-8500</p>`;
   }
+  // 차량 사진 보내기(admin-bussend.js)에서 씀. inner()는 '우리용'에만 들어가는 정보
+  A.busKit = { gallery, slotName: k => SLOT_NAME[k] || '기타', inner(v, k) {
+    const dot = s => s ? s.replace(/-/g, '.') : '-', ins = Number(v.insurance_fee || 0), left = loanLeft(v);
+    if (k === 'driver') { const ds = drivers.filter(d => d.active && d.vehicle_short_no === v.short_no); return ds.length ? ds.map(d => ['담당 기사', [d.name, fmtPhone(d.phone)].filter(Boolean).join(' · ')]) : [['담당 기사', '지정된 기사 없음']]; }
+    if (k === 'check') return [['최초 등록일', dot(v.reg_date)], ['보험사', v.insurer || '-'], ['보험료', ins ? `${won(ins)}원 (${insOf(v.insurance_period)[0]})` : '-'], ['보험 만료', dot(v.insurance_until)], ['정기검사일', dot(v.inspection_until)], ['정기점검일', dot(v.checkup_until)], ['차량만료일', dot(v.age_until)], ['디젤 / CNG', v.fuel || '-']];
+    if (k === 'money') return [['할부', Number(v.loan_monthly || 0) ? `${v.loan_company || ''} 월 ${won(v.loan_monthly)}원`.trim() : '없음'], ...(Number(v.loan_monthly || 0) ? [['할부 끝나는 날', v.loan_until ? `${dot(v.loan_until)} ${loanOn(v) ? `(${left}개월 남음)` : '(완납)'}` : '-']] : []), ...(v.extra_costs || []).map(x => [x.name || '기타', `월 ${won(x.amount)}원`]), ['한 달 고정비 합계', `${won(fixedOf(v))}원`]];
+    if (k === 'note') return [['특이사항', v.notice], ['비고', v.memo]].filter(x => x[1]);
+    return [];
+  } };
   $('gpPrint').addEventListener('click', async () => {
     const v = prof; if (!v) return;
     const sheet = $('gpPrintSheet');

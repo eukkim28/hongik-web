@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>관리자 | 홍익관광복지재단</title>
   <link rel="stylesheet" href="../assets/css/site.css?v=133" />
-  <link rel="stylesheet" href="../assets/css/admin.css?v=133" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=138" />
 </head>
 <body class="admin">
 
@@ -208,6 +208,9 @@
 
     <!-- 배차표 -->
     <main class="a-main dp" data-panel="dispatch" hidden>
+      <div class="dp-chips dv-tabs" id="dvTabs" role="group" aria-label="배차표 보기 방식">
+        <button type="button" class="dp-chip on" data-dv="day">하루</button><button type="button" class="dp-chip" data-dv="week">일주일</button><button type="button" class="dp-chip" data-dv="month">한 달</button>
+      </div>
       <div class="dp-top">
         <div class="dp-nav">
           <button class="dp-arrow" id="dpPrev" aria-label="전날">◀</button>
@@ -225,6 +228,8 @@
           <button class="a-btn dp-big" id="dpExcel">엑셀</button>
         </div>
       </div>
+
+      <div id="dvBody" hidden aria-live="polite"></div>
 
       <div class="dp-bar">
         <button class="btn btn-primary dp-add" id="dpAdd">＋ 배차 추가</button>
@@ -393,6 +398,7 @@
           <button type="button" class="dp-chip on" data-v="cards">🖼️ 사진으로 보기</button>
           <button type="button" class="dp-chip" data-v="table">📋 표로 보기 (보험·할부)</button>
         </div>
+        <button type="button" class="btn btn-primary bm-open" id="gaSendPic">✉️ 차량 사진 보내기</button>
       </div>
       <div class="dp-top ga-drv-bar" id="gaDrvBar" hidden>
         <div class="dp-chips ga-dfilter" id="gaDFilter">
@@ -643,6 +649,7 @@
 
         <h3>4. 배차표</h3>
         <ul>
+          <li><b>앞으로의 배차를 한눈에 보려면</b> 맨 위 <b>일주일</b>이나 <b>한 달</b>을 누르세요. <b>일주일</b>은 고른 날부터 7일 동안의 시간 · 버스 · 기사 · 구간 · 업체가, <b>한 달</b>은 달력이 나옵니다. <b>◀ ▶</b>로 다음 주 · 다음 달로 넘기고, <b>날짜를 누르면</b> 그날 배차표가 열립니다. 기사가 안 정해진 배차는 빨간 글씨로 표시됩니다.</li>
           <li><b>배차표</b> 탭은 날짜별 한 장입니다. 위쪽 <b>◀ ▶</b>로 하루씩, <b>오늘</b> 버튼으로 오늘, 날짜를 눌러 달력에서 고를 수 있습니다.</li>
           <li><b>＋ 배차 추가</b>를 누르면 큰 입력 창이 열립니다. ① 기사·차량 ② 출근·퇴근 노선 ③ 전세 운행 ④ 업체·금액 순서로, <b>아는 칸만</b> 채우고 <b>저장</b>하면 됩니다.</li>
           <li><b>기사 이름</b>을 고르면 차량번호가, <b>업체</b>를 고르면 담당자·연락처가 자동으로 채워집니다. 한 번 입력한 기사·장소·업체는 다음부터 목록에 나옵니다.</li>
@@ -650,7 +657,7 @@
           <li><b>수고비·도로비·주차비</b>는 금액에 들어 있으면 <b>포함</b>, 따로 받으면 <b>불포함</b>을 누릅니다. 아직 안 정했으면 비워 두세요. 엑셀에서는 <b>수·도·주</b> 칸에 그대로 나옵니다.</li>
           <li><b>금액</b>은 숫자만 치면 쉼표와 '원'이 붙고, "협의"처럼 글자로 적어도 됩니다. <b>결제일</b>은 831처럼 쳐도 8/31로 정리됩니다.</li>
           <li>목록에서 <b>줄을 누르면 고치기</b>, <b>▲▼</b>는 순서 바꾸기, <b>복제</b>는 같은 내용으로 한 줄 더 만들기입니다. <b>삭제</b>는 그 줄을 지웁니다(한 번 더 묻습니다). 견적 한 건으로 여러 대가 들어온 줄이면 <b>같은 견적 모두 삭제</b>도 고를 수 있습니다. 한 견적의 배차를 모두 지우면 견적 문의에서 다시 배차표에 추가할 수 있습니다.</li>
-          <li><b>📥 최근 배차표 불러오기</b>는 가장 최근 배차표의 줄을 오늘 날짜로 가져옵니다(매일 같은 통근 노선에 편리).</li>
+          <li><b>📥 최근 배차표 불러오기</b>는 보고 있는 날짜보다 앞선 배차표 가운데 가장 가까운 날의 줄을 가져옵니다(매일 같은 통근 노선에 편리).</li>
           <li><b>한 버스가 하루에 여러 번 운행하면 운행마다 한 줄</b>입니다. 첫 줄의 <b>운행 추가</b>를 누르면 기사·차량이 채워진 새 줄이 열리니 시간과 장소만 넣으세요. 기사님께는 한 분 이름 아래 시간 순서로 묶여서 나갑니다. 같은 일에 버스가 한 대 더 필요할 때는 <b>복제</b>를 쓰세요.</li>
           <li><b>🚍 배차표 보내기 · 인쇄</b>: 왼쪽에서 받을 사람에 맞게 고르세요. <b>기사님용 한 장</b>(짧고 크게), <b>차고 운영팀용 한 장</b>(경유·도착·복귀 시간, 담당자, 직접 쓴 비고까지. 건물 앞 같은 상세 위치는 기사님 한 분씩 안내에 나옵니다), <b>기사님 한 분씩</b>(들르는 곳을 시간 순서로). 그다음 PC에서는 <b>이미지 복사</b> 후 카톡 대화창에 <b>Ctrl+V</b>, 휴대폰에서는 <b>카톡으로 보내기</b>를 누르세요. 저절로 보내지지는 않습니다. 기사님용과 기사님 한 분씩에는 <b>금액·결제일·사무실 비고가 나가지 않습니다.</b> 차고 운영팀용도 <b>처음에는 금액 없이</b> 나오고, 꼭 필요할 때만 <b>금액·결제일 넣기</b>를 켜세요.</li>
           <li>기사님께 따로 알릴 말은 배차를 눌러 <b>⑤ 기사님께 보일 말</b>에 짧게 적으세요. 비워 두면 견적의 경유지와 복귀 시간이 자동으로 들어갑니다. 기사·차량이 비었거나 시간이 겹치면 보내기 화면 위에 알려 줍니다.</li>
@@ -675,6 +682,7 @@
           <li><b>버스를 누르면 버스 프로필</b>이 열립니다. 사진, 담당 기사(전화 걸기), 보험·검사, 할부, 한 달 고정비 내역, 그달 운행(배차표)과 비용(운행일지)이 한 화면에 나옵니다. <b>✏️ 정보 고치기</b>로 내용을 고칩니다.</li>
           <li><b>📷 사진</b>은 중고차 앱처럼 칸이 나뉘어 있습니다. <b>앞모습 · 오른쪽 옆(출입문) · 왼쪽 옆 · 뒷모습 · 실내 · 좌석 · 운전석·계기판 · 짐칸</b>, 리프트 버스는 <b>휠체어 문·리프트 · 휠체어 고정 공간</b>까지. 빈 칸을 누르면 사진을 고르거나(휴대폰은 바로 촬영) 올라갑니다. <b>＋ 기타 사진</b>은 여러 장을 한꺼번에 올릴 수 있습니다.</li>
           <li>올린 사진은 <b>바꾸기 · ⭐ 대표 · 🗑 지우기</b>를 할 수 있습니다. <b>⭐ 대표 사진</b>이 버스 카드에 보입니다. 위쪽 큰 사진을 누르면 화면 가득 크게 보이고 ← → 로 넘깁니다.</li>
+          <li><b>손님이 차량 사진을 달라고 할 때</b>: <b>✉️ 차량 사진 보내기</b>(버스 프로필의 <b>✉️ 사진 보내기</b>도 같음)를 누르고 버스를 고르세요. <b>고객용</b>은 <b>사진과 좌석수만</b> 나오고, 필요하면 차종 · 모델 · 차량번호를 눌러 더 넣습니다. <b>우리용</b>은 기사 연락처 · 보험 · 할부까지 모두 나오니 회사 안에서만 쓰세요. 사진을 누르면 빼거나 넣을 수 있습니다. 받는 사람 이메일을 적고 <b>✉️ 이메일로 보내기</b>를 누르면 PDF가 붙은 메일이 Gmail에 준비됩니다. 확인하고 <b>보내기</b>는 직접 누르세요.</li>
           <li>버스 프로필 아래 <b>🖨️ 출력</b>을 누르면 A4 한 장짜리 <b>버스 프로필</b>(사진 · 기본 정보 · 담당 기사 · 보험·검사 · 할부 · 한 달 고정비 · 보고 있던 달의 운행 요약)이 인쇄됩니다. 인쇄 창에서 "PDF로 저장"을 고르면 파일로도 받을 수 있습니다.</li>
           <li>회사 버스를 한 대씩 등록하세요. <b>차량번호 끝 4자리</b>가 배차표 차량번호와 연결되어 버스별 실적이 계산됩니다.</li>
           <li>버스마다 <b>보험료</b>(<b>분기마다</b> 내면 한 번 낼 때 금액, 1년에 한 번 내면 1년 금액, 매달 내면 한 달 금액), <b>할부금</b>(한 달 금액·끝나는 날), <b>기타 매달 나가는 돈</b>(차고지비·GPS 등, ＋ 항목 추가로 자유롭게)을 넣으면 <b>한 달 고정비</b>가 자동으로 더해집니다.</li>
@@ -957,6 +965,16 @@
     </div>
   </aside>
 
+  <!-- 차량 사진 보내기 (고객용 · 우리용) -->
+  <aside class="drawer editor dp-editor bm" id="busSend" hidden aria-label="차량 사진 보내기">
+    <div class="drawer-bg" data-bmclose></div>
+    <div class="drawer-panel" role="dialog" aria-modal="true">
+      <header><div><small>차량·기사</small><h2>차량 사진 보내기</h2></div><button type="button" class="d-close" data-bmclose aria-label="닫기">✕</button></header>
+      <div class="d-body" id="bmBody"></div>
+      <footer class="e-foot"><button type="button" class="a-btn dp-big" data-bmclose>닫기</button><button type="button" class="a-btn dp-big gp-print-btn" id="bmSave">PDF로 저장</button><button type="button" class="btn btn-primary dp-save" id="bmSend">✉️ 이메일로 보내기</button></footer>
+    </div>
+  </aside>
+
   <!-- 운행일지 편집 창 -->
   <aside class="drawer editor dp-editor" id="lgEditor" hidden aria-label="운행일지 기록">
     <div class="drawer-bg" data-lgclose></div>
@@ -1039,13 +1057,14 @@
   <script src="../assets/js/admin-genre.js?v=64"></script>
   <script src="../assets/js/admin-costs.js?v=69"></script>
   <script src="../assets/js/admin-cards.js?v=69"></script>
-  <script src="../assets/js/admin-garage.js?v=136"></script>
+  <script src="../assets/js/admin-garage.js?v=138"></script>
   <script src="../assets/js/admin-logs.js?v=71"></script>
   <script src="../assets/js/admin-fix.js?v=74"></script>
   <script src="../assets/js/admin-book.js?v=72"></script>
   <script src="../assets/js/admin-vendor.js?v=90"></script>
   <script src="../assets/js/admin-biz.js?v=69"></script>
-  <script src="../assets/js/admin-dispatch.js?v=108"></script>
+  <script src="../assets/js/admin-dispatch.js?v=138"></script>
+  <script src="../assets/js/admin-dispatch-view.js?v=138"></script>
   <script src="../assets/js/admin-drivers.js?v=128"></script>
   <script src="../assets/js/admin-clients.js?v=126"></script>
   <script src="../assets/js/admin-vip.js?v=61"></script>
@@ -1057,7 +1076,8 @@
   <script src="../assets/js/docs-upload.js?v=113"></script>
   <script src="../assets/js/admin-read.js?v=126"></script>
   <script src="../assets/js/admin-files.js?v=126"></script>
-  <script src="../assets/js/admin-docs.js?v=128"></script>
+  <script src="../assets/js/admin-docs.js?v=138"></script>
+  <script src="../assets/js/admin-bussend.js?v=138"></script>
   <script src="../assets/js/admin-content.js?v=92"></script>
 </body>
 </html>

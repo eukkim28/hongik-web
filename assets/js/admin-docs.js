@@ -630,20 +630,29 @@
     if (!(total(d) > 0)) { toast('단가가 없습니다. 단가를 넣고 저장한 뒤 보내 주세요.'); return; }
     const bad = calcBlock(d); if (bad) { toast(bad); return; }
     if (!d.client_email && !d.quote_id && !confirm('받는 사람 이메일이 비어 있습니다.\n\n취소를 누르고 ① 받는 곳의 이메일 칸을 채우면 자동으로 들어갑니다. 이대로 진행하면 Gmail에서 주소를 직접 넣어야 합니다. 이대로 진행할까요?')) { if (doc === d) $('dc_email').focus(); return; }
+    return sendPdf(async () => {
+      let q = null, ask = '';
+      // 요청 문구: 직접 누르지 않았으면 보내는 순간의 서류 상태로 정함
+      if (A.files) { const a = await A.files.ask(d.client_id).catch(() => ({ on: false })), on = doc === d && askSet ? $('dcAsk').checked : a.on; if (on) ask = A.files.askText(a.card); }
+      if (d.quote_id && !DEMO) { const r = await sb.from('quote_requests').select('email,ref_code').eq('id', d.quote_id).maybeSingle(); q = r.data; }
+      const blob = await pdfOf(pagesOf(d));
+      if (ask) A.files.asked(d.client_id);   // 다음 메일에는 저절로 넣지 않음
+      return { blob, ...mailText(d, q, ask), to: d.client_email || (q && q.email) || '', filename: `홍익관광복지재단 ${docName(d)} ${d.client} ${d.doc_date}.pdf`.replace(/[\\/:*?"<>|]/g, ' ') };
+    });
+  }
+  // PDF 한 개를 붙인 Gmail 초안 열기 (견적서·청구서, 차량 사진이 같이 씀). make()가 { blob, to, subject, body, filename }을 돌려줌
+  async function sendPdf(make) {
     // 새 창은 버튼을 누른 순간에 열어야 막히지 않음 → 먼저 열고 준비가 끝나면 Gmail로 보냄
     const w = window.open('', '_blank');
     if (w) { w.document.title = '메일 준비 중'; w.document.body.style.cssText = 'font:600 18px sans-serif;padding:48px;color:#0F1B33'; w.document.body.textContent = 'Gmail에 메일을 준비하는 중입니다…'; }
     const go = url => { if (w && !w.closed) { w.opener = null; w.location.href = url; } else toast('새 창이 막혔습니다. 주소창 오른쪽에서 팝업을 허용하고 다시 눌러 주세요.'); };
-    let blob, q = null, ask = '';
+    let m;
     try {
-      // 요청 문구: 직접 누르지 않았으면 보내는 순간의 서류 상태로 정함
-      if (A.files) { const a = await A.files.ask(d.client_id).catch(() => ({ on: false })), on = doc === d && askSet ? $('dcAsk').checked : a.on; if (on) ask = A.files.askText(a.card); }
-      if (d.quote_id && !DEMO) { const r = await sb.from('quote_requests').select('email,ref_code').eq('id', d.quote_id).maybeSingle(); q = r.data; }
-      blob = await pdfOf(pagesOf(d));
-    } catch (e) { if (w) w.close(); toast('PDF를 만들지 못했습니다. 인쇄 · PDF 버튼으로 저장해 주세요.'); return; }
-    const { subject, body } = mailText(d, q, ask), to = d.client_email || (q && q.email) || '', filename = `홍익관광복지재단 ${docName(d)} ${d.client} ${d.doc_date}.pdf`.replace(/[\\/:*?"<>|]/g, ' ');
+      if (!started && !DEMO) await start();   // 견적서 탭을 아직 안 열었으면 Gmail 연결 정보부터 읽음
+      m = await make();
+    } catch (e) { if (w) w.close(); toast('PDF를 만들지 못했습니다. 잠시 후 다시 눌러 주세요.'); return; }
+    const { blob, to, subject, body, filename } = m;
     const user = encodeURIComponent(OUR_MAIL);
-    if (ask) A.files.asked(d.client_id);   // 다음 메일에는 저절로 넣지 않음
     let why = '';
     if (mailCfg && mailCfg.url && !DEMO) {
       try {
@@ -668,6 +677,7 @@
     el('p', 'margin:0', '1. 아래 버튼을 누르면 받는 사람과 내용이 채워진 메일이 열립니다.'); el('p', 'margin:0 0 28px', '2. 내려받은 파일을 메일 창에 끌어다 놓고, 첨부된 것을 확인한 뒤 보내세요.');
     const b = el('a', 'display:inline-block;padding:16px 30px;border-radius:999px;background:#1D46C2;color:#fff;font-weight:800;text-decoration:none', 'Gmail 열기'); b.href = url; b.rel = 'noreferrer';
   }
+  A.sendPdf = sendPdf;
   $('dcMail').addEventListener('click', async () => { if (dirty || !doc.id) { if (!(await save())) return; paintNext(); } mailDoc(doc); });
   A.mailDocById = async id => {
     if (!started) { toast('준비하는 중입니다. 잠시 후 다시 눌러 주세요.'); await start(); }

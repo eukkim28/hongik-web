@@ -57,7 +57,7 @@
   let editing = null;                // 편집 중인 줄 번호 (-1 = 새 줄)
   let insertAt = -1;                 // 새 줄을 넣을 자리 (-1 = 맨 아래)
   const rows = () => (sheets[cur] ? sheets[cur].rows : []);
-  A.dispatch = { rows, date: () => cur, fmtPhone: v => fmtPhone(v), fmtMoney, guessKind, splitNote, inclText };   // 기사용 배차표(admin-drivers.js)가 씀
+  A.dispatch = { rows, date: () => cur, fmtPhone: v => fmtPhone(v), fmtMoney, guessKind, splitNote, inclText, go: d => go(d), fmtTime: v => fmtTime(v), local: () => sheets };   // 기사용 배차표(admin-drivers.js)가 씀
 
   // ---------- 서버 ----------
   async function loadMasters() {
@@ -111,7 +111,8 @@
   // ---------- 그리기 ----------
   function render() {
     $('dpDate').value = cur;
-    $('dpDay').textContent = dayLabel(cur) + (cur === todayISO() ? ' · 오늘' : '');
+    $('dpDay').textContent = (A.dispatch.label && A.dispatch.label()) || dayLabel(cur) + (cur === todayISO() ? ' · 오늘' : '');
+    if (A.dispatch.paint) A.dispatch.paint();   // 일주일·한 달 보기(admin-dispatch-view.js)
     const list = rows();
     $('dpCount').textContent = list.length ? `${list.length}건` : '';
     // 같은 기사가 하루에 여러 번 운행하면 몇 번째인지 표시
@@ -388,16 +389,16 @@
   });
   $('dpAdd').addEventListener('click', () => openEditor(-1));
   $('dpAdd2').addEventListener('click', () => openEditor(-1));
-  $('dpPrev').addEventListener('click', () => shift(-1));
-  $('dpNext').addEventListener('click', () => shift(1));
+  $('dpPrev').addEventListener('click', () => (A.dispatch.step ? A.dispatch.step(-1) : shift(-1)));
+  $('dpNext').addEventListener('click', () => (A.dispatch.step ? A.dispatch.step(1) : shift(1)));
   $('dpToday').addEventListener('click', () => go(todayISO()));
   $('dpDate').addEventListener('change', e => go(e.target.value || todayISO()));
-  $('dpJump').addEventListener('change', e => { if (e.target.value) { go(e.target.value); e.target.value = ''; } });
+  $('dpJump').addEventListener('change', e => { if (e.target.value) { if (A.dispatch.day) A.dispatch.day(); go(e.target.value); e.target.value = ''; } });
 
   // 최근 배차표 불러오기 (매일 비슷한 통근 노선을 다시 쓰기)
   $('dpRecent').addEventListener('click', async () => {
-    const src = index.find(x => x.date !== cur);
-    if (!src) { alert('불러올 이전 배차표가 없습니다.'); return; }
+    const src = index.find(x => x.date < cur);   // 이 날짜보다 앞선 가장 가까운 배차표 (미리 넣어 둔 미래 배차는 가져오지 않음)
+    if (!src) { alert('이 날짜보다 앞선 배차표가 없습니다.'); return; }
     if (rows().length && !confirm(`지금 ${dayLabel(cur)} 배차표에 ${dayLabel(src.date)} 내용을 아래에 이어 붙일까요?`)) return;
     await loadSheet(src.date);
     const copy = JSON.parse(JSON.stringify(sheets[src.date].rows)).map(r => { if (r.ref) r.src = r.ref; delete r.ref; r.amount = r.amount || ''; r.payday = ''; return r; });
@@ -419,10 +420,10 @@
   });
 
   // 견적 화면에서 '배차표 열기'를 누르면 그 날짜로
-  A.dispatchDate = d => { if (d) cur = d; };
+  A.dispatchDate = d => { if (d) cur = d; if (A.dispatch.day) A.dispatch.day(); };
   // 거래처 프로필에서 '배차 추가': 오늘 배차표에 업체가 채워진 새 줄
   let pendingClient = null;
-  A.newDispatchForClient = c => { pendingClient = c; A.openTab('dispatch'); };
+  A.newDispatchForClient = c => { pendingClient = c; if (A.dispatch.day) A.dispatch.day(); A.openTab('dispatch'); };
   function openPending() { if (!pendingClient) return; const c = pendingClient; pendingClient = null; openEditor(-1, { client: c.name, manager: c.manager || '', phone: c.phone || '' }); }
 
   // ---------- 시작 · 실시간 ----------
@@ -443,6 +444,7 @@
       if (s && s.version >= r.version) return;
       sheets[r.sheet_date] = { rows: r.rows || [], version: r.version };
       loadIndex().then(renderJump);
+      if (r.sheet_date !== cur && A.dispatch.paint) A.dispatch.paint();
       if (r.sheet_date === cur && $('dpEditor').hidden) { render(); tag('다른 곳에서 고친 내용을 불러왔습니다 ✓'); }
     }).subscribe();
   });
