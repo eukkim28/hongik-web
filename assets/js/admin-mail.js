@@ -54,7 +54,7 @@
       const lane = async () => {
         while (next < last) {
           const k = next++; let r = null;
-          for (let t = 0; t < 3 && !r; t++) { try { r = await call({ action: 'people', start: k * 60 }, 90000); } catch (e) { console.warn('people', k, e); await new Promise(z => setTimeout(z, 2500)); } }
+          for (let t = 0; t < 3 && !r; t++) { try { r = await call({ action: 'people', start: k * 60 }, 90000); } catch (e) { console.warn('people', k, e); if (/너무 많이|too many/i.test(e.message)) { last = 0; break; } await new Promise(z => setTimeout(z, 2500)); } }
           if (!r) { miss++; continue; }
           pages[k] = r.people; n += r.threads || 0; tick(n);
           if (r.next === null || r.next === undefined) last = Math.min(last, k);
