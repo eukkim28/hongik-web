@@ -26,7 +26,7 @@
   const stat = v => { const xs = fixes(v), y = today().slice(0, 4); return { n: xs.length, sum: xs.reduce((a, l) => a + Number(l.amount || 0), 0), year: xs.filter(l => l.log_date.startsWith(y)).reduce((a, l) => a + Number(l.amount || 0), 0), last: xs.reduce((a, l) => (l.log_date > a ? l.log_date : a), '') }; };
   const partsTxt = v => [...(v.parts || []), v.parts_note].filter(Boolean).join(', ');
   const telLink = p => (p ? `<a href="tel:${esc(digits(p))}" class="vd-tel">📞 ${esc(p)}</a>` : '');
-  const shown = () => { const k = key(q).replace(/\s/g, ''); return k ? list.filter(v => [v.name, v.kind, v.manager, digits(v.phone), v.phone, v.phone2, v.address, partsTxt(v), v.memo].some(x => key(x).replace(/\s/g, '').includes(k))) : list; };
+  const shown = () => (q.trim() ? list.filter(v => HFIND.has([v.name, v.kind, v.manager, v.phone, v.phone2, v.address, partsTxt(v), v.memo], q)) : list);
 
   // ---------- 목록 ----------
   A.renderVendor = () => {

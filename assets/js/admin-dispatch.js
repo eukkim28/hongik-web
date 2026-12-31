@@ -283,6 +283,11 @@
     if (id === 'dpe_amount') { const t = e.target.value.trim(); if (/^[\d,]+$/.test(t) && digits(t)) e.target.value = Number(digits(t)).toLocaleString('ko-KR'); }
   });
 
+  // 업체·담당자·전화: 초성으로 찾고, 고르면 세 칸이 함께 채워짐
+  const people = f => el => A.peopleOptions(f, f === 'name' ? '' : $('dpe_client').value, masters.clients, p => { const was = $('dpe_client').value.trim(), other = was && A.clientKey(was) !== A.clientKey(p.name); $('dpe_client').value = p.name; ['manager', 'phone'].forEach(k => { if (p[k] || other) $('dpe_' + k).value = p[k] || ''; }); redoSubs(); }, el);
+  if (A.peopleOptions) [['#dpe_client', 'name'], ['#dpe_manager', 'manager'], ['#dpe_phone', 'phone']].forEach(([s, f]) => HFIND.use(s, people(f)));
+  else document.addEventListener('DOMContentLoaded', () => [['#dpe_client', 'name'], ['#dpe_manager', 'manager'], ['#dpe_phone', 'phone']].forEach(([s, f]) => HFIND.use(s, people(f))));
+
   // 등록된 버스면 차종 자동 선택
   function autoVtype(car) {
     const g = A.garage ? A.garage() : { vehicles: [] };

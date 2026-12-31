@@ -22,10 +22,6 @@
   const clientKey = s => String(s || '').toLowerCase()
     .replace(/\(주\)|㈜|주식회사|\(유\)|유한회사|\(사\)|사단법인|\(재\)|재단법인/g, '')
     .replace(/[\s\-_.,·()\[\]'"]/g, '');
-  // 초성 검색 (ㅎㅂ → 한빛)
-  const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
-  const cho = s => [...String(s)].map(ch => { const c = ch.charCodeAt(0) - 0xAC00; return c >= 0 && c < 11172 ? CHO[Math.floor(c / 588)] : ch; }).join('');
-  const hit = (text, term) => { if (!term) return true; const t = String(text).toLowerCase(); return /^[ㄱ-ㅎ]+$/.test(term) ? cho(t).includes(term) : t.includes(term) || digits(t).includes(digits(term)) && digits(term).length >= 3; };
 
   let clients = [], contacts = [], quotes = [], docs = [], runs = [], notes = [], loaded = false, loading = null, loadedAt = 0;
   const NKIND = { 전화: '📞', 방문: '🏢', 메일: '✉️', 문자: '💬', 메모: '📝' };
@@ -81,6 +77,28 @@
   A.clientEmails = async id => { await ensureLoaded(); const c = clients.find(x => x.id === id); if (!c) return []; const { qs, ds } = linked(c); return [...new Set([...contactsOf(id).map(p => p.email), c.email, ...qs.map(q => q.email), ...ds.map(d => d.client_email)].map(low).filter(e => /@.+\./.test(e)))]; };
   A.clientPeople = async () => { await ensureLoaded(); return [...contacts.map(p => ({ id: p.client_id, email: low(p.email), name: (clients.find(c => c.id === p.client_id) || {}).name, manager: p.name || '', phone: fmtPhone(p.phone) })), ...clients.map(c => ({ id: c.id, email: low(c.email), name: c.name, manager: '', phone: '' }))].filter(x => x.email && x.name); };
   A.CLIENT_KINDS = KINDS;
+
+  // 견적서·배차표의 업체·담당자·연락처·이메일 칸 자동 목록. 한 줄 = 담당자 한 명, 고르면 네 칸이 함께 채워짐
+  // field: name | manager | phone | email, client: 지금 업체 칸의 글, extra: 거래처에 없는 업체(지난 문서·배차표), done(사람): 채우기
+  A.peopleOptions = (field, client, extra, done, el) => {
+    if (!loaded) ensureLoaded().then(() => { if (loaded) HFIND.refresh(el); });
+    const at = {}; docs.forEach(d => { const k = clientKey(d.client); if (!at[k] || d.doc_date > at[k]) at[k] = d.doc_date; });
+    const all = clients.filter(c => c.active !== false).flatMap(c => { const ps = contactsOf(c.id); return (ps.length ? ps : [{}]).map(p => ({ name: c.name, manager: p.name || '', phone: fmtPhone(p.phone || (ps.length ? '' : c.phone)), email: p.email || (ps.length > 1 ? '' : c.email) || '' })); });
+    const by = {}; all.forEach(p => (by[clientKey(p.name)] = by[clientKey(p.name)] || []).push(p));
+    (extra || []).forEach(x => { const k = clientKey(x.name); if (!k) return; const ps = by[k] = by[k] || [], m = String(x.manager || '').trim(), ph = digits(x.phone), em = low(x.email);
+      if (ps.length && (!(m || ph || em) || ps.some(p => (m && p.manager === m) || (ph && digits(p.phone) === ph) || (em && low(p.email) === em)))) return;
+      const p = { name: x.name, manager: m, phone: fmtPhone(x.phone), email: em }; ps.push(p); all.push(p); });
+    const k = clientKey(client); let xs = all;
+    if (field !== 'name') xs = (k ? by[k] || [] : all).filter(p => p[field]);
+    const seen = new Set(), rec = p => at[clientKey(p.name)] || '';
+    return xs.slice().sort((a, b) => (rec(a) < rec(b) ? 1 : rec(a) > rec(b) ? -1 : 0) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      .filter(p => { const s = [p.name, p.manager, p.phone, p.email].join('|'); return !seen.has(s) && seen.add(s); })
+      .map(p => ({ v: p[field], sub: ['name', 'manager', 'phone', 'email'].filter(f => f !== field && p[f]).map(f => p[f]).join(' · '), keys: [p[field], ...['name', 'manager', 'phone', 'email'].filter(f => f !== field).map(f => p[f])], pick: () => done(p) }));
+  };
+  // 이 업체가 다녀온 곳 (견적 문의 · 배차표)
+  A.clientTrips = () => [...quotes.filter(q => q.destination).map(q => ({ id: q.client_id, name: (clients.find(c => c.id === q.client_id) || {}).name || q.org_name || '', dest: `${q.origin ? q.origin + ' → ' : ''}${q.destination}${/왕복|편도/.test(q.trip_type || '') ? ` (${q.trip_type})` : ''}`, date: q.depart_date || '' })),
+    ...runs.map(r => ({ id: r.cid || '', name: r.client || '', dest: r.dest ? `${r.origin ? r.origin + ' → ' : ''}${r.dest}${/왕복|편도/.test(r.gubun || '') ? ` (${r.gubun})` : ''}` : r.commute || '', date: r.date, car: r.vtype || '' }))].filter(x => x.dest);
+  HFIND.use('#cmRows [data-k="org"]', () => clients.filter(c => c.active !== false).map(c => ({ v: c.name, sub: c.kind, keys: [c.name] })));
 
   // ---------- 계산 ----------
   const contactsOf = id => contacts.filter(x => x.client_id === id).sort((a, b) => (b.is_primary - a.is_primary) || (a.sort_order - b.sort_order));
@@ -150,7 +168,7 @@
     const t = term.trim().toLowerCase();
     const okSt = x => fStatus === 'all' || (fStatus === 'unpaid' ? x.s.unpaid > 0 : fStatus === 'todo' ? x.s.nextLate !== null : fStatus === 'reengage' ? !!x.s.reengage : x.s.status === fStatus);
     return all.filter(x => okSt(x) && (!fKind || x.c.kind === fKind)
-      && (!t || hit([x.c.name, x.c.memo, x.c.biz_no, x.c.phone, ...contactsOf(x.c.id).map(p => `${p.name || ''} ${p.phone || ''} ${p.title || ''}`)].join(' '), t)));
+      && (!t || HFIND.has([x.c.name, x.c.memo, x.c.biz_no, x.c.phone, x.c.email, ...contactsOf(x.c.id).flatMap(p => [p.name, p.phone, p.title, p.email])], t)));
   }
   function render() {
     const all = clients.map(c => ({ c, s: stats(c) }));
@@ -337,7 +355,7 @@
     return { cfg: vipCfg, list: clients.filter(c => c.active !== false).map(c => ({ c, s: stats(c), p: primaryOf(c.id), person: c.kind === '개인·기타' })) };
   };
   A.clientKey = clientKey;
-  A.nameHit = (name, q) => { const n = String(name).replace(/\s/g, '').toLowerCase(), k = String(q).replace(/\s/g, '').toLowerCase(); return n.includes(k) || cho(n).includes(k); };   // 이름·초성 검색
+  A.nameHit = (name, q) => HFIND.has(name, q);   // 이름·초성 검색 (admin-find.js)
   // 배차 줄 → 거래처 찾기 (대시보드 세부 장르용)
   A.clientFinder = async () => { await ensureLoaded(); const id = new Map(clients.map(c => [c.id, c])), nm = new Map(clients.map(c => [clientKey(c.name), c])); return r => id.get(r.cid) || nm.get(clientKey(r.client)) || null; };
   A.findClient = r => clients.find(c => c.id === r.cid) || (r.client ? clients.find(c => clientKey(c.name) === clientKey(r.client)) : null) || null;

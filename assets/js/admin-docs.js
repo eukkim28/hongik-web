@@ -40,13 +40,15 @@
   const blankDoc = type => ({ id: null, type, doc_date: todayISO(), client: '', client_manager: '', client_phone: '', client_email: '', items: [blankItem()], memo: '', quote_id: null, client_id: null, mail_thread: null, calc: null });
   // 거래처 목록 + 배차표 업체를 합친 자동완성
   const mergeClients = (a, b) => { const m = new Map(); [...a, ...b].forEach(c => { if (c && c.name && !m.has(c.name)) m.set(c.name, c); }); return [...m.values()]; };
-  const fillClientList = () => { $('dl-dc-clients').innerHTML = clients.map(c => `<option value="${esc(c.name)}">${esc([c.manager, c.phone].filter(Boolean).join(' '))}</option>`).join(''); };
 
   // ---------- 상태 ----------
   let docs = [];
   let sup = { ...DEFAULT_SUP };
   let mailCfg = null;     // Gmail 초안 만들기 연결 {url} (없으면 PDF 내려받기 + Gmail 작성창)
   let clients = [];       // 배차표와 같은 업체 목록(자동완성)
+  let places = [];        // 배차표에서 쓴 장소
+  let filled = {}, lastKey = '';   // 목록에서 골라 채운 값 (업체를 바꾸면 이 값만 지움)
+  const keyOf = s => (A.clientKey ? A.clientKey(s) : String(s || '').trim());
   let doc = null;         // 편집 중인 문서
   let dirty = false;
 
@@ -56,19 +58,19 @@
     const [d, s, m] = await Promise.all([
       sb.from('biz_documents').select('*').order('doc_date', { ascending: false }).order('created_at', { ascending: false }).limit(500),
       sb.from('biz_settings').select('supplier,mail').eq('id', 1).maybeSingle(),
-      sb.from('dispatch_masters').select('clients').eq('id', 1).maybeSingle(),
+      sb.from('dispatch_masters').select('clients,places').eq('id', 1).maybeSingle(),
     ]);
     if (d.error) { toast('문서를 불러오지 못했습니다: ' + d.error.message); return; }
     docs = d.data || [];
     if (s.data && s.data.supplier) sup = { ...DEFAULT_SUP, ...s.data.supplier };
     mailCfg = (s.data && s.data.mail && s.data.mail.url) ? s.data.mail : null;
-    clients = (m.data && m.data.clients) || [];
+    clients = (m.data && m.data.clients) || []; places = (m.data && m.data.places) || [];
   }
 
   // ---------- 목록 ----------
   function renderList() {
-    const term = $('dcSearch').value.trim().toLowerCase();
-    const list = docs.filter(d => !term || [d.client, d.client_manager, TYPES[d.type].name, d.doc_date].join(' ').toLowerCase().includes(term));
+    const term = $('dcSearch').value.trim();
+    const list = docs.filter(d => !term || HFIND.has([d.client, d.client_manager, d.client_phone, TYPES[d.type].name, d.doc_date, ...(d.items || []).map(it => it.dest)], term));
     $('dcRows').innerHTML = list.map(d => `
       <tr data-id="${d.id}">
         <td><span class="pill dt-${d.type}">${TYPES[d.type].name}</span>${calcOn(d) ? '<small>＋ 산출내역서</small>' : ''}${d.dispatched_at ? `<small class="dc-ok">✅ 배차표 ${d.dispatch_days || 1}일</small>` : ''}</td>
@@ -91,8 +93,8 @@
     $('dcList').hidden = true; $('dcEdit').hidden = false;
     $('dc_client').value = doc.client || ''; $('dc_manager').value = doc.client_manager || '';
     $('dc_phone').value = doc.client_phone || ''; $('dc_email').value = doc.client_email || ''; $('dc_date').value = doc.doc_date || todayISO(); $('dc_memo').value = doc.memo || '';
-    fillClientList();
-    if (A.ensureClientOptions) A.ensureClientOptions().then(o => { clients = mergeClients(o, clients); fillClientList(); paintBrief(); });
+    filled = {}; lastKey = keyOf(doc.client);
+    if (A.ensureClientOptions) A.ensureClientOptions().then(o => { clients = mergeClients(o, clients); paintBrief(); });
     $('dcDelete').hidden = !doc.id;
     $('dcFrom').hidden = !doc.quote_id;
     $('dcFrom').innerHTML = doc.quote_id ? '<span>견적 문의에서 만든 문서입니다. 저장한 뒤 문의로 돌아가면 <b>손님 화면에 올리기</b>를 할 수 있습니다. 이미 올린 견적서는 고쳐 저장하면 손님 화면도 바로 바뀝니다.</span><button type="button" class="a-btn" id="dcToQuote">← 견적 문의로</button>' : '';
@@ -226,6 +228,7 @@
 
   const ASK = { 대: '몇 대', 명: '몇 명', 일: '며칠', 회: '몇 번', 개월: '몇 개월', 박: '몇 박', km: '거리 (km)', L: '몇 리터', 식: '몇 끼', 시간: '몇 시간' };
   let openR = -1;   // 펼쳐 둔 항목 (한 번에 하나)
+  let fitShut = false;   // 기초금액 맞추기는 펼쳐 두고, 접으면 그대로 접어 둠
   let easyRow = null;   // 금액 맞추기에서 고른 항목
   const fitRows = c => c.rows.filter(r => !r.lock && (r.name || num(r.price)));
   const easyPick = c => { const xs = fitRows(c); return xs.includes(easyRow) ? easyRow : xs.find(r => /기타/.test(r.name)) || xs.find(r => num(r.price) && !qtys(r).length) || xs[0] || null; };
@@ -273,7 +276,7 @@
       </div>
       <label>산출내역서 메모<textarea data-g="note" rows="2" placeholder="예: 운행일수는 학사일정에 따라 바뀔 수 있습니다">${esc(c.note)}</textarea></label>
       <div class="dc-match" id="dcMatch" role="status"></div>
-      <details class="dc-fit"><summary>공고 기초금액의 몇 %로 맞추기 (입찰용)</summary>
+      <details class="dc-fit"${fitShut ? '' : ' open'}><summary>공고 기초금액의 몇 %로 맞추기 (입찰용)</summary>
         <p>고른 항목의 단가(또는 금액)만 바꿔 합계를 넘지 않게 맞추고, 남는 돈은 ‘부족 금액’으로 적습니다. 나머지는 바뀌지 않고, ‘금액 고정’ 항목은 고를 수 없습니다.</p>
         <div class="dc-grid">
           <label class="wide">기준 금액 (원)<input id="dcFitAmt" inputmode="numeric" value="${total(doc) ? comma(total(doc)) : ''}" placeholder="예: 공고의 기초금액" /></label>
@@ -298,6 +301,7 @@
       <button type="button" class="${g < 0 ? 'a-btn' : 'btn btn-primary'} dc-easybtn" data-cact="easyfit">${g < 0 ? '이 항목 단가를 올려 맞추기' : `단가를 내려 ${comma(T0)}원에 맞추기`}</button>
       <button type="button" class="dc-alt" data-cact="toprice">반대로, ${t} 금액을 ${comma(s.key)}원으로 바꾸기</button>` : `<button type="button" class="btn btn-primary dc-easybtn" data-cact="toprice">산출 금액 ${comma(s.key)}원을 ${t}에 넣기</button>`}`;
   }
+  $('dcCalc').addEventListener('toggle', e => { if (e.target.isConnected && e.target.classList.contains('dc-fit')) fitShut = !e.target.open; }, true);
   $('dcCalcOn').addEventListener('change', e => {
     if (e.target.checked) { if (doc.calc) doc.calc.on = true; else { doc.calc = blankCalc(); openR = 0; } } else if (doc.calc) doc.calc.on = false;
     renderCalc(); touch();
@@ -381,11 +385,30 @@
     $(id).addEventListener('input', e => { doc[f] = e.target.value; touch(); }));
   $('dc_phone').addEventListener('change', e => { e.target.value = fmtPhone(e.target.value); doc.client_phone = e.target.value; renderPreview(); });
   $('dc_client').addEventListener('change', e => {
-    const c = clients.find(x => x.name === e.target.value.trim()); if (!c) return;
+    const c = clients.find(x => x.name === e.target.value.trim()); if (!c) return; lastKey = keyOf(c.name);
     if (c.manager && !$('dc_manager').value) { $('dc_manager').value = c.manager; doc.client_manager = c.manager; }
     if (c.phone && !$('dc_phone').value) { $('dc_phone').value = fmtPhone(c.phone); doc.client_phone = $('dc_phone').value; }
     if (c.email && !$('dc_email').value) { $('dc_email').value = c.email; doc.client_email = c.email; }
     renderPreview();
+  });
+
+  // ---------- 초성으로 찾아 채우기: 업체·담당자·연락처·이메일(한 명을 고르면 네 칸 모두) · 행선지 ----------
+  function fill(p) {
+    const k = keyOf(p.name), other = lastKey && lastKey !== k && !doc.quote_id;   // 다른 업체로 바꾸면 앞 업체의 연락처가 남지 않게
+    doc.client = $('dc_client').value = p.name;
+    [['client_manager', 'dc_manager', 'manager'], ['client_phone', 'dc_phone', 'phone'], ['client_email', 'dc_email', 'email']].forEach(([f, id, x]) => {
+      const v = p[x] || ''; if (v || other || $(id).value === filled[f]) doc[f] = $(id).value = v; filled[f] = v; });
+    lastKey = k; touch(); paintBrief();
+  }
+  const extraPeople = () => [...docs.filter(d => !doc || d.id !== doc.id).map(d => ({ name: d.client, manager: d.client_manager, phone: d.client_phone, email: d.client_email })), ...clients];
+  [['#dc_client', 'name'], ['#dc_manager', 'manager'], ['#dc_phone', 'phone'], ['#dc_email', 'email']].forEach(([s, f]) =>
+    HFIND.use(s, el => (doc && A.peopleOptions ? A.peopleOptions(f, f === 'name' ? '' : doc.client, extraPeople(), fill, el) : [])));
+  HFIND.use('#dcItems [data-f="dest"]', el => {
+    if (!doc) return []; const k = keyOf(doc.client), seen = new Set(), q = el.value.trim(), day = s => (s ? `${s.slice(0, 4)}년 ${+s.slice(5, 7)}월` : '');
+    const xs = [...docs.filter(d => d.id !== doc.id).flatMap(d => (d.items || []).filter(it => it.dest && it.dest !== SHORT).map(it => ({ name: d.client || '', dest: it.dest, date: d.doc_date, car: it.car, price: num(it.price) }))), ...(A.clientTrips ? A.clientTrips() : [])]
+      .map(x => ({ ...x, own: !!k && keyOf(x.name) === k })).sort((a, b) => b.own - a.own || (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    const out = xs.filter(x => (x.own || q) && !seen.has(x.dest) && seen.add(x.dest)).map(x => ({ v: x.dest, sub: [x.own ? '이 업체' : x.name, day(x.date), x.car, x.price ? comma(x.price) + '원' : ''].filter(Boolean).join(' · '), keys: [x.dest] }));
+    return q ? [...out, ...places.filter(p => !seen.has(p)).map(p => ({ v: p, sub: '배차표에서 쓴 곳', keys: [p] }))] : out;
   });
 
   // ---------- 이 업체와의 지난 일: 지난 서류 그대로 가져오기 · 마지막 메일 ----------

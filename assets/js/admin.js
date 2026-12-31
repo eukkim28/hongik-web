@@ -153,13 +153,11 @@
     $('newBadgeG').textContent = counts.new; $('newBadgeG').hidden = !counts.new;
     document.title = (counts.new ? `(${counts.new}) ` : '') + '관리자 | 홍익관광복지재단';
 
-    const term = $('search').value.trim().toLowerCase();
-    const digits = term.replace(/\D/g, '');
+    const term = $('search').value.trim();
     const list = quotes.filter(q => {
       if (filter !== 'all' && q.status !== filter) return false;
       if (!term) return true;
-      const hay = [q.ref_code, q.org_name, q.org_dept, q.contact_name, q.origin, q.destination, q.waypoints, q.service, q.email].join(' ').toLowerCase();
-      return hay.includes(term) || (digits.length >= 3 && String(q.phone).includes(digits));
+      return HFIND.has([q.ref_code, q.org_name, q.org_dept, q.contact_name, q.origin, q.destination, q.waypoints, q.service, q.email, q.phone], term);
     });
 
     $('quoteRows').innerHTML = list.map(q => `
