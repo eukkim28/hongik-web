@@ -69,7 +69,9 @@
   const KINDS = [['전세', '기업·단체 전세'], ['통근', '통근·통학'], ['의전', '의전·행사'], ['복지', '복지·기관'], ['여행', '관광·여행'], ['하나개', '하나개 셔틀']];
   const kindName = k => (KINDS.find(x => x[0] === k) || [k, k])[1];
   const kindOfService = v => (/통근/.test(v || '') ? '통근' : /관광|여행/.test(v || '') ? '여행' : /의전|VIP/.test(v || '') ? '의전' : /리프트|복지/.test(v || '') ? '복지' : '전세');
-  window.HADMIN = { KINDS, kindName, kindOfService, sb, DEMO, esc, toast, flash, openTab: n => openTab(n), timeStops: q => timeStops(q), quoteList: () => quotes };
+  window.HADMIN = { KINDS, kindName, kindOfService, sb, DEMO, esc, toast, flash, openTab: n => openTab(n), timeStops: q => timeStops(q), quoteList: () => quotes,
+    // 회사 지메일의 '메일 쓰기' 창 주소 (받는 사람·제목이 채워짐)
+    writeMail: (to, subject = '') => `https://mail.google.com/mail/?authuser=hongiktour%40gmail.com&view=cm&fs=1&tf=cm&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}` };
 
   // ---------- 로그인 ----------
   async function boot() {
@@ -203,9 +205,9 @@
     $('dContact').innerHTML = `
       <a class="c-btn" href="tel:${tel}">📞 ${fmtPhone(q.phone)}</a>
       <a class="c-btn" href="sms:${tel}">💬 문자</a>
-      ${q.email ? `<a class="c-btn" href="mailto:${esc(q.email)}?subject=${encodeURIComponent('[홍익관광복지재단] 견적 안내 ' + q.ref_code)}">✉️ 메일</a>` : ''}
-      ${q.client_id && window.HADMIN.openClient ? '<button type="button" class="c-btn" id="dClient">🤝 거래처 보기</button>' : ''}`;
-    if ($('dClient')) $('dClient').addEventListener('click', () => { const id = q.client_id; closeDrawer(); window.HADMIN.openClient(id); });
+      ${q.email ? `<a class="c-btn" href="${esc(window.HADMIN.writeMail(q.email, '[홍익관광복지재단] 견적 안내 ' + q.ref_code))}" target="_blank" rel="noopener">✉️ 메일</a>` : ''}
+      ${q.client_id && window.HADMIN.showClient ? '<button type="button" class="c-btn" id="dClient">🤝 거래처 보기</button>' : ''}`;
+    if ($('dClient')) $('dClient').addEventListener('click', () => window.HADMIN.showClient(q.client_id));   // 보던 문의 위에 겹쳐 열고, 닫으면 그대로 돌아옴
     paintInfo();
     paintTimes();
     $('dMemo').value = q.admin_memo || '';
@@ -417,6 +419,11 @@
   // 견적서 편집 화면에서 원래 문의로 돌아오기
   window.HADMIN.openQuote = id => {
     if (!quotes.some(q => q.id === id)) { toast('이 견적서의 문의를 찾지 못했습니다.'); return; }
+    if (!$('drawer').hidden) {   // 거래처 창에서 고른 경우: 같은 문의면 그대로, 다른 문의면 메모를 저장하고 바꿈
+      if (current && current.id === id) return;
+      const memo = $('dMemo').value.trim() || null;
+      if (current && memo !== (current.admin_memo || null)) saveMemo(current, memo);
+    }
     openTab('quotes'); openDrawer(id);
   };
 
@@ -489,9 +496,25 @@
     q.admin_memo = memo; toast('메모를 저장했습니다.');
     return true;
   }
-  window.addEventListener('popstate', () => closeDrawer(true));
+  window.HADMIN.closeQuote = () => closeDrawer();
+  window.HADMIN.quoteOpen = () => !$('drawer').hidden;
+  // 문의 위에 겹쳐 열린 창(서류 보기 · 거래처 편집 · 거래처)이 있으면 맨 위 것부터 닫음
+  const closeTop = () => {
+    const top = [['.cf-view', '[data-v="close"]'], ['#clEditor', '[data-ceclose]'], ['#clProfile', '[data-cpclose]']]
+      .map(([box, btn]) => [document.querySelector(box), btn]).find(([box]) => box && !box.hidden);
+    if (top) top[0].querySelector(top[1]).click();
+    return !!top;
+  };
+  window.addEventListener('popstate', () => {
+    if (!$('drawer').hidden && closeTop()) { history.pushState({ quote: current.id }, ''); return; }
+    closeDrawer(true);
+  });
+  document.addEventListener('admin:clientclose', () => { if (current) paintFiles(current); });
   document.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', () => closeDrawer()));
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('drawer').hidden) closeDrawer(); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !$('clEditor').hidden) return;   // 거래처를 고치는 중이면 적던 내용을 지킴
+    if (!$('clProfile').hidden) closeTop(); else if (!$('drawer').hidden) closeDrawer();
+  });
 
   async function update(patch) {
     if (DEMO) { Object.assign(current, patch); return true; }

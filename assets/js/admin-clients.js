@@ -228,10 +228,13 @@
   const QST = { new: '신규', contacted: '연락함', quoted: '견적 발송', won: '계약', lost: '무산' };
   const DTYPE = { estimate: '견적서', invoice: '청구서', statement: '거래명세서', receipt: '입금표' };
   const route = r => r.commute || [r.origin, r.dest].filter(Boolean).join(' → ') || r.kind || '-';
+  // 견적 문의 화면 위에 겹쳐 열렸는지
+  const overQuote = () => !!(A.quoteOpen && A.quoteOpen());
   async function openProfile(id) {
     await ensureLoaded();
     const c = clients.find(x => x.id === id); if (!c) { toast('거래처를 찾을 수 없습니다.'); return; }
     prof = c; showAll = false; renderProfile();
+    $('clProfile').querySelector('footer [data-cpclose]').textContent = overQuote() ? '← 문의로' : '닫기';
     $('clProfile').hidden = false; document.body.style.overflow = 'hidden';
   }
   A.openClient = async id => { A.openTab('clients'); await openProfile(id); };
@@ -264,7 +267,7 @@
         <div class="cp-tags">${vipBadge(s.grade)}${stPill(s.status)}<span class="pill cl-kind">${esc(c.kind)}</span>${c.active === false ? '<span class="pill st-lost">거래 안 함</span>' : ''}</div>
         <dl class="gp-dl cp-info">
           ${row2('사업자번호', esc(c.biz_no || '-'))}${row2('대표자', esc(c.ceo || '-'))}
-          ${row2('대표 전화', tel.v ? `<a href="tel:${esc(digits(tel.v))}">${esc(fmtPhone(tel.v))}</a>${tel.t}` : '-')}${row2('이메일', em.v ? `<a href="mailto:${esc(em.v)}">${esc(em.v)}</a>${em.t}` : '-')}
+          ${row2('대표 전화', tel.v ? `<a href="tel:${esc(digits(tel.v))}">${esc(fmtPhone(tel.v))}</a>${tel.t}` : '-')}${row2('이메일', em.v ? `<a href="${esc(A.writeMail(em.v))}" target="_blank" rel="noopener">${esc(em.v)}</a>${em.t}` : '-')}
           ${row2('주소', esc(c.address || '-'))}${c.memo ? row2('메모', esc(c.memo).replace(/\n/g, '<br>')) : ''}
         </dl>
       </div>
@@ -277,7 +280,7 @@
       </div>
       ${brief}
       <section class="gp-sec"><h3>👤 담당자 <small>${cts.length}명</small></h3>
-        ${cts.length ? `<ul class="gp-drivers">${cts.map(p => `<li>${p.name || !p.email ? `<b>${esc(p.name || '(이름 없음)')}</b>` : ''}${p.title ? `<span class="muted">${esc(p.title)}</span>` : ''}${p.is_primary ? '<span class="pill ga-reg">대표 담당</span>' : ''}${p.email ? `<a href="mailto:${esc(p.email)}" class="cp-mail">✉️ ${esc(p.email)}</a>` : ''}${p.phone ? `<a href="tel:${esc(digits(p.phone))}">📞 ${esc(fmtPhone(p.phone))}</a>` : ''}</li>`).join('')}</ul>` : '<p class="muted">등록된 담당자가 없습니다. ✏️ 정보 고치기에서 추가하세요.</p>'}
+        ${cts.length ? `<ul class="gp-drivers">${cts.map(p => `<li>${p.name || !p.email ? `<b>${esc(p.name || '(이름 없음)')}</b>` : ''}${p.title ? `<span class="muted">${esc(p.title)}</span>` : ''}${p.is_primary ? '<span class="pill ga-reg">대표 담당</span>' : ''}${p.email ? `<a href="${esc(A.writeMail(p.email))}" target="_blank" rel="noopener" class="cp-mail">✉️ ${esc(p.email)}</a>` : ''}${p.phone ? `<a href="tel:${esc(digits(p.phone))}">📞 ${esc(fmtPhone(p.phone))}</a>` : ''}</li>`).join('')}</ul>` : '<p class="muted">등록된 담당자가 없습니다. ✏️ 정보 고치기에서 추가하세요.</p>'}
       </section>
       <section class="gp-sec"><h3>📎 받은 서류 <small>사업자등록증·고유번호증, 명함</small></h3><div id="cpFiles"></div></section>
       ${s.reengage ? `<div class="cp-re">🔄 <b>작년 ${dot(s.reengage)}에 이용</b>했는데 올해는 아직 문의가 없습니다. 연락해 보고 아래 상담 기록에 남겨 두세요.</div>` : ''}
@@ -396,11 +399,11 @@
     return runs.filter(r => amountOf(r.amount) && !r.paid && r.kind !== '하나개' && due(r) && due(r) < t).map(r => { const c = clients.find(x => r.cid ? x.id === r.cid : clientKey(x.name) === clientKey(r.client)); return { id: c ? c.id : '', name: r.client || '-', amount: amountOf(r.amount), due: due(r), date: r.date }; }).sort((a, b) => a.due.localeCompare(b.due));
   };
   A.clientsChanged = () => { loaded = false; };
-  const closeProfile = () => { $('clProfile').hidden = true; document.body.style.overflow = ''; prof = null; };
+  const closeProfile = () => { $('clProfile').hidden = true; document.body.style.overflow = overQuote() ? 'hidden' : ''; prof = null; document.dispatchEvent(new Event('admin:clientclose')); };
   document.querySelectorAll('[data-cpclose]').forEach(el => el.addEventListener('click', closeProfile));
   $('cpEdit').addEventListener('click', () => { const c = prof; closeProfile(); openEditor(c); });
   $('cpBody').addEventListener('click', async e => {
-    const od = e.target.closest('[data-od]'); if (od) { closeProfile(); A.openDocById(od.dataset.od); return; }
+    const od = e.target.closest('[data-od]'); if (od) { closeProfile(); if (overQuote()) A.closeQuote(); A.openDocById(od.dataset.od); return; }
     const oq = e.target.closest('[data-oq]'); if (oq) { closeProfile(); A.openQuote(oq.dataset.oq); return; }
     if (e.target.closest('[data-remail]')) { fillMails(prof.id, true); return; }
     if (e.target.id === 'cpMore') { showAll = true; renderProfile(); return; }
@@ -417,7 +420,7 @@
     const go = e.target.closest('[data-go]');
     if (go) {
       const c = prof, p = primaryOf(c.id), info = { id: c.id, name: c.name, manager: personOf(p, c), phone: p ? fmtPhone(p.phone) : '', email: (p && p.email) || c.email || '' };
-      closeProfile();
+      closeProfile(); if (overQuote()) A.closeQuote();
       if (go.dataset.go === 'dispatch') { if (A.newDispatchForClient) A.newDispatchForClient(info); }
       else if (A.newDocForClient) A.newDocForClient(info, go.dataset.go);
       return;
@@ -464,7 +467,7 @@
       ${c ? '<button type="button" class="d-delete" id="ceDelete">이 거래처 삭제</button>' : ''}`;
     $('clEditor').hidden = false; document.body.style.overflow = 'hidden';
   }
-  const closeEditor = () => { $('clEditor').hidden = true; document.body.style.overflow = ''; edit = null; };
+  const closeEditor = () => { $('clEditor').hidden = true; document.body.style.overflow = overQuote() ? 'hidden' : ''; edit = null; };
   document.querySelectorAll('[data-ceclose]').forEach(el => el.addEventListener('click', closeEditor));
   $('ceBody').addEventListener('change', e => {
     if (e.target.matches('.ct-phone, #ce_phone')) e.target.value = fmtPhone(e.target.value);
