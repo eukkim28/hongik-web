@@ -30,7 +30,6 @@ window.FLEET = [
     photos: [
       { src: 'assets/img/large-sunset-v3.webp', alt: '해 질 녘 산길을 달리는 홍익관광복지재단 대형 버스' },
       { src: 'assets/img/large-studio-v3.webp', alt: '대형 전세버스 앞면과 측면' },
-      { src: 'assets/img/large-garage-v3.webp', alt: '차고지에 나란히 선 홍익관광복지재단 버스' },
       { src: 'assets/img/large-interior-v2.webp', alt: '대형 전세버스 실내 좌석' }
     ]
   },
