@@ -407,7 +407,7 @@
   const DATE_IDS = ['depart_date', 'return_date'];
   function dateMsg(id) {
     const e = $(id), v = e.value, reg = checked('trip_type') === '정기 운행';
-    if (e.validity.badInput) return '없는 날짜이거나 덜 적은 날짜입니다. 다시 확인해 주세요';
+    if (e.validity.badInput) return '날짜 확인 부탁드립니다.';
     if (!v) return '';
     if (v < today) return '이미 지난 날짜입니다. 다시 확인해 주세요';
     if (+v.slice(0, 4) > +today.slice(0, 4) + 10) return '연도를 다시 확인해 주세요';

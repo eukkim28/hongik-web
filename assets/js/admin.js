@@ -689,7 +689,7 @@
   fix(document);
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && fix(n.parentNode || n)))).observe(document.body, { childList: true, subtree: true });
   // 2월 30일 같은 없는 날짜는 빈칸으로 저장되므로, 칸을 벗어날 때 알려 주고 저장도 막음
-  const MSG = '없는 날짜이거나 덜 적은 날짜입니다. 날짜를 다시 확인해 주세요.';
+  const MSG = '날짜 확인 부탁드립니다.';
   document.addEventListener('focusout', e => { if (e.target.matches && e.target.matches('input[type=date], input[type=month]') && e.target.validity.badInput) window.HADMIN.toast(MSG); });
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('button'); if (!b || !/저장|넣기/.test(b.textContent)) return;
