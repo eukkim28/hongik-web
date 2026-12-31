@@ -60,18 +60,14 @@
   const AID = ['able_people', 'disabled_people', 'power_chairs', 'guide_dogs'];
   const aidNum = id => $('aidOn').checked ? Math.max(0, parseInt($(id).value, 10) || 0) : 0;
   const chairs = () => aidNum('power_chairs');
-  // 비장애인 + 장애인 = 탑승 인원. 하나를 적으면 나머지가 저절로 채워짐 (탑승 인원을 비워 두었으면 둘을 더해 채움)
-  let autoTotal = false;
-  function splitPeople(src) {
-    const T = $('passengers'), A = $('able_people'), D = $('disabled_people'), n = e => (e.value.trim() === '' ? null : Math.max(0, parseInt(e.value, 10) || 0));
-    if (src === T) { autoTotal = false; if (n(D) !== null) src = D; else if (n(A) !== null) src = A; else return; }
-    const other = src === A ? D : A;
-    if (autoTotal || n(T) === null) {
-      const both = n(A) !== null && n(D) !== null;
-      if (both || autoTotal) { T.value = both ? n(A) + n(D) || '' : ''; autoTotal = both; combo = null; if (both) fieldError(T, ''); }
-    } else other.value = n(src) === null || n(src) > n(T) ? '' : n(T) - n(src);
-    fieldError(D, '');
+  // 비장애인·장애인은 적은 그대로 받음 (자리를 다 채우지 않고 가는 경우가 많아 저절로 채우지 않음). 합이 탑승 인원보다 많을 때만 알려 줌
+  const overPeople = () => $('aidOn').checked && +$('passengers').value > 0 && aidNum('able_people') + aidNum('disabled_people') > +$('passengers').value;
+  function checkPeople(show) {
+    if (!overPeople()) fieldError($('disabled_people'), '');
+    else if (show) fieldError($('disabled_people'), '비장애인과 장애인을 더한 수가 탑승 인원보다 많습니다');
+    return overPeople();
   }
+  ['passengers', 'able_people', 'disabled_people'].forEach(id => $(id).addEventListener('blur', () => checkPeople(true)));
   function syncWheelchair() {
     const lift = checked('service') === '휠체어 리프트' || $('vehicle_type').value === '휠체어 리프트';
     if (lift && !$('aidOn').checked) { $('aidOn').checked = autoAid = true; }
@@ -86,8 +82,8 @@
     else if (autoLift && checked('service') !== '휠체어 리프트') { $('vehicle_type').value = ''; autoLift = false; }
     syncHint();
   });
-  AID.forEach(id => $(id).addEventListener('input', e => {
-    if (id.endsWith('_people')) splitPeople(e.target);
+  AID.forEach(id => $(id).addEventListener('input', () => {
+    checkPeople();
     const lift = checked('service') === '휠체어 리프트';
     if (chairs() && !$('vehicle_type').value) { $('vehicle_type').value = '휠체어 리프트'; autoLift = true; }
     else if (!chairs() && autoLift && !lift) { $('vehicle_type').value = ''; autoLift = false; }
@@ -369,7 +365,7 @@
     }
     if (e.target.name === 'trip_type' || e.target.name === 'reg_mode') syncTrip();
   });
-  $('passengers').addEventListener('input', e => { combo = null; splitPeople(e.target); syncHint(); });   // 인원이 바뀌면 조합도 다시 추천
+  $('passengers').addEventListener('input', () => { combo = null; checkPeople(); syncHint(); });   // 인원이 바뀌면 조합도 다시 추천
   syncWheelchair(); syncTrip(); syncHint();
 
   // 연락처 자동 하이픈
@@ -439,11 +435,7 @@
       fieldError($(id), bad ? msg : '');
       if (bad) errs.push($(id));
     });
-    if ($('aidOn').checked && $('passengers').value) {
-      const a = aidNum('able_people'), d = aidNum('disabled_people'), bad = (a || d) && a + d !== +$('passengers').value;
-      fieldError($('disabled_people'), bad ? '비장애인과 장애인을 더한 수가 탑승 인원과 다릅니다' : '');
-      if (bad) errs.push($('disabled_people'));
-    }
+    if (checkPeople(true)) errs.push($('disabled_people'));
     if (checked('trip_type') === '왕복') {
       const bad = !$('return_date').value && !sameDay();
       fieldError($('return_date'), bad ? '복귀일을 고르거나 당일 왕복을 눌러 주세요' : '');
@@ -520,7 +512,8 @@
       ...(vid('arrive_by') ? { arrive_by: vid('arrive_by') } : {}),
       ...(back && vid('return_arrive_by') ? { return_arrive_by: vid('return_arrive_by') } : {}),
       return_waypoints_text: stopsText(rwps),
-      ...(aidNum('disabled_people') ? { able_people: aidNum('able_people'), disabled_people: aidNum('disabled_people') } : {}),
+      ...(aidNum('able_people') ? { able_people: aidNum('able_people') } : {}),
+      ...(aidNum('disabled_people') ? { disabled_people: aidNum('disabled_people') } : {}),
       ...(aidNum('power_chairs') ? { power_chairs: aidNum('power_chairs') } : {}),
       ...(aidNum('guide_dogs') ? { guide_dogs: aidNum('guide_dogs') } : {}),
       ...(backEndOther() ? { return_destination: { name: vid('back_end_name'), address: vid('back_end_addr'), detail: vid('back_end_detail') }, return_destination_text: vid('back_end_name') || vid('back_end_addr') } : {}),
