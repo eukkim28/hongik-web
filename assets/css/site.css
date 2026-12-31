@@ -849,6 +849,34 @@ p { text-wrap: pretty; }
 .timeline p + p { margin-top: 8px; }
 .timeline li.highlight p + p { font-weight: 400; color: var(--text); }
 .timeline li.highlight.blue::before { background: var(--blue); border-color: var(--blue); }
+.hist-nav { display: none; }
+.hist.ready { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 56px; align-items: start; }
+.hist.ready .hist-nav { display: grid; gap: 12px; }
+.hist.ready .timeline { display: none; max-width: none; }
+.hist.ready .timeline.on { display: block; }
+.hist-nav button { padding: 20px 24px; text-align: left; font: inherit; color: var(--text); background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg); cursor: pointer; transition: background .2s, color .2s, border-color .2s; }
+.hist-nav b { display: block; font-size: 21px; font-weight: 800; color: var(--ink); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hist-nav span { font-size: 15px; color: var(--muted); }
+.hist-nav button:hover { border-color: var(--blue); }
+.hist-nav button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.hist-nav [aria-selected="true"] { background: var(--blue); border-color: var(--blue); }
+.hist-nav [aria-selected="true"] b, .hist-nav [aria-selected="true"] span { color: #fff; }
+@media (min-width: 861px) {
+  .hist.ready { gap: 28px; }
+  .hist.ready .hist-body { padding: 26px 44px 26px 20px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg); }
+  .hist.ready .timeline li { padding: 17px 0; }
+  .hist.ready .timeline li::before { top: 27px; }
+  .hist.ready .timeline li.highlight::before { top: 25px; }
+  .hist.ready .timeline b { font-size: 21px; }
+  .hist.ready .timeline p { font-size: 19px; }
+}
+@media (max-width: 860px) {
+  .hist.ready { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .hist.ready .hist-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .hist-nav button { padding: 12px 6px; text-align: center; border-radius: 12px; }
+  .hist-nav b { font-size: clamp(13px, 3.9vw, 18px); }
+  .hist-nav span { font-size: 13px; }
+}
 
 .awards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .award { padding: 28px 28px; border-radius: var(--radius-lg); background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .14); }

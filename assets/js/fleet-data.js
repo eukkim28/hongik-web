@@ -15,8 +15,8 @@ window.FLEET = [
       { src: 'assets/img/premium-studio-left-v3.webp', alt: '우등·리무진 버스 옆모습 (2024년식 그랜버드)' },
       { src: 'assets/img/premium-studio-front-v3.webp', alt: '우등·리무진 버스 앞모습' },
       { src: 'assets/img/premium-studio-rear-v3.webp', alt: '우등·리무진 버스 뒷모습' },
-      { src: 'assets/img/bus-5010-interior.webp', alt: '우등·리무진 버스 실내 (28석)' },
-      { src: 'assets/img/interior-premium.webp', alt: '우등·리무진 버스 실내 좌석' }
+      { src: 'assets/img/interior-premium.webp', alt: '우등·리무진 버스 실내 좌석' },
+      { src: 'assets/img/bus-5010-interior.webp', alt: '우등·리무진 버스 실내 (28석)' }
     ]
   },
   {
@@ -58,8 +58,8 @@ window.FLEET = [
     photos: [
       { src: 'assets/img/lift-gen-premium-front-v4.webp', alt: '우등 리프트 버스 외관' },
       { src: 'assets/img/lift-gen-boarding-v4.webp', alt: '휠체어 이용객이 리프트에 올라타고 기사가 돕는 모습' },
-      { src: 'assets/img/lift-premium-interior-16-v2.webp', alt: '우등 리프트 버스 실내 (전동 휠체어 6석 + 좌석 16석)' },
       { src: 'assets/img/lift-premium-vip-v2.webp', alt: '우등 리프트 버스 좌석' },
+      { src: 'assets/img/lift-premium-interior-16-v2.webp', alt: '우등 리프트 버스 실내 (전동 휠체어 6석 + 좌석 16석)' },
       { src: 'assets/img/lift-premium-wheelchair-v2.webp', alt: '우등 리프트 버스 휠체어 고정 공간' }
     ]
   },
@@ -74,10 +74,9 @@ window.FLEET = [
     photos: [
       { src: 'assets/img/lift-gen-boarding-v4.webp', alt: '휠체어 이용객이 리프트에 올라타고 기사가 돕는 모습' },
       { src: 'assets/img/lift-gen-large-rising-v5.webp', alt: '리프트가 휠체어 이용객을 태우고 올라가는 모습' },
+      { src: 'assets/img/lift-large-seats.webp', alt: '대형 리프트 버스 실내 좌석' },
       { src: 'assets/img/lift-large-interior-28.webp', alt: '대형 리프트 버스 실내 (전동 휠체어 6석 + 좌석 28석)' },
       { src: 'assets/img/lift-large-wheelchair.webp', alt: '대형 리프트 버스 휠체어 고정 공간' },
-      { src: 'assets/img/lift-large-seats.webp', alt: '대형 리프트 버스 실내 좌석' },
-      { src: 'assets/img/lift-interior-34.webp', alt: '대형 리프트 버스 실내 (전동 휠체어 6석 + 좌석 28석)' },
       { src: 'assets/img/lift-in-use.webp', alt: '휠체어 이용객이 탑승한 실내' },
       { src: 'assets/img/lift-dog-guide.webp', alt: '버스에 함께 탑승한 시각장애인 안내견' }
     ]
@@ -97,7 +96,6 @@ window.FLEET = [
       { src: 'assets/img/lift-mid-studio-front.webp', alt: '중형 리프트 버스 앞모습' },
       { src: 'assets/img/lift-mid-interior-a-v2.webp', alt: '중형 리프트 버스 좌석 (전동 휠체어 2석 + 좌석 12석)' },
       { src: 'assets/img/lift-mid-interior-b-v2.webp', alt: '중형 리프트 버스 휠체어 공간과 후면 리프트' },
-      { src: 'assets/img/lift-mid-interior-v2.webp', alt: '중형 리프트 버스 실내' },
       { src: 'assets/img/lift-dog-hearing.webp', alt: '버스 좌석에 함께 탑승한 장애인 보조견' }
     ]
   }
