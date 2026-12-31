@@ -7,7 +7,7 @@
   const COLS = 'bid_no,ord,title,agency,demand,price,close_at,method,url,tel,regions,area,city_only,wheel,cancelled,conds,cond_state,pick';
   const SITE = 'https://www.data.go.kr/data/15129394/openapi.do';
   const OURS = /고양|마포/;   // 우리 사업자 주소(경기 고양시·서울 마포구): 이 시·구로 좁힌 공고는 노란색으로 표시하지 않음
-  const ERR = { 30: '인증키가 아직 등록되지 않았습니다. 발급 직후라면 한두 시간 뒤에 다시 눌러 주세요. 계속되면 인증키를 다시 넣어 주세요.', 31: '인증키 사용 기간이 끝났습니다. 공공데이터포털에서 연장해 주세요.', 20: '활용신청이 아직 승인되지 않았습니다. 공공데이터포털에서 신청 상태를 확인해 주세요.', 22: '오늘 조회할 수 있는 횟수를 다 썼습니다. 내일 다시 나옵니다.' };
+  const ERR = { 30: '인증키가 아직 등록되지 않았습니다. 발급 직후라면 한두 시간 뒤에 다시 눌러 주세요. 계속되면 인증키를 다시 넣어 주세요.', 31: '인증키 사용 기간이 끝났습니다. 공공데이터포털에서 연장해 주세요.', 20: '활용신청이 아직 승인되지 않았습니다. 공공데이터포털에서 신청 상태를 확인해 주세요.', 23: '나라장터에 요청이 한꺼번에 몰렸습니다. 1분 뒤에 새로고침을 눌러 주세요.', 22: '오늘 조회할 수 있는 횟수를 다 썼습니다. 내일 다시 나옵니다.' };
   let state = 'idle', rows = [], note = '', at = 0, busy = null, reading = false, far = false, skip = false, keyForm = false, more = new Set();
   const tell = () => document.dispatchEvent(new Event('admin:bids'));
   const live = r => !r.cancelled && r.close_at && new Date(r.close_at) > new Date();
