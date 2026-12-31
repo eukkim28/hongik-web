@@ -15,7 +15,6 @@
   $('depart_date').addEventListener('change', () => {
     $('return_date').min = $('depart_date').value || today;
     if (sameDay()) $('return_date').value = $('depart_date').value;   // 당일 왕복이면 출발일을 따라감
-    else if ($('return_date').value && $('return_date').value < $('depart_date').value) $('return_date').value = '';
   });
 
   // 시간 입력칸은 time-input.js (관리자와 같이 씀)
@@ -404,6 +403,29 @@
   form.querySelectorAll('input[name="customer_type"]').forEach(r => r.addEventListener('change', syncCustomer));
   syncCustomer();
 
+  // 날짜 확인: 크롬은 2월 30일 같은 없는 날짜도 숫자를 그대로 보여 주고 값은 비워 버림 → 알려 주고 보내기를 막음
+  const DATE_IDS = ['depart_date', 'return_date'];
+  function dateMsg(id) {
+    const e = $(id), v = e.value, reg = checked('trip_type') === '정기 운행';
+    if (e.validity.badInput) return '없는 날짜이거나 덜 적은 날짜입니다. 다시 확인해 주세요';
+    if (!v) return '';
+    if (v < today) return '이미 지난 날짜입니다. 다시 확인해 주세요';
+    if (+v.slice(0, 4) > +today.slice(0, 4) + 10) return '연도를 다시 확인해 주세요';
+    if (id === 'return_date' && $('depart_date').value && v < $('depart_date').value) return reg ? '운행 종료일이 시작일보다 빠릅니다' : '복귀일이 출발일보다 빠릅니다';
+    return '';
+  }
+  function checkDate(id) {
+    const e = $(id), msg = dateMsg(id);
+    if (msg || e.value || e.dataset.bad) fieldError(e, msg);
+    e.dataset.bad = msg ? '1' : '';
+  }
+  DATE_IDS.forEach(id => {
+    let t;
+    const later = () => { clearTimeout(t); if (!dateMsg(id)) DATE_IDS.forEach(checkDate); else t = setTimeout(() => checkDate(id), 900); };   // 적는 중에는 기다림
+    ['keyup', 'input', 'change'].forEach(n => $(id).addEventListener(n, later));
+    $(id).addEventListener('blur', () => { clearTimeout(t); checkDate(id); });
+  });
+
   function validate() {
     const errs = [];
     const need = [
@@ -427,6 +449,11 @@
       fieldError($('return_date'), bad ? '복귀일을 고르거나 당일 왕복을 눌러 주세요' : '');
       if (bad) errs.push($('return_date'));
     }
+    DATE_IDS.forEach(id => {
+      const msg = dateMsg(id); if (!msg) return;
+      checkDate(id);
+      if (!errs.includes($(id))) id === 'depart_date' ? errs.unshift($(id)) : errs.push($(id));
+    });
     // 출발지·목적지: 장소명이나 주소 중 하나는 필요
     [['origin', 'origin_addr', '출발지'], ['destination', 'dest_addr', '목적지']].forEach(([n, a, label]) => {
       const bad = !vid(n) && !vid(a);

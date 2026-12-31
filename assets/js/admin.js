@@ -688,4 +688,12 @@
   const fix = root => root.querySelectorAll && root.querySelectorAll('input[type=date]:not([max]), input[type=month]:not([max])').forEach(e => { e.max = e.type === 'month' ? '9999-12' : '9999-12-31'; });
   fix(document);
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && fix(n.parentNode || n)))).observe(document.body, { childList: true, subtree: true });
+  // 2월 30일 같은 없는 날짜는 빈칸으로 저장되므로, 칸을 벗어날 때 알려 주고 저장도 막음
+  const MSG = '없는 날짜이거나 덜 적은 날짜입니다. 날짜를 다시 확인해 주세요.';
+  document.addEventListener('focusout', e => { if (e.target.matches && e.target.matches('input[type=date], input[type=month]') && e.target.validity.badInput) window.HADMIN.toast(MSG); });
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('button'); if (!b || !/저장|넣기/.test(b.textContent)) return;
+    const bad = [...document.querySelectorAll('input[type=date], input[type=month]')].find(x => x.offsetParent && x.validity.badInput); if (!bad) return;
+    e.preventDefault(); e.stopImmediatePropagation(); bad.focus(); window.HADMIN.toast(MSG);
+  }, true);
 })();
