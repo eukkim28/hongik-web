@@ -58,19 +58,21 @@
   const W = 760, H = 1108, GAP = 12, FONT = "font-family:Pretendard,'Malgun Gothic','Apple SD Gothic Neo',sans-serif;color:#0F1B33";
   const foot = '<div style="position:absolute;left:0;right:0;bottom:0;padding-top:10px;border-top:1px solid #C9D1E0;display:flex;justify-content:space-between;font-size:14px;color:#44506A"><span>홍익관광복지재단</span><span>02-3141-8500 · hongiktour@gmail.com</span></div>';
   // n장을 room 높이 안에 같은 크기 칸으로: 한 대일 때 홀수면 첫 장만 크게
-  function plan(n, room, cap, hero) {
+  // ar = 칸의 가로÷세로 (가로 사진 1.5, 세로 사진이 더 많으면 0.8)
+  function plan(n, room, cap, hero, ar) {
     let best = null;
     for (const big of hero && n > 1 ? [0, 1] : [0]) for (let c = 1; c <= 6; c++) {
       const rest = n - big, rows = Math.ceil(rest / c); if (c > rest || (big && c < 2)) continue;
-      let w = (W - GAP * (c - 1)) / c, h = w / 1.5, bh = big ? W / 1.5 : 0;
-      const free = room - GAP * (rows + big) - cap * (rows + big), s = Math.min(1, free / (rows * h + bh)); h *= s; bh *= s; if (s < .84) { w = h * 1.78; }
+      let w = (W - GAP * (c - 1)) / c, h = w / ar, bh = big ? W / 1.5 : 0;
+      const free = room - GAP * (rows + big) - cap * (rows + big), s = Math.min(1, free / (rows * h + bh)); h *= s; bh *= s; w = Math.min(w, h * ar * 1.18);
       const bw = big ? Math.min(W, bh * 1.78) : 0, blank = rows * c - rest, score = (rest * (w * h) ** .6 + (bw * bh) ** .6) * (1 - .06 * blank) * (s < .84 ? .8 : 1);
       if (!best || score > best.score) best = { c, w, h, big, bw, bh, score };
     }
     return best;
   }
   async function grid(items, room, cap, hero) {   // items: { url, text, sub }
-    const p = plan(items.length, room, cap, hero), box = async (it, w, h) => `<div style="width:${w.toFixed(1)}px"><img src="${await cell(it.url, w, h)}" alt="" style="display:block;width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;border-radius:8px"/>${cap ? `<div style="height:${cap}px;padding-top:7px;box-sizing:border-box;line-height:1.35"><div style="font-size:${it.sub === undefined ? 14 : 18}px;font-weight:${it.sub === undefined ? 500 : 800}">${esc(it.text)}</div>${it.sub ? `<div style="font-size:14px;color:#44506A">${esc(it.sub)}</div>` : ''}</div>` : ''}</div>`;
+    const big1 = hero && items.length > 1 ? items.slice(1) : items, tall = (await Promise.all(big1.map(it => photo(it.url)))).filter(b => b.width < b.height).length;
+    const p = plan(items.length, room, cap, hero, tall * 2 > big1.length ? .8 : 1.5), box = async (it, w, h) => `<div style="width:${w.toFixed(1)}px"><img src="${await cell(it.url, w, h)}" alt="" style="display:block;width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;border-radius:8px"/>${cap ? `<div style="height:${cap}px;padding-top:7px;box-sizing:border-box;line-height:1.35"><div style="font-size:${it.sub === undefined ? 14 : 18}px;font-weight:${it.sub === undefined ? 500 : 800}">${esc(it.text)}</div>${it.sub ? `<div style="font-size:14px;color:#44506A">${esc(it.sub)}</div>` : ''}</div>` : ''}</div>`;
     const row = l => `<div style="display:flex;justify-content:${l.length < p.c && !p.big && items.length > p.c ? 'flex-start' : 'center'};gap:${GAP}px;margin-top:${GAP}px">${l.join('')}</div>`;
     let h = '', rest = items; if (p.big) { h += row([await box(items[0], p.bw, p.bh)]); rest = items.slice(1); }
     for (let i = 0; i < rest.length; i += p.c) h += row(await Promise.all(rest.slice(i, i + p.c).map(it => box(it, p.w, p.h))));
