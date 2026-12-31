@@ -22,7 +22,7 @@
         </div>
       </a>`;
 
-  // 기차여행: 업무협약을 맺은 홍익관광개발 홈페이지로 연결 (예약·결제는 그쪽에서 함). 제휴 전용 주소를 받으면 TRAIN_URL만 바꾸면 됨
+  // 기차여행: 홍익여행사(ktxtour.co.kr) 홈페이지로 연결 (예약·결제는 그쪽에서 함). 제휴 전용 주소를 받으면 TRAIN_URL만 바꾸면 됨
   const TRAIN_URL = 'https://www.ktxtour.co.kr/';
   const TRAIN = `
       <a class="trip reveal" href="${TRAIN_URL}" target="_blank" rel="noopener">
@@ -30,8 +30,8 @@
         <div class="trip-body">
           <span class="trip-meta">기차여행 · 당일 · 숙박</span>
           <h3>KTX·SRT 기차여행</h3>
-          <p>업무협약을 맺은 홍익관광개발 홈페이지에서 일정과 요금을 보고 바로 예약하실 수 있습니다.</p>
-          <div class="trip-foot"><span class="trip-price-sm">예약·결제: 홍익관광개발</span><span class="link-arrow">상품 보기</span></div>
+          <p>홍익여행사 홈페이지에서 일정과 요금을 보고 바로 예약하실 수 있습니다.</p>
+          <div class="trip-foot"><span class="trip-price-sm">예약·결제: 홍익여행사</span><span class="link-arrow">상품 보기</span></div>
         </div>
       </a>`;
 
