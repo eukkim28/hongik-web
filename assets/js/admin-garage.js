@@ -618,7 +618,7 @@
         <div class="dp-two"><label>차종류 <small>(현황표 표기)</small>${inp('ga_kind', r.kind_label, '예: 대형 · 중형 · 리프트(중형)', 'list="dl-ga-kind"')}</label><label>정원 (명)${inp('ga_cap', r.capacity, '예: 47', 'inputmode="numeric"')}</label></div>
         <datalist id="dl-ga-kind">${['우등', '대형', '중형', '리프트', '리프트(중형)', '수입차', '승용차', '승합차'].map(k => `<option value="${k}"></option>`).join('')}</datalist>
         <label>좌석수 표기 <small>(현황표 그대로, 예: 28+6W+보(1))</small>${inp('ga_seatdesc', r.seat_desc, '예: 45석+보(1)')}</label>
-        <div class="dp-two"><label>모델${inp('ga_model', r.model, '기아 그랜버드')}</label><label>연식${inp('ga_year', r.year, '2019', 'inputmode="numeric"')}</label></div>
+        <div class="dp-two"><label>모델${inp('ga_model', r.model, '기아 그랜버드')}</label><label>연식${inp('ga_year', r.year, '2019', 'inputmode="numeric" maxlength="4"')}</label></div>
         <div class="dp-two"><label>좌석 수${inp('ga_seats', r.seats, '45', 'inputmode="numeric"')}</label><label>휠체어석 <small>(리프트 차량)</small>${inp('ga_wc', r.wheelchair_seats, '0', 'inputmode="numeric"')}</label></div>
         <label>최초 등록일 <small>(선택)</small>${inp('ga_reg', r.reg_date, '', 'type="date"')}</label>
       </fieldset>
@@ -754,6 +754,7 @@
     if (edit.kind === 'vehicles') {
       const plate = v('ga_plate'); const sn = shortNo(plate);
       if (sn.length < 4) { toast('차량번호를 끝 4자리 숫자까지 입력해 주세요.'); return; }
+      if (v('ga_year') && !/^(19[89]\d|20\d\d)$/.test(v('ga_year'))) { toast('연식은 2024처럼 연도 네 자리로 적어 주세요.'); $('ga_year').focus(); return; }
       const day = n('ga_loanday');
       rec = { plate, short_no: sn, vtype: chipVal('vtype') || '일반', kind_label: v('ga_kind') || null, seat_desc: v('ga_seatdesc') || null, capacity: n('ga_cap'), model: v('ga_model') || null, year: n('ga_year'), seats: n('ga_seats'), wheelchair_seats: n('ga_wc'), reg_date: v('ga_reg') || null,
         insurer: v('ga_insurer') || null, insurance_fee: money(v('ga_insfee')), insurance_period: chipVal('insper') || '분기', insurance_until: v('ga_ins') || null, inspection_until: v('ga_insp') || null,
