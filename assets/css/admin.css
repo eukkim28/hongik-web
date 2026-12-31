@@ -1485,5 +1485,5 @@ button.bz-r:focus-visible, .td-row:focus-visible, .vp-g:focus-visible, .td-card:
 .vd-print { position: fixed; right: 0; bottom: 0; width: 0; height: 0; border: 0; }
 @media (max-width: 640px) { .vd-dl, .vd-in { grid-template-columns: minmax(0, 1fr); } .vd-view .cf-btns { flex-wrap: wrap; } .vd-view .cf-doc { padding: 8px; } }
 /* 우리 회사 사업자등록증 */
-.co-box { display: flex; align-items: center; justify-content: space-between; gap: 14px 24px; flex-wrap: wrap; margin-top: 22px; padding: 18px 22px; border: 1px solid var(--line); border-radius: 14px; background: #fff; } .co-box:empty { display: none; }
-.co-t b { display: block; font-size: 19px; color: var(--ink); } .co-t small { display: block; margin-top: 4px; font-size: 16px; color: var(--muted); word-break: keep-all; } .co-box .cf-add { margin-top: 0; } .co-box .cf-add .btn { min-height: 44px; }
+.co-box { display: flex; align-items: center; justify-content: space-between; gap: 14px 24px; flex-wrap: wrap; margin: 0 0 16px; padding: 14px 20px; border: 1px solid var(--line); border-radius: 14px; background: #fff; } .co-box:empty { display: none; }
+.co-t b { display: block; font-size: 19px; color: var(--ink); } .co-t small { display: block; margin-top: 4px; font-size: 16px; color: var(--muted); word-break: keep-all; } .co-box .cf-add { margin-top: 0; align-items: center; } .co-box .cf-add .a-btn, .co-box .cf-add .btn { display: inline-flex; align-items: center; min-height: 46px; padding: 0 20px; font-size: 16px; }
