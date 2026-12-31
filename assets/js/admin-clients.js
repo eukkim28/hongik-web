@@ -76,7 +76,7 @@
   const low = v => String(v || '').trim().toLowerCase();
   // 담당자 이름이 업체 이름뿐이면(메일에 온 이름) 견적서·배차표 담당자 칸에는 넣지 않음. '복지관 김팀장'처럼 사람을 가리키면 그대로 씀
   const ORG_ONLY = /협회|복지관|체육회|주식회사|㈜|\(주\)|\(사\)|사단법인|재단|센터|센타|관광|투어|여행|학교|유치원|병원|교회|공단|공사|은행|요양원|구청|시청|군청|연맹|연합|조합|기획|야학|시설|장복|Korea/;
-  const personOf = (p, c) => { const n = String((p && p.name) || '').trim(); return n && (clientKey(n) === clientKey(c.name) || (ORG_ONLY.test(n) && !/님|팀장|과장|대리|주임|주무관|선생|부장|차장|국장|실장|소장|원장|관장|간사|복지사|담당|이사|대표/.test(n))) ? '' : n; };
+  const personOf = (p, c) => { const n = String((p && p.name) || '').trim(); return n && (clientKey(n) === clientKey(c.name) || (ORG_ONLY.test(n.replace(/\((?!주\)|사\))[^)]*\)/g, '')) && !/[팀과부]$|님|팀장|과장|대리|주임|주무관|선생|부장|차장|국장|실장|소장|원장|관장|간사|복지사|담당|이사|대표/.test(n))) ? '' : n; };
   // 메일에 온 이름 다듬기: 뒤에 붙은 메일 주소·아이디는 빼고, 아이디뿐이면 이름으로 보지 않음
   const mailName = (raw, mail) => { const n = String(raw || '').replace(/\S*@\S*/g, m => (m.match(/^.*[가-힣)]/) || [''])[0]).replace(/([가-힣)])[A-Za-z0-9_.]{4,}$/, '$1').trim(); return !/[가-힣A-Za-z]/.test(n) || low(n) === low(mail).split('@')[0] || /^[a-z]+[\d_.]+$/i.test(n) ? '' : n; };
   // 이름이 비어 있는 담당자를 메일에 온 이름으로 채움 (적어 둔 이름은 바꾸지 않음)
