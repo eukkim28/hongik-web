@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"><meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0">
+<title>하나개 해수욕장 버스 예약</title>
+<meta name="description" content="합정·고속터미널에서 하나개 해수욕장까지, 편하게 오가는 왕복 셔틀버스 예약 서비스. 1인 왕복 20,000원(2027년 3월부터).">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="하나개 셔틀버스">
+<meta property="og:url" content="https://www.hongiktour.co.kr/hanagae/">
+<link rel="canonical" href="https://www.hongiktour.co.kr/hanagae/">
+<meta property="og:title" content="하나개 해수욕장 셔틀버스 예약">
+<meta property="og:description" content="합정·고속터미널에서 하나개 해수욕장까지, 편하게 오가는 왕복 셔틀버스. 1인 왕복 20,000원(2027년 3월부터).">
+<meta property="og:image" content="https://www.hongiktour.co.kr/hanagae/assets/og-image.jpg?v=2">
+<meta property="og:image:secure_url" content="https://www.hongiktour.co.kr/hanagae/assets/og-image.jpg?v=2">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="하나개 해수욕장 셔틀버스">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://www.hongiktour.co.kr/hanagae/assets/og-image.jpg?v=2">
+<link rel="stylesheet" href="assets/style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+<header class="site-header">
+  <a class="logo" href="index.html">🌻 맨발의 성지 하나개 홍익 셔틀 운행</a>
+</header>
+
+<div class="wrap">
+  <div class="fare-notice">
+    <span class="fare-notice-icon">🎫</span>
+    <span><strong>1인 왕복 20,000원</strong> (2027년 3월부터)<br>계좌이체 방식</span>
+  </div>
+
+  <div id="trip-notice-banner"></div>
+  <div id="soldout-banner"></div>
+
+  <div id="notice-banner" class="notice-banner hidden">
+    <div class="notice-icon">📢</div>
+    <div class="notice-body">
+      <div class="notice-title" id="notice-title"></div>
+      <div class="notice-msg" id="notice-msg"></div>
+    </div>
+  </div>
+
+  <img src="assets/og-image.jpg" alt="하나개 해수욕장 셔틀버스" class="hero-image">
+
+  <h1 class="hero-title">셔틀버스 예약 서비스</h1>
+
+  <!-- 예약할 수 있는 운행일이 하나도 없을 때만 보인다 (일정이 다시 열리면 자동으로 사라지고 예약 버튼이 나온다) -->
+  <div id="season-closed" class="panel hidden" style="text-align:center; padding:26px 20px;">
+    <div style="font-size:21px; font-weight:900; color:var(--ocean-dark); line-height:1.5;">지금은 겨울이라 운행을 쉬고 있어요</div>
+    <div style="font-size:18px; font-weight:800; margin-top:8px; line-height:1.6;">2027년 3월에 다시 운행합니다</div>
+    <div style="font-size:15px; color:var(--text-muted); margin-top:8px; line-height:1.7;">예약은 <b style="color:var(--coral-dark);">3월 1일(월)부터</b><br>이 자리에서 하실 수 있어요.</div>
+  </div>
+
+  <div id="route-section">
+    <p class="section-label">버스 운영 일정 · 예약</p>
+    <div id="route-options"><p class="hero-sub" style="text-align:center;">불러오는 중...</p></div>
+  </div>
+
+  <div style="height:16px;"></div>
+
+  <a href="my-booking.html" class="btn btn-outline" style="text-decoration:none;">📋 예약 확인하기</a>
+  <div style="height:10px;"></div>
+  <a href="my-booking.html?action=change" class="btn btn-outline" style="text-decoration:none;">🔄 예약 변경하기</a>
+  <div style="height:10px;"></div>
+  <a href="my-booking.html?action=cancel" class="btn btn-outline" style="text-decoration:none; color:var(--danger); border-color:var(--danger);">❌ 예약 취소하기</a>
+
+  <div class="panel" style="margin-top:26px;">
+    <div class="panel-title" style="font-size:17px;">문의</div>
+    <p style="margin:0; font-size:15px; line-height:1.8;">
+      고속터미널 관련 문의: 김순종 <a href="tel:01054658246">010-5465-8246</a> (문자로 받습니다)
+    </p>
+  </div>
+</div>
+
+<p class="footer-note">🌻 (주)홍익관광복지재단 셔틀 운행<br><a href="admin/login.html" class="footer-admin">관리자</a></p>
+
+<div class="modal-backdrop hidden" id="notice-modal">
+  <div class="modal">
+    <div style="font-size:30px; text-align:center; margin-bottom:6px;">📢</div>
+    <h3 id="notice-modal-title" style="text-align:center; margin-top:0; margin-bottom:12px;"></h3>
+    <p id="notice-modal-msg" style="font-size:15px; color:var(--text); line-height:1.7; white-space:pre-wrap; word-break:keep-all; overflow-wrap:break-word; margin:0 0 20px;"></p>
+    <button class="btn btn-primary" id="notice-confirm-btn" style="width:100%;">아래 내용 확인했습니다</button>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="soldout-modal">
+  <div class="modal">
+    <div style="font-size:32px; text-align:center; margin-bottom:12px;">🚌</div>
+    <div id="soldout-modal-body" style="margin:0 0 18px;"></div>
+    <button class="btn btn-primary" id="soldout-confirm-btn" style="width:100%;">내용 확인했습니다</button>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="trip-notice-modal">
+  <div class="modal">
+    <div style="font-size:32px; text-align:center; margin-bottom:6px;">⚠️</div>
+    <h3 style="text-align:center; margin-top:0; margin-bottom:12px; color:var(--danger);">운행 취소·변경 안내</h3>
+    <div id="trip-notice-modal-body" style="font-size:14px; color:var(--text); line-height:1.7; margin:0 0 16px;"></div>
+    <a href="my-booking.html?action=change" class="btn btn-primary" style="text-decoration:none; display:block; text-align:center; margin-bottom:8px;">🔄 일정 변경하러 가기</a>
+    <button class="btn btn-outline" id="trip-notice-confirm-btn" style="width:100%;">닫기</button>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="trip-restored-modal">
+  <div class="modal">
+    <div style="font-size:32px; text-align:center; margin-bottom:6px;">✅</div>
+    <h3 style="text-align:center; margin-top:0; margin-bottom:12px; color:var(--ocean-dark);">운행 정상 복구 안내</h3>
+    <div id="trip-restored-body" style="font-size:14px; color:var(--text); line-height:1.7; margin:0 0 16px;"></div>
+    <button class="btn btn-primary" id="trip-restored-confirm" style="width:100%;">확인했습니다</button>
+  </div>
+</div>
+
+<script src="assets/config.js"></script>
+<script>
+(async () => {
+  // 게시중인 공지가 여러 개면 전부 보여준다 (최신 것이 위)
+  // event_date 가 있는 공지는 그 날이 지나면 자동으로 숨긴다 (한국시각 기준)
+  const kstToday = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  const { data } = await sb.from('announcements')
+    .select('id, title, message')
+    .eq('is_active', true)
+    .or(`event_date.is.null,event_date.gte.${kstToday}`)
+    .order('created_at', { ascending: false });
+  if (!data || !data.length) return;
+  const esc = s => String(s ?? '').replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
+
+  // 상단 배너 — 공지마다 하나씩 (항상 유지)
+  document.getElementById('notice-banner').outerHTML = data.map(a => `
+    <div class="notice-banner">
+      <div class="notice-icon">📢</div>
+      <div class="notice-body">
+        <div class="notice-title">${esc(a.title)}</div>
+        <div class="notice-msg">${esc(a.message)}</div>
+      </div>
+    </div>`).join('');
+
+  // 팝업 — 공지 전부를 한 번에 보여주고, 그 조합을 확인하면 다시 안 뜸
+  const ackKey = 'notice_ack_' + data.map(a => a.id).join('_');
+  if (sessionStorage.getItem(ackKey)) return;
+
+  document.getElementById('notice-modal-title').textContent =
+    data.length > 1 ? `📢 안내 ${data.length}건` : data[0].title;
+  // 바깥은 일반 줄바꿈, 본문만 pre-wrap (컨테이너에 pre-wrap 이 걸려 있어 들여쓰기가 빈 줄로 보이는 것 방지)
+  const msgBox = document.getElementById('notice-modal-msg');
+  msgBox.style.whiteSpace = 'normal';
+  msgBox.innerHTML = data.map(a =>
+    '<div style="text-align:left; margin-bottom:14px;">'
+    + (data.length > 1 ? `<div style="font-weight:900; color:var(--ocean-dark); margin-bottom:4px;">${esc(a.title)}</div>` : '')
+    + `<div style="white-space:pre-wrap;">${esc(a.message)}</div>`
+    + '</div>'
+  ).join('');
+  document.getElementById('notice-modal').classList.remove('hidden');
+  document.getElementById('notice-confirm-btn').addEventListener('click', () => {
+    sessionStorage.setItem(ackKey, '1');
+    document.getElementById('notice-modal').classList.add('hidden');
+  });
+})();
+
+// 운행 취소/변경/복구 공지 — 상단 배너 + 진입 팝업
+(async () => {
+  const { data } = await sb.rpc('get_active_trip_notices');
+  if (!Array.isArray(data) || !data.length) return;
+  const esc = s => String(s ?? '').replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
+  const disruptions = data.filter(n => n.kind === 'cancel' || n.kind === 'change');
+  const restored = data.filter(n => n.kind === 'restored');
+
+  const oTag = n => n.origin ? `${originLabel(n.origin)} · ` : '';
+  const disRows = disruptions.map(n => {
+    const head = n.kind === 'cancel'
+      ? `🚫 <b>${oTag(n)}${formatDateLong(n.trip_date)} 운행 취소</b>`
+      : `🔄 <b>${oTag(n)}${formatDateLong(n.trip_date)} → ${formatDateLong(n.new_trip_date)} 변경</b>`;
+    return `<div style="margin-bottom:8px;">
+      <div style="font-size:14px; color:var(--danger); font-weight:800;">${head}</div>
+      <div style="font-size:13px; color:var(--text); line-height:1.6; white-space:pre-wrap; word-break:keep-all; overflow-wrap:break-word;">${esc(n.message)}</div>
+    </div>`;
+  }).join('');
+  const resRows = restored.map(n =>
+    `<div style="margin-bottom:8px;">
+      <div style="font-size:14px; color:var(--ocean-dark); font-weight:800;">✅ <b>${oTag(n)}${formatDateLong(n.trip_date)} 정상 운행</b></div>
+      <div style="font-size:13px; color:var(--text); line-height:1.6; white-space:pre-wrap; word-break:keep-all; overflow-wrap:break-word;">${esc(n.message)}</div>
+    </div>`).join('');
+
+  let banner = '';
+  if (disruptions.length) banner += `
+    <div style="border:1.5px solid var(--danger); background:#FDECEC; border-radius:12px; padding:14px 16px; margin-bottom:14px;">
+      <div style="font-weight:900; color:var(--danger); font-size:15px; margin-bottom:8px;">⚠️ 운행 취소·변경 안내</div>
+      ${disRows}
+      <div style="font-size:13px; color:var(--text-muted); margin-top:6px;">해당 날짜를 예약하신 분은 <a href="my-booking.html" style="color:var(--ocean-dark); font-weight:800;">예약 확인</a>에서 환불 요청 또는 일정 변경을 진행해주세요.</div>
+    </div>`;
+  if (restored.length) banner += `
+    <div style="border:1.5px solid var(--ocean); background:var(--ocean-light); border-radius:12px; padding:14px 16px; margin-bottom:14px;">
+      <div style="font-weight:900; color:var(--ocean-dark); font-size:15px; margin-bottom:8px;">✅ 운행 정상 복구 안내</div>
+      ${resRows}
+    </div>`;
+  document.getElementById('trip-notice-banner').innerHTML = banner;
+
+  // 팝업: 취소/변경이 있으면 그 안내를 우선, 없고 복구만 있으면 복구 안내 팝업
+  if (disruptions.length) {
+    const ackKey = 'trip_notice_ack_' + disruptions.map(n => n.trip_date + n.kind + (n.origin || '') + (n.new_trip_date || '')).join('_');
+    if (sessionStorage.getItem(ackKey)) return;
+    document.getElementById('trip-notice-modal-body').innerHTML = disRows +
+      '<div style="font-size:13px; color:var(--text-muted); margin-top:8px;">해당 날짜를 예약하셨다면 아래 <b>예약 확인</b>에서 환불 요청 또는 일정 변경을 진행해주세요.</div>';
+    document.getElementById('trip-notice-modal').classList.remove('hidden');
+    document.getElementById('trip-notice-confirm-btn').addEventListener('click', () => {
+      sessionStorage.setItem(ackKey, '1');
+      document.getElementById('trip-notice-modal').classList.add('hidden');
+    });
+  } else if (restored.length) {
+    const ackKey = 'trip_restored_ack_' + restored.map(n => n.trip_date + (n.origin || '')).join('_');
+    if (sessionStorage.getItem(ackKey)) return;
+    document.getElementById('trip-restored-body').innerHTML = resRows;
+    document.getElementById('trip-restored-modal').classList.remove('hidden');
+    document.getElementById('trip-restored-confirm').addEventListener('click', () => {
+      sessionStorage.setItem(ackKey, '1');
+      document.getElementById('trip-restored-modal').classList.add('hidden');
+    });
+  }
+})();
+
+// 예약 마감(만석) 안내 — 공지사항 배너 + 진입 팝업 (자동, 좌석 취소되면 자동 사라짐)
+(async () => {
+  const { data } = await sb.rpc('get_soldout_notices');
+  if (!Array.isArray(data) || !data.length) return;
+  const esc = s => String(s ?? '').replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
+  const WD = ['일', '월', '화', '수', '목', '금', '토'];
+  const mdw = d => { const dt = new Date(d + 'T00:00:00'); return `${dt.getMonth() + 1}월 ${dt.getDate()}일 (${WD[dt.getDay()]})`; };
+
+  // 출발지별로 묶어서 표시 — "○○ 예약 마감 안내 / 일정 / 내용"
+  const byOrigin = {};
+  data.forEach(n => { const k = originLabel(n.origin); (byOrigin[k] = byOrigin[k] || []).push(n.trip_date); });
+  const blocks = Object.keys(byOrigin).map(origin => {
+    const dates = byOrigin[origin].slice().sort().map(mdw).join(', ');
+    return `
+      <div style="text-align:left; background:#FFF3EE; border:1.5px solid var(--coral); border-radius:12px; padding:14px 16px; margin-bottom:10px;">
+        <div style="font-weight:900; font-size:16px; color:var(--coral-dark); margin-bottom:10px;">🚏 ${esc(origin)} 예약 마감 안내</div>
+        <div style="font-size:15px; color:var(--text); margin-bottom:5px; line-height:1.5;"><b style="color:var(--ocean-dark);">일정</b> : ${esc(dates)}</div>
+        <div style="font-size:15px; color:var(--text); line-height:1.5;"><b style="color:var(--ocean-dark);">내용</b> : 해당일 만석으로 인해 예약 마감했습니다.</div>
+        <div style="font-size:14.5px; color:var(--coral-dark); line-height:1.6; margin-top:6px; font-weight:800;">🕐 취소 자리를 기다리는 <b>대기 예약</b>은 신청하실 수 있어요. 날짜 선택 화면에서 <b>마감</b>된 날짜를 눌러주세요.</div>
+      </div>`;
+  }).join('');
+
+  document.getElementById('soldout-banner').innerHTML = blocks;
+
+  // 진입 팝업 — '내용 확인했습니다'를 누르면 그 방문 동안 다시 뜨지 않음.
+  // 키의 v2 는 문구/형식이 바뀌었을 때 이전 확인 기록을 무효화해 한 번 더 보여주기 위한 버전 표시.
+  const ackKey = 'soldout_ack_v2_' + data.map(n => n.trip_date + n.origin).join('_');
+  if (sessionStorage.getItem(ackKey)) return;
+  document.getElementById('soldout-modal-body').innerHTML = blocks;
+  document.getElementById('soldout-modal').classList.remove('hidden');
+  document.getElementById('soldout-confirm-btn').addEventListener('click', () => {
+    sessionStorage.setItem(ackKey, '1');
+    document.getElementById('soldout-modal').classList.add('hidden');
+  });
+})();
+
+// 운행 옵션(루트) 동적 렌더 — 관리자가 만든 루트가 바로 반영됨
+(async () => {
+  const box = document.getElementById('route-options');
+  const { data, error } = await sb.rpc('get_public_route_options');
+  // 조회는 됐는데 운행일이 없으면 '쉬는 중' 안내로 바꾼다 (조회 실패일 때는 바꾸지 않는다)
+  if (!error && Array.isArray(data) && !data.length) {
+    document.getElementById('route-section').classList.add('hidden');
+    document.getElementById('season-closed').classList.remove('hidden');
+    return;
+  }
+  if (error || !Array.isArray(data) || !data.length) {
+    box.innerHTML = '<div class="panel" style="text-align:center; color:var(--text-muted);">현재 예약 가능한 운행 일정이 없어요.</div>';
+    return;
+  }
+  const esc = s => String(s ?? '').replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
+  // 출발지별 기본 위치(네이버지도) 링크
+  const MAP_LINKS = {
+    '고속터미널': 'https://naver.me/FuzXUHcS',
+    '고속터미널(직통)': 'https://naver.me/FuzXUHcS',
+    '합정': 'https://naver.me/xM5uU4LU'
+  };
+  const point = (name, t, tag, icon, end) =>
+    `<div class="route-point">
+       <div class="route-tag-top${tag === '도착' ? ' arr' : ''}">${tag}</div>
+       <div class="route-dot ${end ? 'end' : ''}">${icon}</div>
+       <div class="route-label">${esc(name).replace(/ /g, '<br>')}${t ? `<span class="route-sub">${hhmm(t)}</span>` : ''}</div>
+     </div>`;
+  const line = '<div class="route-line"></div>';
+
+  box.innerHTML = data.map((o, i) => {
+    let go = point(originLabel(o.origin), o.depart_time, '출발', '🚌');
+    (o.waypoints || []).forEach(w => { go += line + point(w.name, w.time, '경유', '🚌'); });
+    go += line + point(o.dest, o.arrive_time, '도착', '🏖️', true);
+    let back = point(o.dest, o.return_depart_time, '출발', '🏖️', true) + line + point(o.return_dest, o.return_arrive_time, '도착', '🚌');
+    const mapUrl = o.map_url || MAP_LINKS[o.origin] || '';
+    return `
+      <div class="option-block"${i === data.length - 1 ? ' style="margin-bottom:26px;"' : ''}>
+        <div class="option-title">${esc(originLabel(o.origin, o))} 출발</div>
+        ${boardingDetail(originLabel(o.origin, o), true) ? `<div class="option-loc">📍 ${boardingDetail(originLabel(o.origin, o), true)}</div>` : ''}
+        <div class="route-tag go">🚌 가는 편</div>
+        <div class="route-map">${go}</div>
+        <div class="route-tag back">🏖️ 오는 편</div>
+        <div class="route-map">${back}</div>
+        ${o.note ? `<p class="option-note">※ ${esc(o.note)}</p>` : ''}
+        <div class="option-book">
+          ${mapUrl ? `<a href="${esc(mapUrl)}" target="_blank" rel="noopener" class="location-link">📍 ${esc(originLabel(o.origin))} 위치 보기 (네이버지도)</a>` : ''}
+          <button class="btn btn-primary btn-book" data-origin="${esc(o.origin)}">예약하기 ›</button>
+        </div>
+      </div>`;
+  }).join('');
+
+  box.querySelectorAll('[data-origin]').forEach(b => b.addEventListener('click', () => {
+    location.href = 'dates.html?origin=' + encodeURIComponent(b.dataset.origin);
+  }));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"><meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0">
+<title>예약 확인 | 하나개 셔틀버스</title>
+<meta name="description" content="이름과 연락처로 예약 내역을 확인하고 변경·취소할 수 있어요.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="하나개 셔틀버스">
+<meta property="og:url" content="https://www.hongiktour.co.kr/hanagae/my-booking">
+<link rel="canonical" href="https://www.hongiktour.co.kr/hanagae/my-booking">
+<meta property="og:title" content="예약 확인 | 하나개 셔틀버스">
+<meta property="og:description" content="이름과 연락처로 예약 내역을 확인하고 변경·취소할 수 있어요.">
+<meta property="og:image" content="https://www.hongiktour.co.kr/hanagae/assets/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://www.hongiktour.co.kr/hanagae/assets/og-image.jpg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+<header class="site-header">
+  <a class="logo" href="index.html">🌻 맨발의 성지 하나개 홍익 셔틀 운행</a>
+</header>
+
+<div class="wrap">
+  <a href="index.html" class="back-link">‹ 처음으로</a>
+
+  <h1 class="hero-title">예약 확인</h1>
+  <p class="hero-sub">예약하신 분 이름과 휴대폰 번호를 입력해주세요</p>
+
+  <form id="lookup-form" class="panel">
+    <div class="form-group">
+      <label for="name">이름</label>
+      <input type="text" id="name" required placeholder="홍길동">
+    </div>
+    <div class="form-group">
+      <label for="phone">휴대폰 번호</label>
+      <input type="tel" id="phone" required value="010-" placeholder="010-1234-5678" inputmode="numeric">
+    </div>
+    <button type="submit" class="btn btn-primary">확인하기</button>
+    <div class="error-text hidden" id="error-box"></div>
+  </form>
+
+  <div id="ticket-area" style="margin-top:20px;"></div>
+</div>
+
+<div class="modal-backdrop hidden" id="app-modal">
+  <div class="modal">
+    <h3 id="app-modal-title" style="text-align:center; margin-top:0; margin-bottom:12px;"></h3>
+    <div id="app-modal-body" style="font-size:15px; color:var(--text); line-height:1.7;"></div>
+    <div id="app-modal-actions" style="display:flex; gap:8px; margin-top:20px;"></div>
+  </div>
+</div>
+
+<script src="assets/config.js"></script>
+<script>
+function formatPhoneNumber(value) {
+  let digits = value.replace(/\D/g, '');
+  // 010 이 미리 적혀 있는데 번호를 통째로 붙여넣은 경우 앞의 010 을 지운다
+  if (digits.length > 11 && digits.slice(0, 6) === '010010') digits = digits.slice(3);
+  digits = digits.slice(0, 11);
+  if (digits.length < 4) return digits;
+  if (digits.length < 8) return digits.slice(0, 3) + '-' + digits.slice(3);
+  return digits.slice(0, 3) + '-' + digits.slice(3, 7) + '-' + digits.slice(7, 11);
+}
+document.getElementById('phone').addEventListener('input', (e) => {
+  e.target.value = formatPhoneNumber(e.target.value);
+});
+
+let lastName = null, lastPhone = null;
+
+// URL 액션 힌트에 따라 안내문 조정
+(function () {
+  const action = new URLSearchParams(location.search).get('action');
+  const sub = document.querySelector('.hero-sub');
+  if (action === 'change') sub.textContent = '이름과 휴대폰 번호를 입력하면 예약을 변경할 수 있어요';
+  else if (action === 'cancel') sub.textContent = '이름과 휴대폰 번호를 입력하면 예약을 취소할 수 있어요';
+})();
+
+document.getElementById('lookup-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = document.getElementById('name').value.trim();
+  const phone = document.getElementById('phone').value.trim();
+  const errBox = document.getElementById('error-box');
+  errBox.classList.add('hidden');
+
+  const [{ data, error }, wl] = await Promise.all([
+    sb.rpc('get_bookings_by_name_phone', { p_name: name, p_phone: phone }),
+    sb.rpc('get_waitlist_by_name_phone', { p_name: name, p_phone: phone })
+  ]);
+  const area = document.getElementById('ticket-area');
+  area.innerHTML = '';
+  waitlistRows = (wl && wl.data) || [];
+
+  if ((error || !data || data.length === 0) && !waitlistRows.length) {
+    errBox.textContent = '예약 정보를 찾을 수 없어요. 이름과 휴대폰 번호를 확인해주세요.';
+    errBox.classList.remove('hidden');
+    return;
+  }
+  lastName = name; lastPhone = phone;
+  renderWaitlist();
+  renderTickets(data || []);
+});
+
+/* ===== 모달 ===== */
+function showModal({ title, bodyHtml, actions }) {
+  document.getElementById('app-modal-title').textContent = title || '';
+  document.getElementById('app-modal-body').innerHTML = bodyHtml || '';
+  const wrap = document.getElementById('app-modal-actions');
+  wrap.innerHTML = '';
+  (actions || [{ label: '확인', primary: true }]).forEach(a => {
+    const btn = document.createElement('button');
+    btn.className = 'btn ' + (a.primary ? 'btn-primary' : 'btn-outline');
+    btn.style.flex = '1';
+    if (a.danger) {
+      if (a.primary) { btn.style.background = 'var(--danger)'; btn.style.borderColor = 'var(--danger)'; btn.style.color = '#fff'; }
+      else { btn.style.color = 'var(--danger)'; btn.style.borderColor = 'var(--danger)'; }
+    }
+    btn.textContent = a.label;
+    btn.addEventListener('click', () => { if (!a.keepOpen) closeModal(); if (a.onClick) a.onClick(btn); });
+    wrap.appendChild(btn);
+  });
+  document.getElementById('app-modal').classList.remove('hidden');
+}
+function closeModal() { document.getElementById('app-modal').classList.add('hidden'); }
+
+/* ===== 대기 예약 렌더 ===== */
+let waitlistRows = [];
+function renderWaitlist() {
+  if (!waitlistRows.length) return;
+  const area = document.getElementById('ticket-area');
+  const box = document.createElement('div');
+  box.innerHTML = `
+    <div class="panel" style="background:#FFF3F0; border-color:var(--coral); margin-bottom:18px;">
+      <div class="panel-title" style="font-size:16px; color:var(--coral-dark);">🕐 대기 예약 (${waitlistRows.length}건)</div>
+      <p style="margin:0 0 12px; font-size:13.5px; line-height:1.7; color:var(--text);">자리가 나면 <b>대기 순번대로 전화</b>로 연락드려요. 연락받으신 뒤 입금하시면 예약이 확정됩니다.</p>
+      ${waitlistRows.map(w => `
+        <div style="background:#fff; border:1.5px solid var(--coral); border-radius:10px; padding:12px 14px; margin-bottom:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div style="font-weight:800; font-size:15px; line-height:1.7;">
+              ${formatDateLong(w.trip_date)}<br>
+              <span style="font-size:13.5px; font-weight:700;">${escHtml(originLabel(w.origin))} 승차 · ${w.party_size}명</span>
+              ${Array.isArray(w.passengers) && w.passengers.length > 1 ? `<br><span style="font-size:12.5px; font-weight:700; color:var(--text-muted);">탑승자 ${w.passengers.map(p => escHtml(p.name)).join(' · ')}</span>` : ''}
+            </div>
+            <div style="text-align:center;">
+              <div style="font-size:12px; font-weight:700; color:var(--text-muted);">내 대기 순번</div>
+              <div style="font-size:26px; font-weight:900; color:var(--coral-dark); line-height:1.2;">${w.position}번</div>
+              <div style="font-size:12px; font-weight:700; color:var(--text-muted);">전체 ${w.total_waiting}팀</div>
+            </div>
+          </div>
+          <button class="btn btn-outline wl-cancel" data-id="${w.id}" style="width:100%; margin-top:10px; padding:9px; font-size:14px; color:var(--danger); border-color:var(--danger);">대기 취소</button>
+        </div>`).join('')}
+    </div>`;
+  area.appendChild(box);
+  box.querySelectorAll('.wl-cancel').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const w = waitlistRows.find(x => x.id === btn.dataset.id);
+      showModal({
+        title: '대기 예약을 취소할까요?',
+        bodyHtml: `<p style="text-align:center; line-height:1.8;"><b>${formatDateLong(w.trip_date)}</b><br>${escHtml(originLabel(w.origin))} 승차 · ${w.party_size}명<br><span style="font-size:13.5px; color:var(--text-muted);">취소하면 대기 순번이 사라져요.</span></p>`,
+        actions: [
+          { label: '대기 취소하기', primary: true, danger: true, onClick: async () => {
+            const { error } = await sb.rpc('cancel_waitlist', { p_id: w.id, p_phone: lastPhone });
+            if (error) { showModal({ title: '취소하지 못했어요', bodyHtml: '<p>잠시 후 다시 시도해주세요.</p>' }); return; }
+            document.getElementById('lookup-form').dispatchEvent(new Event('submit'));
+          } },
+          { label: '그대로 둘게요' }
+        ]
+      });
+    });
+  });
+}
+
+/* ===== 예약 목록 렌더 ===== */
+let allBookingRows = [];   // 현재 조회된 예약 전체 (묶음 할인 안내에 사용)
+
+// 멤버십(5·10·15회를 한 번에 예약) 손님에게만 보이는 카드 — 짧게, 한눈에.
+function fiveDayPassCardHtml(bookings) {
+  const rows = bookings || [];
+  const groups = [...new Set(rows.map(b => b.booking_group_id).filter(Boolean))]
+    .filter(g => isFiveDayPass(rows, g));
+  if (!groups.length) return '';
+  const name = escHtml(rows[0].passenger_name || '');
+  // 멤버십이 여러 개면 회차를 모두 적는다 (예: 10회권 · 5회권)
+  const labels = groups.map(g => membershipLabel(bundleDayCount(rows, g)));
+  const disc = groups.reduce((s, g) => s + bundleDiscountPerPerson(bundleDayCount(rows, g)), 0);
+  return `
+    <div class="vip-card">
+      <div class="vip-title">👑 ${name}님, <span style="color:#B37800;">하나개 VIP</span>로 모시겠습니다</div>
+      <div class="vip-sub">${labels.join(' · ')} · 1인당 ${formatWon(disc)} 할인 적용</div>
+    </div>`;
+}
+
+// 멤버십 묶음에 속한 예약이면 붙는 작은 금색 배지 (회차를 같이 보여준다)
+function fiveDayBadge(b) {
+  const n = bundleDayCount(allBookingRows, b.booking_group_id);
+  return bundleSets(n) > 0 ? `<span class="vip-badge">👑 ${n}회권</span>` : '';
+}
+function renderTickets(bookings, opts) {
+  allBookingRows = bookings || [];
+  const area = document.getElementById('ticket-area');
+  // 위쪽에 이미 그려진 대기 예약 박스를 지우지 않도록 append 로 붙인다
+  const tabsWrap = document.createElement('div');
+  tabsWrap.innerHTML = `
+    ${fiveDayPassCardHtml(bookings)}
+    <div class="month-tabs" id="mb-tabs" style="margin-bottom:14px;">
+      <button class="month-tab active" data-pane="current">📋 예약 내역</button>
+      <button class="month-tab" data-pane="history">🗂 예약 기록</button>
+    </div>
+    <div id="mb-pane-current"></div>
+    <div id="mb-pane-history" class="hidden"></div>`;
+  area.appendChild(tabsWrap);
+
+  const cur = document.getElementById('mb-pane-current');
+  if (bookings.length > 1) {
+    const note = document.createElement('p');
+    note.className = 'hero-sub';
+    note.style.marginBottom = '16px';
+    note.textContent = `${bookings.length}건의 예약이 있어요`;
+    cur.appendChild(note);
+  }
+  bookings.forEach(data => renderOneTicket(cur, data));
+  renderHistory(document.getElementById('mb-pane-history'), bookings);
+
+  document.querySelectorAll('#mb-tabs [data-pane]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#mb-tabs [data-pane]').forEach(b => b.classList.toggle('active', b === btn));
+      document.getElementById('mb-pane-current').classList.toggle('hidden', btn.dataset.pane !== 'current');
+      document.getElementById('mb-pane-history').classList.toggle('hidden', btn.dataset.pane !== 'history');
+    });
+  });
+
+  if (!opts || !opts.skipPopup) checkChangePopups(bookings);
+}
+
+// 예약 기록 — 다녀온 일정과 앞으로 갈 일정 (금액은 표시하지 않음)
+function renderHistory(box, bookings) {
+  const confirmed = (bookings || []).filter(b => b.booking_status === 'confirmed');
+  const upcoming = confirmed.filter(b => !isPastTrip(b.trip_date))
+    .sort((a, b) => a.trip_date.localeCompare(b.trip_date));
+  const past = confirmed.filter(b => isPastTrip(b.trip_date))
+    .sort((a, b) => b.trip_date.localeCompare(a.trip_date));
+
+  if (!confirmed.length) {
+    box.innerHTML = '<div class="empty-state">아직 확정된 예약 기록이 없어요.</div>';
+    return;
+  }
+
+  const row = (b, upcomingRow) => {
+    const where = escHtml(originLabel(b.origin, b.route_snapshot));
+    const paid = b.payment_status === 'paid';
+    const chip = upcomingRow
+      ? `<span style="font-size:12px; font-weight:800; padding:3px 9px; border-radius:999px; white-space:nowrap;
+           background:${paid ? 'var(--success-bg)' : '#FFF3E0'}; color:${paid ? 'var(--success)' : '#B8630B'};">${paid ? '확정' : '입금 대기'}</span>`
+      : '';
+    return `
+      <div style="display:flex; align-items:center; gap:10px; background:var(--panel); border:1.5px solid var(--border);
+                  border-radius:12px; padding:12px 14px; margin-bottom:8px;">
+        <div style="flex:1; min-width:0;">
+          <div style="font-weight:900; font-size:15px;">${formatDateLong(b.trip_date)} ${fiveDayBadge(b)}</div>
+          <div style="font-size:13.5px; color:var(--text-muted); margin-top:2px;">🚏 ${where} 승차 · 👥 ${b.party_size}명</div>
+        ${b.changed_from_date ? `<div style="font-size:13px; font-weight:800; color:var(--coral-dark); margin-top:3px;">🔄 ${formatDateLong(b.changed_from_date)}에서 변경됨</div>` : ''}
+        </div>
+        ${chip}
+      </div>`;
+  };
+
+  const section = (title, items, upcomingRows) => items.length ? `
+    <div style="margin-bottom:18px;">
+      <div style="font-weight:900; font-size:15px; margin-bottom:8px;">${title} <span style="color:var(--text-muted); font-weight:700; font-size:13px;">${items.length}건</span></div>
+      ${items.map(b => row(b, upcomingRows)).join('')}
+    </div>` : '';
+
+  box.innerHTML =
+    section('🚌 앞으로 갈 일정', upcoming, true) +
+    section('✅ 다녀온 일정', past, false) +
+    `<p style="font-size:12.5px; color:var(--text-muted); line-height:1.6; margin:4px 0 0;">
+       확정된 예약만 표시됩니다. 취소된 예약은 <b>예약 내역</b> 탭에서 확인하실 수 있어요.
+     </p>`;
+}
+
+function checkChangePopups(bookings) {
+  const refundDone = bookings.filter(b => b.refund_status === 'approved' && b.refund_notified === false);
+  const noticed = bookings.filter(b => b.booking_status === 'confirmed' && b.notice_kind && b.refund_status !== 'pending');
+  const paidNew = bookings.filter(b => b.booking_status === 'confirmed' && b.payment_status === 'paid' && b.payment_notified === false && !b.notice_kind);
+  const approved = bookings.filter(b => b.change_status === 'approved' && b.change_notified === false);
+  const pending = bookings.filter(b => b.change_status === 'pending');
+  // 대표자가 나로 바뀐 예약 — 한 번만 안내
+  const repNew = bookings.filter(b => b.booking_status === 'confirmed' && b.rep_notified === false && b.rep_changed_from);
+  if (repNew.length) {
+    const b = repNew[0];
+    const dates = [...new Set(repNew.map(x => formatDateLong(x.trip_date)))].join(', ');
+    showModal({
+      title: '👤 대표자가 되셨어요',
+      bodyHtml: `<p><b style="color:var(--ocean-dark); font-size:16px;">${escHtml(b.rep_changed_from)}님 대신 이 예약의 대표자(예약자)가 되셨습니다.</b></p>
+        <div style="background:var(--ocean-light); border-radius:10px; padding:12px 14px; margin-top:12px; font-size:14px; line-height:2;">
+          <div>📅 <b>${escHtml(dates)}</b>${repNew.length > 1 ? ` <span style="font-size:13px;">(${repNew.length}일)</span>` : ''}</div>
+          <div>🚌 ${escHtml(originLabel(b.origin, b.route_snapshot))} 승차</div>
+          <div>👥 인원 <b>${b.party_size}명</b></div>
+          <div>💳 금액 <b>${formatWon(b.total_price)}</b> · ${b.payment_status === 'paid' ? '<b style="color:var(--success);">입금완료</b>' : '<b style="color:var(--coral-dark);">입금 대기중</b>'}</div>
+        </div>
+        <p style="margin-top:12px; font-size:13.5px; line-height:1.7;">앞으로 이 예약의 <b>안내와 입금 확인</b>은 회원님께 연락드려요. 예약 확인·변경·취소도 <b>회원님 이름과 번호</b>로 하시면 됩니다.</p>`
+    });
+    repNew.forEach(bk => { sb.rpc('ack_rep_change', { p_code: bk.booking_code, p_phone: lastPhone }).then(() => {}); });
+  } else if (refundDone.length) {
+    const b = refundDone[0];
+    showModal({
+      title: '환불 완료 ✅',
+      bodyHtml: `<p>요청하신 환불이 처리되어 예약이 취소되었어요.</p><p style="margin-top:10px;">취소된 예약: <strong style="color:var(--danger);">${formatDateLong(b.trip_date)} · ${b.party_size}명</strong></p>`
+    });
+    refundDone.forEach(bk => { sb.rpc('ack_refund', { p_code: bk.booking_code, p_phone: lastPhone }).then(() => {}); });
+  } else if (noticed.length) {
+    const b = noticed[0];
+    showModal({
+      title: b.notice_kind === 'cancel' ? '🚫 운행 취소 안내' : '🔄 운행 일정 변경 안내',
+      bodyHtml: `<p style="line-height:1.7; white-space:pre-wrap; word-break:keep-all; overflow-wrap:break-word;">${escHtml(b.notice_message || '')}</p><p style="margin-top:12px; font-size:13px; color:var(--text-muted);">아래 예약 카드에서 <b style="color:var(--danger);">환불 요청</b> 또는 <b style="color:var(--ocean-dark);">일정 변경</b>을 선택해 주세요.</p>`
+    });
+  } else if (paidNew.length) {
+    const b = paidNew[0];
+    const rs = b.route_snapshot;
+    const dest = rs ? rs.dest : '하나개 해수욕장';
+    showModal({
+      title: '입금이 확인되었어요 ✅',
+      bodyHtml: `<p><b style="color:var(--ocean-dark); font-size:16px;">입금이 확인되어 예약이 확정되었습니다.</b></p>
+        <div style="background:var(--ocean-light); border-radius:10px; padding:12px 14px; margin-top:12px; font-size:14px; line-height:2;">
+          <div>📅 <b>${formatDateLong(b.trip_date)}</b></div>
+          <div>🚌 ${originLabel(b.origin, rs)} <span style="color:var(--text-muted);">→</span> ${escHtml(dest)}</div>
+          <div>👥 인원 <b>${b.party_size}명</b></div>
+          <div>💳 결제 <b>${formatWon(b.total_price)}</b></div>
+        </div>
+        <div style="background:#FFF3E0; border:1.5px solid #F0932B; border-radius:10px; padding:11px 13px; margin-top:12px; font-size:13.5px; color:#B45309; line-height:1.7;">
+          ⏰ <b>예약 변경·취소는 ${selfServiceDeadlineText(b)}(출발 3일 전)까지</b> 직접 하실 수 있어요.<br>
+          <span style="color:var(--text);">그 이후에는 <b>김순종 010-5465-8246</b> 으로 전화 주셔야 해요. (자리가 비면 다른 분이 못 타시거든요)</span>
+        </div>
+        <p style="margin-top:12px; font-size:13px; color:var(--text-muted);">이용해 주셔서 감사합니다. 즐거운 여행 되세요! 🌻</p>`
+    });
+    paidNew.forEach(bk => { sb.rpc('ack_payment', { p_code: bk.booking_code, p_phone: lastPhone }).then(() => {}); });
+  } else if (approved.length) {
+    const b = approved[0];
+    showModal({
+      title: '예약이 변경되었어요 ✅',
+      bodyHtml: `<p>요청하신 예약 변경이 확정됐어요.</p><p style="margin-top:10px;">변경된 예약: <strong style="color:var(--ocean-dark);">${formatDateLong(b.trip_date)} · ${b.party_size}명</strong></p>`
+    });
+    approved.forEach(bk => { sb.rpc('ack_booking_change', { p_code: bk.booking_code, p_phone: lastPhone }).then(() => {}); });
+  } else if (pending.length) {
+    const b = pending[0];
+    showModal({
+      title: '변경 확정 대기중',
+      bodyHtml: `<p><strong>아직 예약 변경일로 확정되지 않았어요.</strong></p><p style="margin-top:10px;">요청하신 변경: <strong style="color:var(--ocean-dark);">${formatDateLong(b.requested_trip_date)} · ${b.requested_party_size}명</strong></p><p style="margin-top:10px; font-size:13px; color:var(--text-muted);">관리자 확정 후 반영돼요. 확정 전까지는 기존 예약이 유지됩니다.</p>`
+    });
+  } else if (bookings.some(b => b.booking_status === 'confirmed' && b.payment_status !== 'paid')) {
+    showModal({
+      title: '예약 진행중',
+      bodyHtml: `<p><strong>아직 입금이 확인되지 않아 예약이 확정되지 않았어요.</strong></p><p style="margin-top:10px;">입금 후 문자 주시면 확인해 드리고, 확인되면 <b style="color:var(--ocean-dark);">예약 확정</b>으로 바뀌어요.</p>`
+    });
+  }
+}
+
+function renderOneTicket(area, data) {
+  const cancelled = data.booking_status === 'cancelled';
+  const rs = data.route_snapshot;
+  const departTime = rs ? rs.depart_time : departTimeFor(data, data.origin);
+  const backTime = rs ? rs.return_depart_time : beachDepartFor(data, data.origin);
+  const destName = rs ? rs.dest : '하나개 해수욕장';
+  const pendingChange = !cancelled && data.change_status === 'pending';
+  const notice = !cancelled && data.notice_kind ? data.notice_kind : null;
+  const refundPending = data.refund_status === 'pending';
+  const wrap = document.createElement('div');
+  wrap.style.marginBottom = '20px';
+  wrap.innerHTML = `
+    <div class="ticket">
+      <div class="ticket-head">
+        <div class="label">예약번호</div>
+        <div class="ticket-code">${data.passenger_phone}</div>
+      </div>
+      <div class="ticket-body">
+        <div style="text-align:center; margin-bottom:14px; display:flex; gap:6px; justify-content:center; align-items:center; flex-wrap:wrap;">
+          ${cancelled ? '' : fiveDayBadge(data)}
+          ${cancelled
+            ? '<span class="status-tag cancelled">취소된 예약</span>'
+            : (data.payment_status === 'paid'
+                ? '<span class="status-tag paid">✅ 예약 확정</span>'
+                : (Number(data.paid_amount || 0) > 0
+                    ? `<span class="status-tag" style="background:#FFF3E0; color:#B45309;">⏳ 일부 입금 확인 (${formatWon(data.paid_amount)} / ${formatWon(data.total_price)})</span>`
+                    : '<span class="status-tag" style="background:#FFF3E0; color:#B8630B;">⏳ 예약 진행중 (입금 대기)</span>'))}
+        </div>
+        ${!cancelled && data.payment_status !== 'paid' && Number(data.paid_amount || 0) > 0 ? `
+        <div style="background:#FFF7E6; border:1.5px solid #F5D48A; border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:13.5px; color:#8A5A00; line-height:1.7;">
+          💰 <b>${formatWon(data.paid_amount)}</b> 입금이 확인되었어요. 남은 금액 <b>${formatWon(Number(data.total_price) - Number(data.paid_amount))}</b>이 들어오면 예약이 확정됩니다.
+          ${Array.isArray(data.passengers) && data.passengers.some(p => p && p.paid) ? `<br><span style="font-size:12.5px;">입금 확인: ${data.passengers.filter(p => p && p.paid).map(p => escHtml(p.name)).join(', ')}</span>` : ''}
+        </div>` : ''}
+        ${notice ? `<div style="background:#FDECEC; border:1.5px solid var(--danger); border-radius:10px; padding:12px 14px; margin-bottom:14px;">
+          <div style="font-weight:900; color:var(--danger); font-size:14px; margin-bottom:6px;">${notice === 'cancel' ? '🚫 운행 취소 안내' : '🔄 운행 일정 변경 안내'}</div>
+          <div style="font-size:13px; color:var(--text); line-height:1.65; white-space:pre-wrap; word-break:keep-all; overflow-wrap:break-word;">${escHtml(data.notice_message || '')}</div>
+          ${refundPending
+            ? '<div style="margin-top:10px; font-size:13px; font-weight:800; color:var(--danger);">💸 환불 요청이 접수되었어요. 관리자 확정 후 예약이 취소됩니다.</div>'
+            : `<div style="display:flex; gap:8px; margin-top:12px;">
+                 <button class="btn btn-primary refund-btn" style="flex:1; background:var(--danger); border-color:var(--danger); padding:11px;">💸 환불 요청</button>
+                 <button class="btn btn-outline notice-change-btn" style="flex:1; color:var(--ocean-dark); border-color:var(--ocean); padding:11px;">🔄 일정 변경</button>
+               </div>`}
+        </div>` : ''}
+        ${pendingChange ? `<div style="background:#FFF7E6; border:1.5px solid #F5D48A; border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:13px; color:#8A5A00; line-height:1.6;">🔄 변경 요청됨: <strong>${formatDateLong(data.requested_trip_date)} · ${data.requested_party_size}명</strong><br>관리자 확정 대기중이에요.</div>` : ''}
+        <div style="text-align:center; margin-bottom:14px; line-height:2;">
+          <div style="font-size:20px; font-weight:900;">🚌 <span style="color:var(--ocean-dark);">출발</span> ${boardingDetail(originLabel(data.origin, rs), true) || originLabel(data.origin, rs)}</div>
+          <div style="font-size:20px; font-weight:900;">🏖️ <span style="color:var(--coral-dark);">도착</span> ${destName}</div>
+        </div>
+        <div class="ticket-grid">
+          <div class="item"><div class="k">날짜</div><div class="val">${formatDateLong(data.trip_date)}${data.changed_from_date ? `<div style="font-size:12px; font-weight:800; color:var(--coral-dark); margin-top:2px;">🔄 ${formatDateLong(data.changed_from_date)}에서 변경</div>` : ''}</div></div>
+          <div class="item"><div class="k">인원</div><div class="val">${data.party_size}명</div></div>
+          <div class="item"><div class="k">가는 편</div><div class="val">${hhmm(departTime)}</div></div>
+          <div class="item"><div class="k">오는 편</div><div class="val">${hhmm(backTime)}</div></div>
+        </div>
+        <hr class="ticket-divider">
+        <div class="summary-row"><span class="k">예약자</span><span class="v">${data.passenger_name}</span></div>
+        <div class="summary-row total"><span class="k">입금할 금액</span><span class="v">${formatWon(data.total_price)}</span></div>
+        ${cancelled ? '' : (isPastTrip(data.trip_date) ? `
+          <div style="height:16px;"></div>
+          <div style="background:var(--ocean-light); border-radius:10px; padding:12px 14px; font-size:14px; color:var(--text-muted); line-height:1.6; text-align:center;">
+            운행이 끝난 일정이라 <b>변경·취소가 불가능</b>해요.<br>문의가 있으시면 연락 주세요.
+          </div>
+        ` : `
+          <div style="height:16px;"></div>
+          ${canSelfService(data) ? `
+          <button class="btn btn-outline change-btn" style="color:var(--ocean-dark); border-color:var(--ocean);">🔄 예약 변경하기</button>
+          ${Array.isArray(data.passengers) && data.passengers.length > 1 ? `
+          <div style="height:10px;"></div>
+          <button class="btn btn-outline rep-btn" style="color:#B45309; border-color:#F0932B;">👤 대표자 바꾸기</button>` : ''}
+          <div style="height:10px;"></div>
+          <button class="btn btn-outline cancel-btn" style="color:var(--danger); border-color:var(--danger);">❌ 예약 취소하기</button>
+          <div style="font-size:12.5px; color:var(--text-muted); text-align:center; margin-top:8px; line-height:1.6;">직접 변경·취소·대표자 변경은 <b>${selfServiceDeadlineText(data)}</b>까지 (출발 3일 전) 하실 수 있어요</div>
+          ` : `
+          <div style="background:#FFF3E0; border:1.5px solid #F0932B; border-radius:10px; padding:13px 15px; font-size:14px; color:#B45309; line-height:1.75;">
+            ⏰ <b>지금은 예약 변경·취소·대표자 변경을 직접 하실 수 없어요.</b><br>
+            <span style="font-size:13px;">출발 <b>3일 전까지만</b> 직접 하실 수 있고, <b>이틀 전부터는 전화로만</b> 도와드려요.</span><br>
+            <span style="color:var(--text);">변경·취소가 필요하시면 <b>김순종 <a href="tel:01054658246" style="color:var(--ocean-dark);">010-5465-8246</a></b> 으로 전화 주세요. 전화로는 출발 직전에도 도와드릴 수 있어요.</span>
+          </div>
+          `}
+        `)}
+      </div>
+    </div>
+  `;
+  area.appendChild(wrap);
+
+  const changeBtn = wrap.querySelector('.change-btn');
+  if (changeBtn) changeBtn.addEventListener('click', () => openChangeForm(data));
+
+  const refundBtn = wrap.querySelector('.refund-btn');
+  if (refundBtn) refundBtn.addEventListener('click', () => confirmRefund(data));
+  const noticeChangeBtn = wrap.querySelector('.notice-change-btn');
+  if (noticeChangeBtn) noticeChangeBtn.addEventListener('click', () => openChangeForm(data, data.notice_new_trip_date));
+  const repBtn = wrap.querySelector('.rep-btn');
+  if (repBtn) repBtn.addEventListener('click', () => openRepChange(data));
+
+  const cancelBtn = wrap.querySelector('.cancel-btn');
+  if (cancelBtn) {
+    cancelBtn.addEventListener('click', () => {
+      // 멤버십(5의 배수) 할인 중 한 건을 취소하면 남은 날짜가 정가로 돌아간다 — 미리 알려준다
+      const g = data.booking_group_id;
+      const alive = g ? allBookingRows.filter(x => x.booking_group_id === g && x.booking_status === 'confirmed' && x.trip_date < BUNDLE_END_DATE).length : 0;
+      const bundleWarn = bundleSets(alive) > 0
+        ? `<div style="background:#FFF3F0; border:1.5px solid var(--coral); border-radius:10px; padding:11px 13px; margin-top:12px; font-size:13.5px; color:var(--coral-dark); font-weight:800; line-height:1.7;">
+             ⚠️ 이 예약은 <b>${alive}회 멤버십 할인</b>(1인당 ${formatWon(bundleDiscountPerPerson(alive))} 할인)을 받은 예약이에요.<br>
+             한 날짜를 취소하면 <b>남은 ${alive - 1}일은 할인 없이 정상 요금</b>으로 바뀝니다.
+           </div>` : '';
+      showModal({
+        title: '예약 취소',
+        bodyHtml: '<p>정말 이 예약을 취소하시겠어요?<br>취소 후에는 되돌릴 수 없어요.</p>' + bundleWarn,
+        actions: [
+          { label: '아니요' },
+          { label: '예, 취소할게요', primary: true, danger: true, onClick: () => doCancel(data.booking_code) }
+        ]
+      });
+    });
+  }
+}
+
+/* ===== 대표자 바꾸기 (지금 대표자만) ===== */
+function openRepChange(data) {
+  const list = Array.isArray(data.passengers) ? data.passengers : [];
+  const others = list.map((p, i) => ({ p, i })).slice(1);
+  const canPick = x => String((x.p && x.p.phone) || '').replace(/\D/g, '').length >= 10;
+  const rows = others.map(x => {
+    const ok = canPick(x);
+    return `<label style="display:flex; align-items:center; gap:10px; padding:11px 12px; border:1.5px solid ${ok ? 'var(--border)' : '#EEE'}; border-radius:10px; margin-bottom:8px; ${ok ? 'cursor:pointer;' : 'opacity:.6;'} background:#fff;">
+      <input type="radio" name="rep-pick" value="${x.i}" ${ok ? '' : 'disabled'} style="width:19px; height:19px; flex-shrink:0;">
+      <span style="flex:1; min-width:0;">
+        <b style="font-size:15px;">${escHtml(x.p.name || '(이름 없음)')}</b>
+        ${x.p.relation ? `<span style="font-size:12px; color:var(--ocean-dark); margin-left:5px;">${escHtml(x.p.relation)}</span>` : ''}
+        <br><span style="font-size:13px; color:var(--text-muted);">${ok ? escHtml(x.p.phone) : '연락처가 없어 대표자가 될 수 없어요'}</span>
+      </span>
+    </label>`;
+  }).join('');
+  showModal({
+    title: '👤 대표자 바꾸기',
+    bodyHtml: `
+      <p style="font-size:14.5px; line-height:1.7; margin:0 0 12px;">
+        같이 가시는 분 중 한 분을 <b>대표자(예약자)</b>로 바꿀 수 있어요.<br>
+        <span style="font-size:13px; color:var(--text-muted);">바꾸면 앞으로 안내·입금 확인은 그분께 가고, 예약 확인도 <b>그분 이름과 번호</b>로 하게 됩니다.</span>
+      </p>
+      ${rows || '<p style="color:var(--text-muted);">바꿀 수 있는 분이 없어요.</p>'}
+      ${data.booking_group_id ? '<p style="font-size:12.5px; color:var(--coral-dark); font-weight:700; margin:4px 0 0;">※ 여러 날짜를 한 번에 예약하신 경우, 그 날짜 전부의 대표자가 함께 바뀝니다.</p>' : ''}
+      <div id="rep-err" class="error-text hidden" style="margin-top:10px; font-size:14px; padding:9px 11px;"></div>`,
+    actions: [
+      { label: '그대로 둘게요' },
+      { label: '대표자 바꾸기', primary: true, keepOpen: true, onClick: async (btn) => {
+        const err = document.getElementById('rep-err');
+        const picked = document.querySelector('input[name="rep-pick"]:checked');
+        if (!picked) { err.textContent = '대표자가 될 분을 골라주세요.'; err.classList.remove('hidden'); return; }
+        const who = list[Number(picked.value)];
+        if (!confirm(`${who.name}님을 대표자로 바꿀까요?\n\n바꾸고 나면 이 예약은 ${who.name}님 이름과 번호로 확인하실 수 있어요.`)) return;
+        btn.disabled = true; btn.textContent = '바꾸는 중...';
+        const { error } = await sb.rpc('change_booking_rep', {
+          p_code: data.booking_code, p_phone: lastPhone, p_new_index: Number(picked.value)
+        });
+        btn.disabled = false; btn.textContent = '대표자 바꾸기';
+        if (error) {
+          const m = error.message || '';
+          err.textContent = m.includes('NEW_REP_PHONE_REQUIRED') ? '그분은 연락처가 없어 대표자가 될 수 없어요.'
+            : m.includes('BOOKING_NOT_FOUND') ? '예약을 찾을 수 없어요. 다시 조회해주세요.'
+            : '바꾸는 중 문제가 생겼어요. 잠시 후 다시 시도해주세요.';
+          err.classList.remove('hidden');
+          return;
+        }
+        closeModal();
+        showModal({
+          title: '대표자가 바뀌었어요 ✅',
+          bodyHtml: `<p style="line-height:1.8;">이제 이 예약의 대표자는 <b style="color:var(--ocean-dark); font-size:16px;">${escHtml(who.name)}</b> 님이에요.<br>
+            <span style="font-size:13.5px; color:var(--text-muted);">${escHtml(who.phone)}</span></p>
+            <p style="margin-top:12px; font-size:14px; line-height:1.7;">앞으로 안내와 입금 확인은 <b>${escHtml(who.name)}</b>님께 갑니다.<br>
+            그분이 <b>예약 확인</b>에서 본인 이름·번호로 조회하시면 돼요.</p>`,
+          actions: [{ label: '확인', primary: true, onClick: () => { document.getElementById('lookup-form').dispatchEvent(new Event('submit')); } }]
+        });
+      } }
+    ]
+  });
+}
+
+async function doCancel(code) {
+  const { error } = await sb.rpc('cancel_booking', { p_code: code, p_phone: lastPhone });
+  if (error) { showModal({ title: '오류', bodyHtml: '<p>취소 중 문제가 생겼어요. 잠시 후 다시 시도해주세요.</p>' }); return; }
+  const { data: refreshed } = await sb.rpc('get_bookings_by_name_phone', { p_name: lastName, p_phone: lastPhone });
+  document.getElementById('ticket-area').innerHTML = '';
+  renderWaitlist();
+  renderTickets(refreshed, { skipPopup: true });
+}
+
+/* ===== 예약 변경 ===== */
+// escHtml 은 config.js 공용 헬퍼
+const escAttr = s => String(s ?? '').replace(/"/g, '&quot;');
+let chgState = null; // { data, companions: [{name, phone}] }
+
+async function openChangeForm(data, preferredDate) {
+  // 출발 3일 전(마감)이 지나면 고객 스스로는 못 바꾼다 — 전화 안내
+  if (!canSelfService(data)) {
+    showModal({
+      title: '⏰ 지금은 변경이 어려워요',
+      bodyHtml: `<p style="line-height:1.8;">예약 변경은 <b>${SELF_CUTOFF_TEXT}</b>만 신청하실 수 있어요.<br>
+        <span style="font-size:13.5px; color:var(--text-muted);">(이 예약은 ${selfServiceDeadlineText(data)}까지였어요. 이틀 전부터는 전화로만 도와드려요.)</span></p>
+      <div style="background:#FFF3E0; border:1.5px solid #F0932B; border-radius:10px; padding:12px 14px; margin-top:12px; font-size:14px; line-height:1.7; color:#B45309;">
+        변경이 꼭 필요하시면 <b>김순종 <a href="tel:01054658246" style="color:var(--ocean-dark);">010-5465-8246</a></b> 으로<br>직접 전화 주세요. 자리 사정을 보고 도와드릴게요.
+      </div>`
+    });
+    return;
+  }
+  const { data: trips, error } = await sb.from('public_available_trips').select('*');
+  if (error || !trips || !trips.length) {
+    showModal({ title: '예약 변경', bodyHtml: '<p>지금은 변경 가능한 운행일이 없어요.</p>' });
+    return;
+  }
+  // 기존 동행자(대표 제외)로 초기화
+  const existing = Array.isArray(data.passengers) ? data.passengers.slice(1) : [];
+  const companions = existing.map(p => ({ name: p.name || '', phone: p.phone || '' }));
+  // 과거 예약(동행자 정보 없이 인원만 있는 경우) 인원 수만큼 빈 칸 채우기
+  while (companions.length < data.party_size - 1) companions.push({ name: '', phone: '' });
+  chgState = { data, companions };
+
+  // 어르신도 헷갈리지 않도록: 드롭다운 대신 큰 날짜 버튼으로 고르게 한다.
+  // 잔여석은 이 예약의 승차 옵션(origin) 좌석 풀 기준
+  const dateBtns = trips
+    .slice()
+    .sort((a, b) => a.trip_date.localeCompare(b.trip_date))
+    .map(t => {
+      const rem = optionRemainingFor(t, data.origin);
+      const isNow = t.trip_date === data.trip_date;
+      const full = rem <= 0;
+      return `
+        <button type="button" class="chg-day" data-date="${t.trip_date}" data-remaining="${rem}"
+          ${full ? 'disabled' : ''}
+          style="width:100%; text-align:left; display:flex; align-items:center; gap:10px;
+                 padding:15px 16px; margin-bottom:8px; border-radius:14px; font-family:inherit;
+                 border:2.5px solid ${isNow ? 'var(--ocean)' : 'var(--border)'};
+                 background:${isNow ? 'var(--ocean-light)' : '#fff'};
+                 opacity:${full ? '.45' : '1'};">
+          <span style="flex:1; min-width:0;">
+            <span style="display:block; font-size:19px; font-weight:900; color:var(--text);">${formatDateLong(t.trip_date)}</span>
+            <span style="display:block; font-size:14px; font-weight:700; color:${full ? 'var(--danger)' : 'var(--text-muted)'}; margin-top:2px;">
+              ${full ? '자리 없음' : `남은 자리 ${rem}석`}${isNow ? ' · 지금 예약한 날' : ''}
+            </span>
+          </span>
+          <span class="chg-check" style="font-size:26px; color:var(--ocean); ${isNow ? '' : 'visibility:hidden;'}">✔</span>
+        </button>`;
+    }).join('');
+  const inputStyle = 'width:100%; padding:12px 14px; border:1.5px solid var(--border); border-radius:10px; font-size:15px; font-family:inherit; background:#fff;';
+  const body = `
+    <div style="background:#FFF7E6; border:2px solid #F5D48A; border-radius:12px; padding:13px 15px; margin-bottom:16px; line-height:1.7;">
+      <div style="font-size:13.5px; font-weight:800; color:#8A5A00;">지금 바꾸려는 예약</div>
+      <div style="font-size:19px; font-weight:900; color:var(--text);">${formatDateLong(data.trip_date)}</div>
+      <div style="font-size:14px; font-weight:700; color:var(--text-muted);">${escHtml(originLabel(data.origin, data.route_snapshot))} 승차 · ${data.party_size}명</div>
+      <div style="font-size:13px; color:var(--danger); font-weight:800; margin-top:6px;">⚠️ 다른 날짜를 바꾸시려면 창을 닫고 그 날짜 카드에서 눌러주세요.</div>
+    </div>
+    <input type="hidden" id="chg-date" value="${data.trip_date}" data-remaining="${optionRemainingFor(trips.find(t => t.trip_date === data.trip_date) || {}, data.origin)}">
+    <label style="display:block; margin-bottom:8px; font-weight:900; font-size:16px;">어느 날로 바꾸시겠어요?</label>
+    <div id="chg-days" style="margin-bottom:16px; max-height:290px; overflow-y:auto;">${dateBtns}</div>
+    <label style="display:block; margin-bottom:8px; font-weight:700; font-size:14px;">탑승 인원 <span id="chg-count" style="color:var(--ocean-dark);"></span></label>
+    <div style="background:var(--ocean-light); border-radius:10px; padding:11px 13px; margin-bottom:8px; line-height:1.5;">
+      👤 <strong>${escHtml(data.passenger_name)}</strong> <b style="font-size:11px; color:var(--text-muted); font-weight:800;">(예약자)</b><br>
+      <span style="color:var(--text-muted); font-size:13px;">${escHtml(data.passenger_phone)}</span>
+    </div>
+    <div id="chg-companions"></div>
+    <button type="button" id="chg-add" class="btn btn-outline" style="padding:9px; font-size:14px; margin-top:2px;">+ 동행자 추가</button>
+    <p style="margin:10px 0 0; font-size:12px; color:var(--text-muted); line-height:1.6;">인원을 늘리면 동행자 정보를 입력하고, 줄이려면 ✕ 삭제를 누르세요. 다른 사람으로 바꾸려면 이름·연락처를 수정하면 돼요.</p>
+    <div class="error-text hidden" id="chg-err" style="margin-top:10px; font-size:13px;"></div>`;
+  showModal({
+    title: '예약 변경하기',
+    bodyHtml: body,
+    actions: [
+      { label: '취소' },
+      { label: '변경 요청', primary: true, keepOpen: true, onClick: () => reviewChange() }
+    ]
+  });
+  renderChgCompanions();
+
+  // 날짜 버튼 선택 — 고른 날짜가 크게 보이고 체크 표시가 옮겨간다
+  const hidden = document.getElementById('chg-date');
+  const pickDate = (btn) => {
+    document.querySelectorAll('#chg-days .chg-day').forEach(b => {
+      const on = b === btn;
+      b.style.borderColor = on ? 'var(--ocean)' : 'var(--border)';
+      b.style.background = on ? 'var(--ocean-light)' : '#fff';
+      const chk = b.querySelector('.chg-check');
+      if (chk) chk.style.visibility = on ? 'visible' : 'hidden';
+    });
+    hidden.value = btn.dataset.date;
+    hidden.dataset.remaining = btn.dataset.remaining;
+  };
+  document.querySelectorAll('#chg-days .chg-day').forEach(btn => {
+    btn.addEventListener('click', () => pickDate(btn));
+  });
+  // 일정변경 공지에서 넘어온 경우, 관리자가 제안한 날짜를 미리 선택
+  if (preferredDate) {
+    const target = document.querySelector(`#chg-days .chg-day[data-date="${preferredDate}"]:not([disabled])`);
+    if (target) { pickDate(target); target.scrollIntoView({ block: 'nearest' }); }
+  }
+  document.getElementById('chg-add').addEventListener('click', () => {
+    saveChgInputs();
+    chgState.companions.push({ name: '', phone: '' });
+    renderChgCompanions();
+  });
+}
+
+/* ===== 환불 요청 ===== */
+function confirmRefund(data) {
+  showModal({
+    title: '환불 요청',
+    bodyHtml: `<p><strong>${formatDateLong(data.trip_date)}</strong> 예약(${data.party_size}명)에 대해 환불을 요청할까요?</p>
+      <p style="margin-top:10px; font-size:13px; color:var(--text-muted); line-height:1.7;">관리자가 확인 후 환불을 확정하면 예약이 취소돼요. 확정 전까지는 예약이 유지됩니다.</p>`,
+    actions: [
+      { label: '취소' },
+      { label: '환불 요청', primary: true, danger: true, keepOpen: true, onClick: () => doRequestRefund(data.booking_code) }
+    ]
+  });
+}
+
+async function doRequestRefund(code) {
+  const { error } = await sb.rpc('request_refund', { p_code: code, p_phone: lastPhone });
+  if (error) {
+    showModal({ title: '요청 실패', bodyHtml: `<p>${error.message && error.message.includes('BOOKING_NOT_FOUND') ? '예약 정보를 찾을 수 없어요.' : '환불 요청 중 문제가 생겼어요. 잠시 후 다시 시도해주세요.'}</p>` });
+    return;
+  }
+  showModal({ title: '환불 요청 완료 ✅', bodyHtml: '<p>환불 요청이 접수됐어요.<br>관리자 확정 후 예약이 취소되며, 확정 전까지는 예약이 유지됩니다.</p>' });
+  const { data: refreshed } = await sb.rpc('get_bookings_by_name_phone', { p_name: lastName, p_phone: lastPhone });
+  document.getElementById('ticket-area').innerHTML = '';
+  renderWaitlist();
+  renderTickets(refreshed, { skipPopup: true });
+}
+
+function renderChgCompanions() {
+  const box = document.getElementById('chg-companions');
+  if (!box) return;
+  const inputStyle = 'width:100%; padding:10px 12px; border:1.5px solid var(--border); border-radius:8px; font-size:14px; font-family:inherit; background:#fff;';
+  box.innerHTML = chgState.companions.map((c, i) => `
+    <div style="border:1.5px dashed var(--border); border-radius:10px; padding:10px 12px; margin-bottom:8px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <strong style="font-size:13px; color:var(--ocean-dark);">👤 동행 ${i + 1}</strong>
+        <button type="button" class="chg-del" data-i="${i}" style="background:none; border:none; color:var(--danger); font-size:13px; font-weight:800; cursor:pointer; padding:2px 4px;">✕ 삭제</button>
+      </div>
+      <input class="chg-cname" data-i="${i}" placeholder="이름" value="${escAttr(c.name)}" style="${inputStyle} margin-bottom:6px;">
+      <input class="chg-cphone" data-i="${i}" placeholder="010-1234-5678" inputmode="numeric" value="${escAttr(c.phone)}" style="${inputStyle}">
+    </div>`).join('');
+
+  const cnt = document.getElementById('chg-count');
+  if (cnt) cnt.textContent = `· 총 ${1 + chgState.companions.length}명`;
+
+  box.querySelectorAll('.chg-cname').forEach(inp => inp.addEventListener('input', e => { chgState.companions[+e.target.dataset.i].name = e.target.value; }));
+  box.querySelectorAll('.chg-cphone').forEach(inp => inp.addEventListener('input', e => {
+    e.target.value = formatPhoneNumber(e.target.value);
+    chgState.companions[+e.target.dataset.i].phone = e.target.value;
+  }));
+  box.querySelectorAll('.chg-del').forEach(btn => btn.addEventListener('click', () => {
+    saveChgInputs();
+    chgState.companions.splice(+btn.dataset.i, 1);
+    renderChgCompanions();
+  }));
+}
+
+function saveChgInputs() {
+  document.querySelectorAll('#chg-companions .chg-cname').forEach(inp => { chgState.companions[+inp.dataset.i].name = inp.value; });
+  document.querySelectorAll('#chg-companions .chg-cphone').forEach(inp => { chgState.companions[+inp.dataset.i].phone = inp.value; });
+}
+
+function reviewChange() {
+  saveChgInputs();
+  const data = chgState.data;
+  const sel = document.getElementById('chg-date');
+  const date = sel.value;
+  const remaining = Number(sel.dataset.remaining || 0);
+  const party = 1 + chgState.companions.length;
+  const err = document.getElementById('chg-err');
+  err.classList.add('hidden');
+
+  for (let i = 0; i < chgState.companions.length; i++) {
+    const c = chgState.companions[i];
+    if (!c.name.trim() || c.phone.replace(/\D/g, '').length < 10) {
+      err.textContent = `동행 ${i + 1}의 이름과 휴대폰 번호를 정확히 입력해주세요.`;
+      err.classList.remove('hidden');
+      return;
+    }
+  }
+
+  const passengers = [{ name: data.passenger_name, phone: data.passenger_phone },
+    ...chgState.companions.map(c => ({ name: c.name.trim(), phone: c.phone.trim() }))];
+
+  const curPax = Array.isArray(data.passengers) && data.passengers.length
+    ? data.passengers.map(p => ({ name: p.name, phone: p.phone }))
+    : [{ name: data.passenger_name, phone: data.passenger_phone }];
+  const samePax = JSON.stringify(curPax) === JSON.stringify(passengers);
+  if (date === data.trip_date && party === data.party_size && samePax) {
+    err.textContent = '기존 예약과 동일해요. 날짜·인원·동행자 정보를 변경해주세요.';
+    err.classList.remove('hidden');
+    return;
+  }
+  const effRemaining = (date === data.trip_date) ? remaining + data.party_size : remaining;
+  if (party > effRemaining) { err.textContent = `잔여 좌석이 부족해요. (최대 ${effRemaining}명)`; err.classList.remove('hidden'); return; }
+
+  const paxListHtml = arr => arr.map((p, i) => `${i + 1}. ${escHtml(p.name)}${i === 0 ? ' <b style="font-size:11px; color:var(--text-muted);">(예약자)</b>' : ''} <span style="color:var(--text-muted); font-size:13px;">${escHtml(p.phone)}</span>`).join('<br>');
+  showModal({
+    title: '변경 요청 확인',
+    bodyHtml: `<p><strong>기존 예약 내용이 변경됩니다.</strong></p>
+      <p style="margin-top:12px; text-align:center; line-height:1.9;">${formatDateLong(data.trip_date)} · ${data.party_size}명<br>↓<br><strong style="color:var(--ocean-dark); font-size:16px;">${formatDateLong(date)} · ${party}명</strong></p>
+      <div style="margin-top:14px;">
+        <div style="font-size:12px; font-weight:800; color:var(--text-muted); margin-bottom:5px;">변경 전 탑승자</div>
+        <div style="background:#F4F5F6; border-radius:10px; padding:11px 13px; font-size:14px; line-height:1.9; color:var(--text-muted);">${paxListHtml(curPax)}</div>
+      </div>
+      <div style="text-align:center; color:var(--text-muted); margin:6px 0; font-size:15px;">↓</div>
+      <div>
+        <div style="font-size:12px; font-weight:800; color:var(--ocean-dark); margin-bottom:5px;">변경 후 탑승자</div>
+        <div style="background:var(--ocean-light); border-radius:10px; padding:11px 13px; font-size:14px; line-height:1.9;">${paxListHtml(passengers)}</div>
+      </div>
+      <p style="margin-top:12px; font-size:13px; color:var(--text-muted); line-height:1.7;">관리자 확정 후 최종 반영돼요.<br>확정 전까지는 기존 예약이 그대로 유지됩니다.</p>`,
+    actions: [
+      { label: '취소' },
+      { label: '변경 요청', primary: true, keepOpen: true, onClick: () => doRequestChange(data.booking_code, date, party, passengers) }
+    ]
+  });
+}
+
+async function doRequestChange(code, date, party, passengers) {
+  const { error } = await sb.rpc('request_booking_change', { p_code: code, p_phone: lastPhone, p_new_trip_date: date, p_new_party_size: party, p_new_passengers: passengers });
+  if (error) {
+    showModal({ title: '변경 요청 실패', bodyHtml: `<p>${mapChangeError(error.message)}</p>` });
+    return;
+  }
+  showModal({ title: '변경 요청 완료 ✅', bodyHtml: '<p>변경 요청이 접수됐어요.<br>관리자 확정 후 반영되며, 확정 전까지는 기존 예약이 유지돼요.</p>' });
+  const { data: refreshed } = await sb.rpc('get_bookings_by_name_phone', { p_name: lastName, p_phone: lastPhone });
+  document.getElementById('ticket-area').innerHTML = '';
+  renderWaitlist();
+  renderTickets(refreshed, { skipPopup: true });
+}
+
+function mapChangeError(msg) {
+  msg = msg || '';
+  if (msg.includes('CHANGE_TOO_LATE') || msg.includes('CANCEL_TOO_LATE')) return `직접 변경·취소는 <b>${SELF_CUTOFF_TEXT}</b>만 가능해요. (이틀 전부터는 전화로만)<br>변경·취소가 필요하시면 <b>김순종 <a href="tel:01054658246">010-5465-8246</a></b> 으로 전화 주세요.`;
+  if (msg.includes('TRIP_ALREADY_PASSED')) return '이미 운행이 끝난 일정이라 변경할 수 없어요. 문의가 있으시면 연락 주세요.';
+  if (msg.includes('BOOKING_CLOSED')) return '선택한 날짜는 예약이 마감되었어요. (출발 당일 새벽 1시 마감)';
+  if (msg.includes('NOT_ENOUGH_SEATS')) return '선택한 날짜의 잔여 좌석이 부족해요.';
+  if (msg.includes('NO_CHANGE')) return '기존 예약과 동일해요. 날짜나 인원을 변경해주세요.';
+  if (msg.includes('PASSENGER_COUNT_MISMATCH')) return '인원 수와 입력한 탑승자 수가 맞지 않아요.';
+  if (msg.includes('TRIP_NOT_FOUND')) return '선택한 날짜의 운행일을 찾을 수 없어요.';
+  if (msg.includes('BOOKING_NOT_FOUND')) return '예약 정보를 찾을 수 없어요.';
+  if (msg.includes('INVALID_PARTY_SIZE')) return '인원은 1명 이상이어야 해요.';
+  return '변경 요청 중 문제가 생겼어요. 잠시 후 다시 시도해주세요.';
+}
+</script>
+</body>
+</html>

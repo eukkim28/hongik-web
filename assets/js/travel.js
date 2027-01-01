@@ -12,7 +12,7 @@
   // 하나개 셔틀: 여행상품 맨 앞에 항상 고정 (관리자 상품 목록과 별개, 예약은 셔틀 예약 사이트)
   const OPEN = (window.HONGIK_SITE || {}).hanagaeOpen;   // 운행 여부는 layout.js 의 hanagaeOpen 한 줄로 정함
   const PINNED = `
-      <a class="trip reveal" href="https://hongiktour.vercel.app/" target="_blank" rel="noopener">
+      <a class="trip reveal" href="hanagae/" target="_blank" rel="noopener">
         <div class="trip-img"><img src="assets/img/fleet-sunset-v3.webp" alt="해 질 녘 해안도로를 달리는 홍익관광복지재단 버스" loading="lazy" /></div>
         <div class="trip-body">
           <span class="trip-meta">셔틀버스 · 당일 왕복</span>

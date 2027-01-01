@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"><meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0">
+<title>예약 완료 | 하나개 셔틀버스</title>
+<meta name="description" content="예약이 완료되었어요. 예약 코드로 언제든 예약 내역을 확인하세요.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="하나개 셔틀버스">
+<meta property="og:url" content="https://www.hongiktour.co.kr/hanagae/confirm">
+<link rel="canonical" href="https://www.hongiktour.co.kr/hanagae/confirm">
+<meta property="og:title" content="예약 완료 | 하나개 셔틀버스">
+<meta property="og:description" content="예약이 완료되었어요. 예약 코드로 언제든 예약 내역을 확인하세요.">
+<meta property="og:image" content="https://www.hongiktour.co.kr/hanagae/assets/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://www.hongiktour.co.kr/hanagae/assets/og-image.jpg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+<header class="site-header">
+  <a class="logo" href="index.html">🌻 맨발의 성지 하나개 홍익 셔틀 운행</a>
+</header>
+
+<div class="wrap">
+  <div class="step-bar">
+    <span class="dot active"></span><span class="dot active"></span><span class="dot active"></span><span class="dot active"></span>
+  </div>
+
+  <div class="check-mark">✅</div>
+  <h1 class="hero-title">예약이 완료되었어요</h1>
+  <p class="hero-sub">아래 계좌로 입금 후 문자 확인 부탁드려요</p>
+
+  <div id="ticket-area" class="loading"><div class="spinner"></div>불러오는 중...</div>
+
+  <div style="height:20px;"></div>
+  <a href="index.html" class="btn btn-outline" style="text-decoration:none; margin-bottom:12px;">🏠 처음으로</a>
+  <a href="my-booking.html" id="check-booking-btn" class="btn btn-primary" style="text-decoration:none; display:none;">📋 예약 확인하러 가기</a>
+</div>
+
+<div class="modal-backdrop hidden" id="confirm-notice-modal">
+  <div class="modal">
+    <div style="font-size:36px; text-align:center; margin-bottom:6px;">✅</div>
+    <h3 style="text-align:center; margin-top:0; margin-bottom:12px;">예약이 접수되었어요</h3>
+    <p style="font-size:16px; color:var(--text); line-height:1.75; text-align:center; margin:0 0 14px;">
+      <b style="color:var(--coral-dark);">입금이 완료되면 예약이 확정됩니다.</b><br>
+      아래 계좌로 입금 후 문자 주시면 확인해 드려요.
+    </p>
+    <div style="background:var(--ocean-light); border:1.5px solid var(--ocean); border-radius:12px; padding:14px; text-align:center; margin:0 0 14px;">
+      <div style="font-size:19px; font-weight:900; color:var(--ocean-dark);">하나은행 138-910008-40105</div>
+      <div style="font-size:15px; font-weight:700; color:var(--text-muted); margin-top:5px;">예금주 · 전인자</div>
+    </div>
+    <div id="confirm-change-note" style="background:#FFF3E0; border:1.5px solid #F0932B; border-radius:12px; padding:12px 14px; margin:0 0 20px; font-size:14px; color:#B45309; line-height:1.7;"></div>
+    <button class="btn btn-primary" style="width:100%;" id="confirm-notice-btn">확인했습니다</button>
+  </div>
+</div>
+
+<script src="assets/config.js"></script>
+<script>
+const params = getParams();
+
+// 페이지 진입 시 안내 팝업 → 확인 후 예약 확인 버튼 노출
+document.getElementById('confirm-change-note').innerHTML =
+  `⏰ <b>예약 변경·취소는 ${SELF_CUTOFF_TEXT}</b> 직접 하실 수 있어요.<br>` +
+  `<span style="color:var(--text);">출발 <b>이틀 전·하루 전·당일</b>은 <b>김순종 010-5465-8246</b> 으로 전화 주셔야 해요.</span>`;
+document.getElementById('confirm-notice-modal').classList.remove('hidden');
+document.getElementById('confirm-notice-btn').addEventListener('click', () => {
+  document.getElementById('confirm-notice-modal').classList.add('hidden');
+  document.getElementById('check-booking-btn').style.display = '';
+});
+
+async function loadBooking() {
+  const { data, error } = await sb.rpc('get_group_by_code', { p_code: params.code, p_phone: params.phone });
+  const area = document.getElementById('ticket-area');
+  if (error || !Array.isArray(data) || !data.length) {
+    area.innerHTML = '<div class="empty-state">예약 정보를 불러올 수 없어요.</div>';
+    return;
+  }
+  const list = data;                 // 날짜순
+  const first = list[0];
+  const total = list.reduce((s, b) => s + b.total_price, 0);
+  const multi = list.length > 1;
+  // 2026년 묶음 할인 예약만 해당 — DB에 이미 할인된 금액이 저장되어 있으므로 정상가는 되돌려 계산
+  const bundleDisc = bundleDiscountPerPerson(list.filter(b => b.trip_date < BUNDLE_END_DATE).length) * (first.party_size || 1);
+  const normalTotal = total + bundleDisc;
+
+  const ticketHtml = b => {
+    const rs = b.route_snapshot;
+    const goTime = rs ? rs.depart_time : departTimeFor(b, b.origin);
+    const backTime = rs ? rs.return_depart_time : beachDepartFor(b, b.origin);
+    const destName = rs ? rs.dest : '하나개 해수욕장';
+    return `
+    <div class="ticket" style="margin-bottom:14px;">
+      <div class="ticket-body">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <div style="font-size:17px; font-weight:900;">${formatDateLong(b.trip_date)}</div>
+          <span class="status-tag ${b.payment_status === 'paid' ? 'paid' : 'cancelled'}" style="${b.payment_status !== 'paid' ? 'background:#FFF3E0; color:#B8630B;' : ''}">${b.payment_status === 'paid' ? '입금 확인됨' : '입금 대기중'}</span>
+        </div>
+        <div style="text-align:center; margin-bottom:12px; line-height:1.9;">
+          <div style="font-size:16px; font-weight:800;">🚌 <span style="color:var(--ocean-dark);">출발</span> ${boardingDetail(originLabel(b.origin, rs), false) || originLabel(b.origin, rs)}</div>
+          <div style="font-size:16px; font-weight:800;">🏖️ <span style="color:var(--coral-dark);">도착</span> ${destName}</div>
+        </div>
+        <div class="ticket-grid">
+          <div class="item"><div class="k">인원</div><div class="val">${b.party_size}명</div></div>
+          <div class="item"><div class="k">금액</div><div class="val">${formatWon(b.total_price)}</div></div>
+          <div class="item"><div class="k">가는 편</div><div class="val">${hhmm(goTime)}</div></div>
+          <div class="item"><div class="k">오는 편</div><div class="val">${hhmm(backTime)}</div></div>
+        </div>
+      </div>
+    </div>`;
+  };
+
+  const shortDate = d => { const p = String(d).split('-'); return `${Number(p[1])}월 ${Number(p[2])}일`; };
+  const depositTag = multi
+    ? `${first.passenger_name} ${shortDate(first.trip_date)} 외 ${list.length - 1}일 합계 ${formatWon(total)} 입금완료`
+    : `${shortDate(first.trip_date)} ${first.passenger_name} ${originLabel(first.origin, first.route_snapshot)} 입금완료`;
+
+  area.className = '';
+  area.innerHTML = `
+    ${bundleDisc > 0 ? `
+    <div class="vip-card">
+      <div class="vip-title">👑 ${escHtml(first.passenger_name || '')}님, <span style="color:#B37800;">하나개 VIP</span>로 모시겠습니다</div>
+      <div class="vip-sub">${list.length}회 멤버십 · 할인 ${formatWon(bundleDisc)} 적용</div>
+    </div>` : ''}
+    <div class="panel" style="background:var(--ocean-light); border-color:var(--ocean); margin-bottom:16px;">
+      <div class="panel-title" style="font-size:16px;">💳 입금 안내</div>
+      <p style="margin:0; font-size:15px; line-height:1.8;">
+        <b>하나은행 138-910008-40105 (전인자)</b><br>
+        ${multi ? `<b style="color:var(--coral-dark);">${list.length}일 합계 ${formatWon(total)}</b>${bundleDisc > 0 ? ` <span style="font-size:13px; font-weight:700;">(${list.length}회 멤버십 할인 ${formatWon(bundleDisc)} 적용된 최종 금액이에요)</span>` : ''}<br>
+        <span style="font-size:14px;">한 번에 다 보내지 않으셔도 괜찮아요. <b>나눠서 입금하셔도</b> 되고, 보내신 만큼 확인해 드려요.</span><br>` : ''}
+        입금 후 "<b>${depositTag}</b>"라고<br>
+        김순종 <a href="tel:01054658246">010-5465-8246</a>으로 문자 부탁드려요.
+      </p>
+    </div>
+
+    <div class="panel" style="background:#FFF3E0; border-color:#F0932B; margin-bottom:16px;">
+      <div class="panel-title" style="font-size:16px; color:#B45309;">⏰ 예약 변경 안내</div>
+      <p style="margin:0; font-size:15px; line-height:1.8; color:var(--text);">
+        예약 변경·취소는 <b style="color:#B45309;">${SELF_CUTOFF_TEXT}</b> 직접 하실 수 있어요.
+        ${list.length === 1 ? `<br><span style="font-size:14px;">(${escHtml(selfServiceDeadlineText(first))}까지)</span>` : ''}<br>
+        출발 <b>이틀 전·하루 전·당일</b>은 <b>김순종 <a href="tel:01054658246">010-5465-8246</a></b> 으로 전화 주셔야 해요.<br>
+        <span style="font-size:13.5px; color:var(--text-muted);">출발 직전에 취소되면 그 자리는 비어서 가게 돼요. 미리 알려주시면 다른 분이 타실 수 있습니다. 🙏</span>
+      </p>
+    </div>
+
+    <div class="ticket" style="margin-bottom:14px;">
+      <div class="ticket-head">
+        <div class="label">예약번호</div>
+        <div class="ticket-code">${first.passenger_phone}</div>
+      </div>
+      <div class="ticket-body">
+        <div class="summary-row"><span class="k">예약자</span><span class="v">${first.passenger_name}</span></div>
+        ${Array.isArray(first.passengers) && first.passengers.length > 1 ? `<div class="summary-row" style="align-items:flex-start;"><span class="k">탑승자</span><span class="v" style="text-align:right; font-size:14px; line-height:1.8; font-weight:600;">${first.passengers.map((p, i) => `${i + 1}. ${p.name} ${p.phone}`).join('<br>')}</span></div>` : ''}
+        <div class="summary-row"><span class="k">예약 날짜</span><span class="v">${list.length}일</span></div>
+        ${bundleDisc > 0 ? `
+        <div class="summary-row"><span class="k">정상 금액</span><span class="v"><s style="color:var(--text-muted); font-weight:600;">${formatWon(normalTotal)}</s></span></div>
+        <div class="summary-row"><span class="k">🎉 ${list.length}회 멤버십 할인</span><span class="v" style="color:var(--coral-dark);">−${formatWon(bundleDisc)}</span></div>` : ''}
+        <div class="summary-row total"><span class="k">입금할 금액</span><span class="v"${bundleDisc > 0 ? ' style="color:var(--coral-dark);"' : ''}>${formatWon(total)}</span></div>
+      </div>
+    </div>
+
+    ${list.map(ticketHtml).join('')}
+
+    ${first.origin === '고속터미널' ? `
+    <div class="panel" style="margin-top:4px;">
+      <div class="panel-title" style="font-size:16px;">🚇 귀가 안내</div>
+      <p style="margin:0; font-size:15px; line-height:1.8; color:var(--text-muted);">
+        돌아오는 버스는 합정에서만 내려드려요. 합정 도착 후 2호선 당산역에서 9호선 급행(고속터미널 방향)으로 갈아타고 귀가하시면 됩니다.
+      </p>
+    </div>` : ''}
+  `;
+}
+
+loadBooking();
+</script>
+</body>
+</html>

@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"><meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0">
+<title>예약하기 | 하나개 셔틀버스</title>
+<meta name="description" content="인원과 연락처만 입력하면 예약 완료! 하나개 해수욕장 왕복 셔틀버스.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="하나개 셔틀버스">
+<meta property="og:url" content="https://www.hongiktour.co.kr/hanagae/book">
+<link rel="canonical" href="https://www.hongiktour.co.kr/hanagae/book">
+<meta property="og:title" content="예약하기 | 하나개 셔틀버스">
+<meta property="og:description" content="인원과 연락처만 입력하면 예약 완료! 하나개 해수욕장 왕복 셔틀버스.">
+<meta property="og:image" content="https://www.hongiktour.co.kr/hanagae/assets/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://www.hongiktour.co.kr/hanagae/assets/og-image.jpg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+<header class="site-header">
+  <a class="logo" href="index.html">🌻 맨발의 성지 하나개 홍익 셔틀 운행</a>
+</header>
+
+<div class="wrap">
+  <a href="#" id="back-link" class="back-link">‹ 날짜 다시 선택</a>
+
+  <div class="step-bar">
+    <span class="dot active"></span><span class="dot active"></span><span class="dot"></span><span class="dot"></span>
+  </div>
+
+  <div id="trip-panel" class="panel loading"><div class="spinner"></div>불러오는 중...</div>
+
+  <div id="form-area" class="hidden">
+    <div class="panel">
+      <div class="panel-title" style="text-align:center;">몇 분이 가시나요?</div>
+      <div class="stepper">
+        <button type="button" id="minus-btn" aria-label="인원 줄이기">−</button>
+        <div class="count" id="party-count">1</div>
+        <button type="button" id="plus-btn" aria-label="인원 늘리기">+</button>
+      </div>
+      <div class="stepper-label" id="stepper-hint">최대 <span id="max-people">-</span>명까지 예약 가능해요</div>
+    </div>
+
+    <form id="booking-form" class="panel">
+      <div class="panel-title">예약자 정보</div>
+      <div class="form-hint" id="rep-label" style="font-weight:800; color:var(--ocean-dark); font-size:15px; margin-bottom:8px; display:none;">👤 대표 예약자</div>
+      <div class="form-group">
+        <label for="name">이름</label>
+        <input type="text" id="name" required placeholder="홍길동">
+      </div>
+      <div class="form-group">
+        <label for="phone">휴대폰 번호</label>
+        <input type="tel" id="phone" required value="010-" placeholder="010-1234-5678" inputmode="numeric">
+        <div class="form-hint">예약 확인 시 필요하니 정확히 입력해주세요</div>
+      </div>
+      <div id="extra-passengers"></div>
+    </form>
+
+    <div class="panel">
+      <div class="summary-row"><span class="k">타는 곳</span><span class="v" id="sum-origin">-</span></div>
+      <div class="summary-row"><span class="k">날짜</span><span class="v" id="sum-date">-</span></div>
+      <div class="summary-row"><span class="k">인원</span><span class="v" id="sum-people">1명</span></div>
+      <div class="summary-row total"><span class="k">총 요금</span><span class="v" id="sum-price">0원</span></div>
+    </div>
+
+    <div class="panel" style="background:var(--ocean-light); border-color:var(--ocean);">
+      <div class="panel-title" style="font-size:16px;">💳 입금 안내</div>
+      <p style="margin:0; font-size:15px; line-height:1.8;">
+        예약 확정 후 아래 계좌로 입금해주세요.<br>
+        <b>하나은행 138-910008-40105 (전인자)</b><br>
+        입금 후 "<b>(월일) (이름) (타는곳) 입금완료</b>"라고<br>
+        김순종 <a href="tel:01054658246">010-5465-8246</a>으로 문자 부탁드려요.
+      </p>
+    </div>
+
+    <div class="error-text hidden" id="error-box"></div>
+  </div>
+</div>
+
+<div class="sticky-cta">
+  <div class="inner">
+    <button id="submit-btn" class="btn btn-primary" disabled>예약 확정하기</button>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="dup-modal">
+  <div class="modal">
+    <div style="font-size:32px; text-align:center; margin-bottom:8px;">⚠️</div>
+    <h3 style="text-align:center; margin-top:0; margin-bottom:12px; color:var(--coral-dark);">이미 예약이 있어요</h3>
+    <div id="dup-modal-body" style="font-size:15px; color:var(--text); line-height:1.7; margin:0 0 8px;"></div>
+    <p style="font-size:16px; color:var(--text); line-height:1.7; margin:0 0 8px; text-align:center; font-weight:800;">
+      이 예약의 <span style="color:var(--ocean-dark);">일정을 변경</span>하시겠어요?
+    </p>
+    <p style="font-size:14px; color:var(--text-muted); line-height:1.6; margin:0 0 18px;">
+      날짜를 바꾸시려는 거라면 새로 예약하지 마시고 <b style="color:var(--ocean-dark);">일정 변경</b>을 해주세요.<br>
+      일행을 더 태우시려면 <b style="color:var(--ocean-dark);">예약 확인 → 인원 변경</b>으로 해주세요.<br>
+      같은 날짜에 두 번 예약하는 것은 <b>받지 않습니다.</b> (자리만 비고 요금도 두 번 나와요)
+    </p>
+    <a href="my-booking.html?action=change" class="btn btn-primary" style="text-decoration:none; display:block; text-align:center; margin-bottom:8px;">🔄 네, 일정을 변경할게요</a>
+    <button class="btn btn-outline" id="dup-back-btn" style="width:100%;">← 돌아가기</button>
+  </div>
+</div>
+
+<script src="assets/config.js"></script>
+<script>
+const params = getParams();
+const origin = params.origin;
+// 여러 날짜(trip_ids=a,b,c) 또는 단일(trip_id=a) 모두 지원
+const tripIds = (params.trip_ids ? params.trip_ids.split(',') : (params.trip_id ? [params.trip_id] : [])).filter(Boolean);
+let trips = [];         // 선택한 운행일들(대표 옵션 포함)
+let routeOpt = null;    // 대표(첫 날짜) 옵션
+let perPersonTotal = 0; // 1인당 전체 날짜 합계
+let party = 1;
+
+if (!origin || !tripIds.length) {
+  window.location.href = 'index.html';
+}
+
+document.getElementById('back-link').addEventListener('click', (e) => {
+  e.preventDefault();
+  history.back();
+});
+
+async function loadTrip() {
+  const { data, error } = await sb.from('public_available_trips').select('*').in('id', tripIds);
+  if (error || !data || !data.length) {
+    document.getElementById('trip-panel').innerHTML = '<div class="empty-state">예약 정보를 찾을 수 없어요.</div>';
+    return;
+  }
+  trips = data.filter(t => findRouteOption(t, origin)).sort((a, b) => a.trip_date.localeCompare(b.trip_date));
+  if (!trips.length) {
+    document.getElementById('trip-panel').innerHTML = '<div class="empty-state">선택하신 노선이 없어요.</div>';
+    return;
+  }
+  routeOpt = findRouteOption(trips[0], origin);
+  perPersonTotal = trips.reduce((s, t) => s + t.price, 0);
+
+  const esc = s => String(s ?? '').replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
+  const goStops = [
+    { place: originLabel(origin), time: routeOpt.depart_time, tag: '출발' },
+    ...(routeOpt.waypoints || []).map(w => ({ place: w.name, time: w.time, tag: '경유' })),
+    { place: routeOpt.dest, time: routeOpt.arrive_time, tag: '도착' }
+  ];
+  const backStops = [
+    { place: routeOpt.dest, time: routeOpt.return_depart_time, tag: '출발' },
+    { place: routeOpt.return_dest, time: routeOpt.return_arrive_time, tag: '도착' }
+  ];
+  const stopRow = s => `<div class="trip-stop"><span class="ts-place">${esc(s.place)}</span><span class="ts-time"><span class="ts-tag">${s.tag}</span>${hhmm(s.time)}</span></div>`;
+  const dateRows = trips.map(t => `<div class="summary-row"><span class="k">${formatDateLong(t.trip_date)}</span><span class="v" style="color:var(--text-muted); font-weight:700; font-size:13px;">남은 좌석 ${optionRemainingFor(t, origin)}석</span></div>`).join('');
+
+  document.getElementById('trip-panel').className = 'panel';
+  document.getElementById('trip-panel').innerHTML = `
+    <div class="panel-title" style="margin-bottom:2px;">${esc(originLabel(origin, routeOpt))} 승차 (왕복)</div>
+    ${boardingDetail(originLabel(origin, routeOpt), true) ? `<div class="option-loc" style="margin:6px 0 4px;">📍 ${boardingDetail(originLabel(origin, routeOpt), true)}</div>` : ''}
+    <div style="text-align:center; color:var(--text-muted); font-size:14px; font-weight:700; margin-bottom:14px;">선택한 날짜 <b style="color:var(--ocean-dark);">${trips.length}일</b></div>
+    <div class="trip-leg">
+      <div class="trip-leg-tag go">🚌 가는 편</div>
+      ${goStops.map(stopRow).join('')}
+    </div>
+    <div class="trip-leg">
+      <div class="trip-leg-tag back">🏖️ 오는 편</div>
+      ${backStops.map(stopRow).join('')}
+    </div>
+    ${routeOpt.note ? `<p style="margin:2px 0 8px; font-size:13px; color:var(--text-muted); line-height:1.6;">※ ${esc(routeOpt.note)}</p>` : ''}
+    <div style="border-top:1px solid var(--border); margin:12px 0 10px;"></div>
+    <div style="font-weight:800; font-size:14px; margin-bottom:4px;">선택한 날짜 (${trips.length}일)</div>
+    ${dateRows}
+    <div class="summary-row total" style="margin-top:8px;"><span class="k">1인 요금 (${trips.length}일 합계)</span><span class="v">${formatWon(perPersonTotal)}</span></div>
+  `;
+  document.getElementById('max-people').textContent = maxParty();
+  document.getElementById('sum-origin').textContent = originLabel(origin, routeOpt);
+  document.getElementById('sum-date').textContent = `${trips.length}일 선택`;
+  document.getElementById('form-area').classList.remove('hidden');
+  updatePartyUI();
+}
+
+function maxParty() {
+  return Math.max(1, Math.min(10, ...trips.map(t => optionRemainingFor(t, origin))));
+}
+
+function updatePartyUI() {
+  document.getElementById('party-count').textContent = party;
+  document.getElementById('minus-btn').disabled = party <= 1;
+  document.getElementById('plus-btn').disabled = party >= maxParty();
+  document.getElementById('sum-people').textContent = party + '명';
+  document.getElementById('sum-price').textContent = formatWon(party * perPersonTotal);
+  document.getElementById('rep-label').style.display = party >= 2 ? 'block' : 'none';
+  renderExtraPassengers();
+  checkFormValid();
+}
+
+// 인원수만큼 동행자(2번째~) 이름·연락처 입력칸 생성 (입력값 유지)
+let extra = {};
+function renderExtraPassengers() {
+  document.querySelectorAll('.ep-name').forEach(inp => { const i = inp.dataset.idx; (extra[i] = extra[i] || {}).name = inp.value; });
+  document.querySelectorAll('.ep-phone').forEach(inp => { const i = inp.dataset.idx; (extra[i] = extra[i] || {}).phone = inp.value; });
+
+  const esc = s => String(s || '').replace(/"/g, '&quot;');
+  let html = '';
+  for (let i = 2; i <= party; i++) {
+    const d = extra[i] || {};
+    html += `
+      <div class="extra-passenger" style="border-top:1.5px dashed var(--border); margin-top:16px; padding-top:14px;">
+        <div class="form-hint" style="font-weight:800; color:var(--ocean-dark); font-size:15px; margin-bottom:6px;">👤 동행 ${i - 1}</div>
+        <div class="form-group">
+          <label>이름</label>
+          <input type="text" class="ep-name" data-idx="${i}" required placeholder="이름" value="${esc(d.name)}">
+        </div>
+        <div class="form-group">
+          <label>휴대폰 번호</label>
+          <input type="tel" class="ep-phone" data-idx="${i}" required placeholder="010-1234-5678" inputmode="numeric" value="${esc(d.phone || '010-')}">
+        </div>
+      </div>`;
+  }
+  const container = document.getElementById('extra-passengers');
+  container.innerHTML = html;
+  container.querySelectorAll('.ep-name').forEach(inp => inp.addEventListener('input', checkFormValid));
+  container.querySelectorAll('.ep-phone').forEach(inp => inp.addEventListener('input', (e) => {
+    e.target.value = formatPhoneNumber(e.target.value);
+    checkFormValid();
+  }));
+}
+
+document.getElementById('minus-btn').addEventListener('click', () => {
+  if (party > 1) { party--; updatePartyUI(); }
+});
+document.getElementById('plus-btn').addEventListener('click', () => {
+  if (party < maxParty()) { party++; updatePartyUI(); }
+});
+
+function checkFormValid() {
+  const name = document.getElementById('name').value.trim();
+  const phone = document.getElementById('phone').value.trim();
+  let valid = name && phone.length >= 9;
+  document.querySelectorAll('.extra-passenger').forEach(row => {
+    const n = row.querySelector('.ep-name').value.trim();
+    const p = row.querySelector('.ep-phone').value.trim();
+    if (!n || p.length < 9) valid = false;
+  });
+  document.getElementById('submit-btn').disabled = !valid;
+}
+document.getElementById('name').addEventListener('input', checkFormValid);
+
+function formatPhoneNumber(value) {
+  let digits = value.replace(/\D/g, '');
+  // 010 이 미리 적혀 있는데 번호를 통째로 붙여넣은 경우 앞의 010 을 지운다
+  if (digits.length > 11 && digits.slice(0, 6) === '010010') digits = digits.slice(3);
+  digits = digits.slice(0, 11);
+  if (digits.length < 4) return digits;
+  if (digits.length < 8) return digits.slice(0, 3) + '-' + digits.slice(3);
+  return digits.slice(0, 3) + '-' + digits.slice(3, 7) + '-' + digits.slice(7, 11);
+}
+document.getElementById('phone').addEventListener('input', (e) => {
+  e.target.value = formatPhoneNumber(e.target.value);
+  checkFormValid();
+});
+
+/* ===== 중복 예약 실수 방지 =====
+   같은 이름+번호로 지금 고른 날짜·승차장소를 이미 예약했는지 확인해 한 번 되묻는다.
+   조회가 실패하면(네트워크 등) 예약을 막지 않고 그냥 통과시킨다. */
+async function findDuplicateBookings(name, phone) {
+  try {
+    const { data, error } = await sb.rpc('get_bookings_by_name_phone', { p_name: name, p_phone: phone });
+    if (error || !Array.isArray(data)) return [];
+    const wanted = new Set(trips.map(t => t.trip_date));
+    // 승차장소가 달라도 '같은 날 두 번 예약'은 실수인 경우가 대부분이라 함께 잡는다
+    return data.filter(b => b.booking_status === 'confirmed' && wanted.has(b.trip_date));
+  } catch (e) {
+    return [];
+  }
+}
+
+function showDupModal(dups) {
+  const esc = s => String(s ?? '').replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
+  document.getElementById('dup-modal-body').innerHTML =
+    `<div style="background:#FFF3EE; border:1.5px solid var(--coral); border-radius:10px; padding:12px 14px; margin-bottom:12px;">`
+    + dups.map(b =>
+        `<div style="font-weight:800; color:var(--coral-dark); margin-bottom:2px;">`
+        + `📅 ${esc(formatDateLong(b.trip_date))} · ${esc(originLabel(b.origin, b.route_snapshot))} 승차`
+        + `</div>`
+        + `<div style="font-size:14px; color:var(--text); margin-bottom:8px;">`
+        + `${b.party_size}명 · ${formatWon(b.total_price)} · 예약번호 ${esc(b.booking_code)}`
+        + `</div>`
+      ).join('')
+    + `</div>`;
+  document.getElementById('dup-modal').classList.remove('hidden');
+}
+
+document.getElementById('dup-back-btn').addEventListener('click', () => {
+  document.getElementById('dup-modal').classList.add('hidden');
+});
+document.getElementById('submit-btn').addEventListener('click', async () => {
+  const btn = document.getElementById('submit-btn');
+  const errBox = document.getElementById('error-box');
+  errBox.classList.add('hidden');
+  btn.disabled = true;
+  btn.textContent = '예약 처리 중...';
+
+  const name = document.getElementById('name').value.trim();
+  const phone = document.getElementById('phone').value.trim();
+
+  const passengers = [{ name, phone }];
+  document.querySelectorAll('.extra-passenger').forEach(row => {
+    passengers.push({
+      name: row.querySelector('.ep-name').value.trim(),
+      phone: row.querySelector('.ep-phone').value.trim()
+    });
+  });
+
+  // 같은 이름·번호로 같은 날짜를 이미 예약했으면 진행하지 않는다 (인원 변경으로 안내)
+  const dups = await findDuplicateBookings(name, phone);
+  if (dups.length) {
+    btn.disabled = false;
+    btn.textContent = '예약 확정하기';
+    showDupModal(dups);
+    return;
+  }
+
+  const { data, error } = await sb.rpc('book_multi_day', {
+    p_day_trip_ids: trips.map(t => t.id),
+    p_origin: origin,
+    p_party_size: party,
+    p_passenger_name: name,
+    p_passenger_phone: phone,
+    p_passengers: passengers
+  });
+
+  if (error) {
+    btn.disabled = false;
+    btn.textContent = '예약 확정하기';
+    let msg = '예약 중 문제가 생겼어요. 다시 시도해주세요.';
+    if (error.message && error.message.includes('PHONE_NAME_MISMATCH')) {
+      msg = '이 휴대폰 번호로 다른 이름의 예약이 이미 있어요. 처음 예약하신 이름과 번호로 예약해주세요.';
+    }
+    errBox.textContent = msg;
+    errBox.classList.remove('hidden');
+    return;
+  }
+
+  const dupSkipped = (data.skipped || []).filter(s => s.reason === 'DUPLICATE' && s.trip_date).map(s => formatDateLong(s.trip_date));
+
+  if (!data || !data.booked_count) {
+    btn.disabled = false;
+    btn.textContent = '예약 확정하기';
+    errBox.textContent = dupSkipped.length
+      ? `${dupSkipped.join(', ')}은(는) 이미 예약하셔어요. 일행을 더 태우시려면 ‘예약 확인’에서 인원을 늘려주세요.`
+      : '선택하신 날짜가 모두 마감되었어요. 날짜를 다시 선택해주세요.';
+    errBox.classList.remove('hidden');
+    return;
+  }
+
+  if (dupSkipped.length) {
+    alert(`${dupSkipped.join(', ')}은(는) 이미 예약이 있어 빼고 진행했어요.
+일행을 더 태우시려면 ‘예약 확인’에서 인원을 늘려주세요.`);
+  }
+
+  // 예약 도중 일부 날짜가 마감된 경우 안내
+  const skippedDates = (data.skipped || []).filter(s => s.trip_date && s.reason !== 'DUPLICATE').map(s => formatDateLong(s.trip_date));
+  if (skippedDates.length) {
+    alert(`${skippedDates.join(', ')}은(는) 방금 자리가 마감되어 제외됐어요.\n나머지 ${data.booked_count}일만 예약되었습니다.`);
+  }
+
+  window.location.href = 'confirm.html?' + qs({ code: data.first_code, phone });
+});
+
+loadTrip();
+</script>
+</body>
+</html>

@@ -5,7 +5,7 @@
     tel: '02-3141-8500',
     telRaw: '0231418500',
     email: 'hongiktour@gmail.com',
-    hanagaeUrl: 'https://hongiktour.vercel.app/',
+    hanagaeUrl: 'hanagae/',
     hanagaeOpen: Date.now() >= Date.parse('2027-03-01T00:00:00+09:00'),   // 겨울 휴운이 끝나는 날. 다음 휴운 때는 이 줄만 고칩니다
     menu: [
       { key: 'services', label: '서비스', href: 'services.html' },

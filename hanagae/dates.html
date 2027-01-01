@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"><meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0">
+<title>날짜 선택 | 하나개 셔틀버스</title>
+<meta name="description" content="원하는 날짜를 골라 하나개 해수욕장 왕복 셔틀버스를 예약하세요.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="하나개 셔틀버스">
+<meta property="og:url" content="https://www.hongiktour.co.kr/hanagae/dates">
+<link rel="canonical" href="https://www.hongiktour.co.kr/hanagae/dates">
+<meta property="og:title" content="운행 날짜 선택 | 하나개 셔틀버스">
+<meta property="og:description" content="원하는 날짜를 골라 하나개 해수욕장 왕복 셔틀버스를 예약하세요.">
+<meta property="og:image" content="https://www.hongiktour.co.kr/hanagae/assets/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://www.hongiktour.co.kr/hanagae/assets/og-image.jpg">
+<link rel="stylesheet" href="assets/style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+<header class="site-header">
+  <a class="logo" href="index.html">🌻 맨발의 성지 하나개 홍익 셔틀 운행</a>
+</header>
+
+<div class="wrap">
+  <a href="index.html" class="back-link">‹ 처음으로</a>
+
+  <div class="step-bar">
+    <span class="dot active"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span>
+  </div>
+
+  <h1 class="hero-title" id="page-title">날짜를 선택하세요</h1>
+  <p class="hero-sub" id="page-sub"></p>
+
+  <div class="month-tabs" id="month-tabs"></div>
+
+  <div id="page-loc" class="option-loc" style="margin:6px 0 12px;"></div>
+
+  <p style="text-align:center; font-size:13px; color:var(--text-muted); margin:0 0 8px;">여러 날짜를 골라 한 번에 예약할 수 있어요 (최대 5일)<br>좌석이 <b>마감</b>된 날짜도 <b style="color:var(--coral-dark);">대기 예약</b>을 신청할 수 있어요</p>
+
+  <div id="date-list" class="loading"><div class="spinner"></div>불러오는 중...</div>
+  <div style="height:90px;"></div>
+</div>
+
+<div id="select-bar" class="select-bar hidden">
+  <div class="sb-inner">
+    <div class="sb-info"></div>
+    <button class="btn btn-primary" id="sb-go">예약하기 ›</button>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="wl-modal">
+  <div class="modal">
+    <h3 id="wl-title" style="text-align:center; margin-top:0; margin-bottom:12px;">🕐 대기 예약</h3>
+    <div id="wl-body" style="font-size:15px; color:var(--text); line-height:1.75;"></div>
+    <div id="wl-actions" style="display:flex; gap:8px; margin-top:20px;"></div>
+  </div>
+</div>
+
+<script src="assets/config.js"></script>
+<script>
+const params = getParams();
+const origin = params.origin;
+
+if (!origin) {
+  window.location.href = 'index.html';
+}
+
+document.getElementById('page-sub').textContent = `${originLabel(origin)} 승차 · 매주 수요일 운행`;
+{
+  const loc = boardingDetail(originLabel(origin), true);
+  if (loc) document.getElementById('page-loc').innerHTML = `📍 ${loc}`;
+}
+
+let allTrips = [];
+let selectedMonthKey = null;
+const selected = new Map(); // trip_id -> { id, date, price }
+
+const maxPick = BUNDLE_MAX_DAYS;   // 한 번에 최대 5일
+
+function renderBar() {
+  const bar = document.getElementById('select-bar');
+  const n = selected.size;
+  const go = document.getElementById('sb-go');
+  if (!n) { bar.classList.add('hidden'); return; }
+  const perPerson = [...selected.values()].reduce((s, x) => s + x.price, 0);
+  bar.classList.remove('hidden');
+  go.textContent = '다음 ›';
+  bar.querySelector('.sb-info').innerHTML = `<b>${n}일</b> 선택 · 1인 합계 <b>${formatWon(perPerson)}</b>`;
+}
+document.getElementById('sb-go').addEventListener('click', () => {
+  if (!selected.size) return;
+  const ids = [...selected.keys()].join(',');
+  location.href = 'book.html?' + qs({ origin, trip_ids: ids });
+});
+
+function monthKey(dateStr) {
+  return dateStr.slice(0, 7); // "YYYY-MM"
+}
+
+// 이 출발지에서 실제로 예약 가능한 운행일 (마감/만석 제외)
+function availableTrips() {
+  return allTrips.filter(t => findRouteOption(t, origin) && optionRemainingFor(t, origin) > 0);
+}
+
+// 대기 예약 접수 가능 시각 — 출발일 00시 전까지 (그 이후에는 목록에서 사라짐)
+function waitlistOpen(dateStr) {
+  return new Date(dateStr + 'T00:00:00') > new Date();
+}
+
+// 화면에 보여줄 운행일 — 만석이어도 출발일 00시 전이면 '마감 + 대기 예약' 으로 보여준다
+function listedTrips() {
+  return allTrips.filter(t => findRouteOption(t, origin)
+    && (optionRemainingFor(t, origin) > 0 || waitlistOpen(t.trip_date)));
+}
+
+// 일정별 대기 인원 { "tripId|origin": {waiting, people} }
+let waitCounts = {};
+async function loadWaitCounts() {
+  const { data } = await sb.rpc('waitlist_counts');
+  waitCounts = {};
+  (data || []).forEach(w => { waitCounts[`${w.day_trip_id}|${w.origin}`] = w; });
+}
+function waitInfoFor(tripId) {
+  return waitCounts[`${tripId}|${origin}`] || { waiting: 0, people: 0 };
+}
+
+// 월 탭은 '예약 가능한 날짜가 있는 달'만 만든다.
+// 그 달이 전부 마감되면 그 달 탭은 사라지고 다음 달(예: 10월)이 첫 탭으로 보인다.
+const MONTH_TABS_LIMIT = 3;   // 앞에서부터 3개월만 노출한다
+
+function buildMonthTabs() {
+  const tabsEl = document.getElementById('month-tabs');
+  // 예약 가능한 달을 앞에서부터 3개만. 앞 달이 전부 마감되면 자연히 다음 달이 밀려 들어온다.
+  const keys = [...new Set(listedTrips().map(t => monthKey(t.trip_date)))].sort().slice(0, MONTH_TABS_LIMIT);
+  if (!keys.length) { tabsEl.innerHTML = ''; selectedMonthKey = null; return; }
+
+  if (!selectedMonthKey || !keys.includes(selectedMonthKey)) selectedMonthKey = keys[0];
+  const thisYear = String(new Date().getFullYear());
+  const label = k => {
+    const [y, m] = k.split('-');
+    return y === thisYear ? `${Number(m)}월` : `${y}년 ${Number(m)}월`;
+  };
+
+  tabsEl.innerHTML = keys.map(k => `
+    <button class="month-tab ${k === selectedMonthKey ? 'active' : ''}" data-month="${k}">${label(k)}</button>
+  `).join('');
+
+  tabsEl.querySelectorAll('.month-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      selectedMonthKey = btn.dataset.month;
+      tabsEl.querySelectorAll('.month-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderList();
+    });
+  });
+}
+
+async function loadDates() {
+  const { data, error } = await sb
+    .from('public_available_trips')
+    .select('*')
+    .order('trip_date', { ascending: true });
+
+  allTrips = data || [];
+  if (error) {
+    document.getElementById('date-list').innerHTML = '<div class="empty-state">불러오는 중 문제가 생겼어요.</div>';
+    return;
+  }
+  await loadWaitCounts();
+  buildMonthTabs();   // 예약 가능한 달을 알아야 하므로 데이터를 받은 뒤 생성
+  renderList();
+}
+
+function renderList() {
+  const list = document.getElementById('date-list');
+  // 이 출발지(origin) 옵션이 있는 운행일만
+  // 만석(잔여 0)이어도 출발일 00시 전이면 '마감 + 대기 예약' 으로 계속 보여준다
+  if (!selectedMonthKey) {
+    list.innerHTML = '<div class="empty-state">지금은 예약 가능한 날짜가 없어요.<br>운행 일정이 열리면 다시 안내드릴게요.</div>';
+    return;
+  }
+  const monthTrips = listedTrips().filter(t => monthKey(t.trip_date) === selectedMonthKey);
+
+  if (monthTrips.length === 0) {
+    list.innerHTML = '<div class="empty-state">이 달에는 예약 가능한 날짜가 없어요.<br>다른 달을 선택해보세요.</div>';
+    return;
+  }
+
+  const esc = s => String(s ?? '').replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
+  const stopRow = s => `<div class="trip-stop"><span class="ts-place">${esc(s.place)}</span><span class="ts-time"><span class="ts-tag">${s.tag}</span>${hhmm(s.time)}</span></div>`;
+
+  list.innerHTML = '';
+  monthTrips.forEach(t => {
+    const opt = findRouteOption(t, origin);
+    const remaining = optionRemainingFor(t, origin);
+    const soldOut = remaining <= 0;
+    const goStops = [
+      { place: originLabel(origin), time: opt.depart_time, tag: '출발' },
+      ...(opt.waypoints || []).map(w => ({ place: w.name, time: w.time, tag: '경유' })),
+      { place: opt.dest, time: opt.arrive_time, tag: '도착' }
+    ];
+    const backStops = [
+      { place: opt.dest, time: opt.return_depart_time, tag: '출발' },
+      { place: opt.return_dest, time: opt.return_arrive_time, tag: '도착' }
+    ];
+    const isSel = selected.has(t.id);
+    const wait = waitInfoFor(t.id);
+    const card = document.createElement('button');
+    card.className = 'date-card' + (isSel ? ' selected' : '');
+    card.style.opacity = soldOut ? '0.82' : '1';
+    card.innerHTML = `
+      <div class="dc-head">
+        <div class="dc-date">${formatDateLong(t.trip_date)}</div>
+        <div class="d-seats ${soldOut ? '' : (remaining <= 5 ? 'low' : '')}"${soldOut ? ' style="background:#FDECEC; color:#C62828;"' : ''}>${soldOut ? '마감 (좌석 없음)' : `${remaining}자리 남음`}</div>
+      </div>
+      ${soldOut ? `<div style="background:#FFF3F0; border:1.5px solid var(--coral); border-radius:10px; padding:9px 11px; margin:2px 0 10px; font-size:13.5px; font-weight:800; color:var(--coral-dark); line-height:1.65; text-align:left;">🕐 자리가 나면 순서대로 연락드려요. <b>대기 예약</b>을 신청해보세요.${wait.waiting ? `<br><span style="font-weight:700;">현재 대기 ${wait.waiting}팀 (${wait.people}명)</span>` : ''}</div>` : ''}
+      <div class="trip-leg">
+        <div class="trip-leg-tag go">🚌 가는 편</div>
+        ${goStops.map(stopRow).join('')}
+      </div>
+      <div class="trip-leg">
+        <div class="trip-leg-tag back">🏖️ 오는 편</div>
+        ${backStops.map(stopRow).join('')}
+      </div>
+      <div class="dc-foot">
+        <span class="dc-price">${formatWon(t.price)} / 1인</span>
+        ${soldOut
+          ? '<span class="dc-go" style="background:var(--coral); color:#fff;">🕐 대기 예약하기</span>'
+          : `<span class="dc-go dc-select">${isSel ? '✓ 선택됨' : '선택하기'}</span>`}
+      </div>
+    `;
+    if (soldOut) {
+      card.addEventListener('click', () => openWaitlist(t));
+    } else {
+      card.addEventListener('click', () => {
+        const on = selected.has(t.id);
+        if (!on && selected.size >= maxPick) {
+          alert(`최대 ${maxPick}일까지 예약할 수 있어요.`);
+          return;
+        }
+        if (on) selected.delete(t.id);
+        else selected.set(t.id, { id: t.id, date: t.trip_date, price: t.price });
+        card.classList.toggle('selected', !on);
+        card.querySelector('.dc-select').textContent = !on ? '✓ 선택됨' : '선택하기';
+        renderBar();
+      });
+    }
+    list.appendChild(card);
+  });
+}
+
+/* ===== 대기 예약 ===== */
+function wlModal({ title, bodyHtml, actions }) {
+  document.getElementById('wl-title').textContent = title;
+  document.getElementById('wl-body').innerHTML = bodyHtml;
+  const wrap = document.getElementById('wl-actions');
+  wrap.innerHTML = '';
+  (actions || [{ label: '확인', primary: true }]).forEach(a => {
+    const btn = document.createElement('button');
+    btn.className = 'btn ' + (a.primary ? 'btn-primary' : 'btn-outline');
+    btn.style.flex = '1';
+    btn.textContent = a.label;
+    btn.addEventListener('click', () => { if (!a.keepOpen) wlClose(); if (a.onClick) a.onClick(btn); });
+    wrap.appendChild(btn);
+  });
+  document.getElementById('wl-modal').classList.remove('hidden');
+}
+function wlClose() { document.getElementById('wl-modal').classList.add('hidden'); }
+document.getElementById('wl-modal').addEventListener('click', e => { if (e.target.id === 'wl-modal') wlClose(); });
+
+function wlPhoneFormat(v) {
+  let d = String(v || '').replace(/\D/g, '');
+  // 010 이 미리 적혀 있는데 번호를 통째로 붙여넣은 경우 앞의 010 을 지운다
+  if (d.length > 11 && d.slice(0, 6) === '010010') d = d.slice(3);
+  d = d.slice(0, 11);
+  if (d.length < 4) return d;
+  if (d.length < 8) return d.slice(0, 3) + '-' + d.slice(3);
+  return d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7, 11);
+}
+
+// 1단계: 대기 예약이 무엇인지 안내하고 정말 할 것인지 확인받는다
+function openWaitlist(trip) {
+  const wait = waitInfoFor(trip.id);
+  const inputStyle = 'width:100%; padding:12px 14px; border:1.5px solid var(--border); border-radius:10px; font-size:16px; font-family:inherit; background:#fff;';
+  wlModal({
+    title: '🕐 대기 예약을 하시겠어요?',
+    bodyHtml: `
+      <div style="background:var(--ocean-light); border-radius:10px; padding:12px 14px; margin-bottom:14px; font-weight:800; text-align:center;">
+        ${formatDateLong(trip.trip_date)}<br>
+        <span style="font-size:14px; font-weight:700;">${originLabel(origin)} 승차 · 현재 좌석 마감</span>
+      </div>
+      <ul style="margin:0 0 14px; padding-left:20px; font-size:14.5px; line-height:1.85;">
+        <li>지금은 자리가 없어 <b>바로 예약은 안 돼요.</b></li>
+        <li>취소가 생기면 <b>대기 순번대로 전화</b>로 연락드려요.</li>
+        <li>연락을 받으신 뒤 <b>입금하시면 예약이 확정</b>돼요.<br>(지금은 입금하지 않으셔도 됩니다.)</li>
+        <li>취소 예약이 없을 경우 대기 예약은 취소됩니다.</li>
+      </ul>
+      ${wait.waiting ? `<div style="text-align:center; font-weight:800; color:var(--coral-dark); margin-bottom:12px;">현재 대기 ${wait.waiting}팀 (${wait.people}명)</div>` : ''}
+      <div class="form-group" style="margin-bottom:10px;"><label style="display:block; margin-bottom:6px; font-weight:800; font-size:14px;">이름</label><input type="text" id="wl-name" placeholder="홍길동" style="${inputStyle}"></div>
+      <div class="form-group" style="margin-bottom:10px;"><label style="display:block; margin-bottom:6px; font-weight:800; font-size:14px;">휴대폰 번호</label><input type="tel" id="wl-phone" inputmode="numeric" value="010-" placeholder="010-1234-5678" style="${inputStyle}"></div>
+      <div class="form-group" style="margin-bottom:4px;"><label style="display:block; margin-bottom:6px; font-weight:800; font-size:14px;">인원</label><input type="number" id="wl-party" min="1" max="10" value="1" style="${inputStyle}"></div>
+      <div id="wl-companions" style="margin-top:10px;"></div>
+      <div id="wl-error" class="error-text hidden" style="margin-top:10px; font-size:14px; padding:9px 11px;"></div>`,
+    actions: [
+      { label: '대기 예약', primary: true, keepOpen: true, onClick: btn => submitWaitlist(trip, btn) },
+      { label: '아니요' }
+    ]
+  });
+  const p = document.getElementById('wl-phone');
+  p.addEventListener('input', () => { p.value = wlPhoneFormat(p.value); });
+  const partyEl = document.getElementById('wl-party');
+  wlCompanions = [];
+  partyEl.addEventListener('input', syncWlCompanions);
+  partyEl.addEventListener('change', syncWlCompanions);
+  document.getElementById('wl-name').focus();
+}
+
+// 인원이 2명 이상이면 동행자 이름을 함께 받는다 (연락처는 몰라도 됨)
+let wlCompanions = [];   // [{name, phone}]
+function syncWlCompanions() {
+  const party = Math.max(1, Number(document.getElementById('wl-party').value) || 1);
+  const need = Math.max(0, party - 1);
+  while (wlCompanions.length < need) wlCompanions.push({ name: '', phone: '' });
+  while (wlCompanions.length > need) wlCompanions.pop();
+  renderWlCompanions();
+}
+function renderWlCompanions() {
+  const box = document.getElementById('wl-companions');
+  if (!box) return;
+  if (!wlCompanions.length) { box.innerHTML = ''; return; }
+  const inputStyle = 'width:100%; padding:11px 13px; border:1.5px solid var(--border); border-radius:10px; font-size:15px; font-family:inherit; background:#fff;';
+  box.innerHTML = `
+    <div style="font-weight:800; font-size:14px; margin-bottom:8px;">👥 함께 타시는 분 (${wlCompanions.length}명)
+      <span style="font-weight:700; font-size:12.5px; color:var(--coral-dark);">· 이름과 연락처를 모두 입력해주세요</span>
+    </div>
+    ${wlCompanions.map((c, i) => `
+      <div style="background:var(--ocean-light); border-radius:10px; padding:10px 12px; margin-bottom:8px;">
+        <div style="font-weight:800; font-size:13px; margin-bottom:6px;">${i + 2}번째 탑승자</div>
+        <input class="wl-comp-name" data-i="${i}" placeholder="이름" value="${String(c.name || '').replace(/"/g, '&quot;')}" style="${inputStyle} margin-bottom:6px;">
+        <input class="wl-comp-phone" data-i="${i}" type="tel" inputmode="numeric" placeholder="010-1234-5678" value="${String(c.phone || '010-').replace(/"/g, '&quot;')}" style="${inputStyle}">
+      </div>`).join('')}`;
+  box.querySelectorAll('.wl-comp-name').forEach(el =>
+    el.addEventListener('input', () => { wlCompanions[+el.dataset.i].name = el.value; }));
+  box.querySelectorAll('.wl-comp-phone').forEach(el =>
+    el.addEventListener('input', () => { el.value = wlPhoneFormat(el.value); wlCompanions[+el.dataset.i].phone = el.value; }));
+}
+
+// 2단계: 한 번 더 확인하고 접수 → 대기 순번 안내
+async function submitWaitlist(trip, btn) {
+  const err = document.getElementById('wl-error');
+  const show = m => { err.textContent = m; err.classList.remove('hidden'); };
+  err.classList.add('hidden');
+  const name = document.getElementById('wl-name').value.trim();
+  const phone = document.getElementById('wl-phone').value.trim();
+  const party = Number(document.getElementById('wl-party').value);
+  if (!name) return show('이름을 입력해주세요.');
+  if (phone.replace(/\D/g, '').length < 10) return show('휴대폰 번호를 정확히 입력해주세요.');
+  if (!party || party < 1) return show('인원을 1명 이상 입력해주세요.');
+  // 고객 화면에서는 동행자도 이름·연락처를 모두 받는다 (연락처 생략은 관리자 등록에서만 허용)
+  for (let i = 0; i < wlCompanions.length; i++) {
+    const c = wlCompanions[i];
+    if (!(c.name || '').trim()) return show(`${i + 2}번째 탑승자의 이름을 입력해주세요.`);
+    if ((c.phone || '').replace(/\D/g, '').length < 10) return show(`${i + 2}번째 탑승자의 휴대폰 번호를 정확히 입력해주세요.`);
+  }
+  const passengers = [{ name, phone }, ...wlCompanions.map(c => ({ name: c.name.trim(), phone: (c.phone || '').trim() }))];
+  const who = wlCompanions.length ? `${name}님 외 ${wlCompanions.length}명` : `${name}님`;
+  if (!confirm(`${formatDateLong(trip.trip_date)} ${originLabel(origin)} 승차\n${who} (${party}명)으로 대기 예약을 신청할까요?`)) return;
+
+  btn.disabled = true; btn.textContent = '신청 중...';
+  const { data, error } = await sb.rpc('join_waitlist', {
+    p_day_trip_id: trip.id, p_origin: origin,
+    p_passenger_name: name, p_passenger_phone: phone, p_party_size: party, p_passengers: passengers
+  });
+  btn.disabled = false; btn.textContent = '대기 예약';
+
+  if (error) {
+    const m = error.message || '';
+    if (m.includes('SEATS_AVAILABLE')) return show('마침 자리가 났어요! 창을 닫고 바로 예약해주세요.');
+    if (m.includes('WAITLIST_CLOSED')) return show('출발일이 되어 대기 예약이 마감되었어요.');
+    if (m.includes('INVALID_PHONE')) return show('휴대폰 번호를 정확히 입력해주세요.');
+    return show('신청 중 문제가 생겼어요. 잠시 후 다시 시도해주세요.');
+  }
+
+  await loadWaitCounts();
+  renderList();
+  wlModal({
+    title: data.already ? '이미 대기 예약이 되어 있어요' : '✅ 대기 예약이 접수되었어요',
+    bodyHtml: `
+      <div style="text-align:center; line-height:1.8;">
+        <div style="font-weight:800; font-size:16px; margin-bottom:6px;">${formatDateLong(data.trip_date)}<br><span style="font-size:14px;">${originLabel(origin)} 승차 · ${data.passenger_name}님 ${data.party_size}명</span></div>
+        ${passengers.length > 1 ? `<div style="font-size:13.5px; font-weight:700; line-height:1.7;">탑승자 ${passengers.map((x, i) => `${i + 1}. ${x.name}`).join(' · ')}</div>` : ''}
+        <div style="background:var(--ocean-light); border-radius:12px; padding:16px; margin:14px 0;">
+          <div style="font-size:15px; font-weight:800;">내 대기 순번</div>
+          <div style="font-size:38px; font-weight:900; color:var(--ocean-dark); line-height:1.3;">${data.position}번</div>
+          <div style="font-size:13.5px; font-weight:700;">전체 대기 ${data.total_waiting}팀 (${data.waiting_people}명)</div>
+        </div>
+        <div style="font-size:14.5px;">자리가 나면 <b>${data.passenger_phone}</b> 으로<br>순서대로 연락드릴게요.</div>
+        <div style="font-size:13.5px; color:var(--text-muted); margin-top:8px;">대기 순번은 <b>예약 확인</b> 화면에서 다시 볼 수 있어요.</div>
+      </div>`,
+    actions: [{ label: '확인', primary: true }]
+  });
+}
+
+loadDates();   // 데이터 로드 후 buildMonthTabs() → renderList() 순으로 실행
+</script>
+</body>
+</html>
