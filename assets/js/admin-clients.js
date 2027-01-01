@@ -29,7 +29,7 @@
   const VIP_DEF = { grades: [{ k: 'VVIP', min: 30000000, contact: 30 }, { k: 'VIP', min: 10000000, contact: 60 }, { k: '골드', min: 3000000, contact: 90 }] };
   let vipCfg = VIP_DEF;
   const okCfg = v => v && Array.isArray(v.grades) && v.grades.length === 3 && v.grades.every((g, i) => g.k === VIP_DEF.grades[i].k && g.min > 0 && g.contact > 0);
-  let fStatus = 'all', fKind = '', term = '', prof = null, edit = null, showAll = false;
+  let fStatus = 'all', fKind = '', term = '', cho = '', prof = null, edit = null, showAll = false;
 
   // ---------- 불러오기 ----------
   async function load() {
@@ -181,11 +181,11 @@
   const card = (label, val, sub) => `<div class="kpi"><span>${label}</span><strong>${val}</strong><div class="kpi-sub">${sub ? `<small>${sub}</small>` : ''}</div></div>`;
   const vipBadge = g => `<span class="vg vg-${{ VVIP: 'vv', VIP: 'v', '골드': 'g', '일반': 'n', '문의': 'q' }[g] || 'n'}">${g === '문의' ? '문의만' : g}</span>`;
   const stPill = s => `<span class="pill cl-st cl-${{ '신규': 'new', '거래 중': 'on', '단골': 'vip', '휴면': 'sleep' }[s]}">${s}</span>`;
-  function filtered(all) {
+  function filtered(all, skipCho) {
     const t = term.trim().toLowerCase();
     const okSt = x => fStatus === 'all' || (fStatus === 'unpaid' ? x.s.unpaid > 0 : fStatus === 'todo' ? x.s.nextLate !== null : fStatus === 'reengage' ? !!x.s.reengage : x.s.status === fStatus);
-    return all.filter(x => okSt(x) && (!fKind || x.c.kind === fKind)
-      && (!t || HFIND.has([x.c.name, x.c.memo, x.c.biz_no, x.c.phone, x.c.email, ...contactsOf(x.c.id).flatMap(p => [p.name, p.phone, p.title, p.email])], t)));
+    return all.filter(x => okSt(x) && (!fKind || x.c.kind === fKind) && (skipCho || !cho || HFIND.head(x.c.name) === cho)
+      && (skipCho || !t || HFIND.has([x.c.name, x.c.memo, x.c.biz_no, x.c.phone, x.c.email, ...contactsOf(x.c.id).flatMap(p => [p.name, p.phone, p.title, p.email])], t)));
   }
   function render() {
     const all = clients.map(c => ({ c, s: stats(c) }));
@@ -203,6 +203,8 @@
       card('미수금', `${won(all.reduce((a, x) => a + x.s.unpaid, 0))}원`, `${counts.unpaid}곳`),
     ].join('');
     const list = filtered(all).sort((a, b) => ((b.s.nextLate !== null) - (a.s.nextLate !== null)) || (b.s.lastRun || b.s.lastQuote || '').localeCompare(a.s.lastRun || a.s.lastQuote || '') || a.c.name.localeCompare(b.c.name, 'ko'));
+    $('clCho').innerHTML = HFIND.bar(filtered(all, true).map(x => x.c.name), cho);
+    if (cho) list.sort((a, b) => a.c.name.localeCompare(b.c.name, 'ko'));   // ㄱㄴㄷ을 누르면 가나다 순서
     const dupN = clients.filter(c => dupsOf(c).length).length;
     $('clDup').hidden = !dupN;
     $('clDup').innerHTML = dupN ? `🔁 <b>같은 업체로 보이는 거래처 ${dupN}곳</b>이 있습니다. 업체를 열어 <b>합치기</b>를 눌러 정리하세요. (표에 🔁 표시)` : '';
@@ -376,7 +378,7 @@
   A.showClient = id => openProfile(id);
   A.vipData = async () => {
     await ensureLoaded();
-    return { cfg: vipCfg, list: clients.filter(c => c.active !== false).map(c => ({ c, s: stats(c), p: primaryOf(c.id), person: c.kind === '개인·기타' })) };
+    return { cfg: vipCfg, list: clients.filter(c => c.active !== false).map(c => ({ c, s: stats(c), p: primaryOf(c.id), find: [c.name, c.phone, c.email, ...contactsOf(c.id).flatMap(p => [p.name, p.phone, p.email])], person: c.kind === '개인·기타' })) };
   };
   A.clientKey = clientKey;
   A.nameHit = (name, q) => HFIND.has(name, q);   // 이름·초성 검색 (admin-find.js)
@@ -537,7 +539,7 @@
         <td>${s.lastRun ? dot(s.lastRun) : '-'}</td><td class="r">${s.yearRev ? won(s.yearRev) : '-'}</td><td class="r">${s.unpaid ? won(s.unpaid) : '-'}</td><td>${s.next ? dot(s.next.next_date) : s.reengage ? '다시 영업' : '-'}</td></tr>`; }).join('') || '<tr><td colspan="13">거래처가 없습니다.</td></tr>'}
       </tbody><tfoot><tr><td colspan="10"><b>합계 ${all.length}곳</b></td><td class="r"><b>${won(all.reduce((a, x) => a + x.s.yearRev, 0))}</b></td><td class="r"><b>${won(all.reduce((a, x) => a + x.s.unpaid, 0))}</b></td><td></td></tr></tfoot></table>`;
   }
-  const filterLabel = () => [{ all: '전체', unpaid: '미수 있음', todo: '오늘 연락할 곳', reengage: '다시 영업' }[fStatus] || fStatus, fKind, term.trim() ? `검색 "${term.trim()}"` : ''].filter(Boolean).join(' · ');
+  const filterLabel = () => [{ all: '전체', unpaid: '미수 있음', todo: '오늘 연락할 곳', reengage: '다시 영업' }[fStatus] || fStatus, fKind, cho ? `첫소리 ${cho}` : '', term.trim() ? `검색 "${term.trim()}"` : ''].filter(Boolean).join(' · ');
   $('clPrint').addEventListener('click', async () => {
     await ensureLoaded();
     const s = $('gaPrintSheet');
@@ -561,7 +563,9 @@
   $('clStatus').addEventListener('click', e => { const b = e.target.closest('[data-st]'); if (b) { fStatus = b.dataset.st; render(); } });
   $('clKind').innerHTML = '<option value="">모든 종류</option>' + KINDS.map(k => `<option>${k}</option>`).join('');
   $('clKind').addEventListener('change', e => { fKind = e.target.value; render(); });
-  $('clSearch').addEventListener('input', e => { term = e.target.value; render(); });
+  // 글자로 찾기와 ㄱㄴㄷ 단추는 하나만 켜짐 (둘이 겹쳐 아무것도 안 나오는 일이 없게)
+  $('clSearch').addEventListener('input', e => { term = e.target.value; cho = ''; render(); });
+  $('clCho').addEventListener('click', e => { const b = e.target.closest('[data-cho]'); if (b) { cho = b.dataset.cho; term = $('clSearch').value = ''; render(); const n = $('clCho').querySelector('.on'); if (n) n.focus({ preventScroll: true }); } });
   $('clAdd').addEventListener('click', () => openEditor(null));
 
   // ---------- 메일에서 거래처 찾기: 주고받은 분들을 보여 주고, 고른 것만 등록 ----------

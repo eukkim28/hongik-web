@@ -90,5 +90,10 @@
   }, true);
   window.addEventListener('scroll', e => { if (e.target !== pop) place(); }, true); window.addEventListener('resize', place);
   const refresh = el => { if (el && document.activeElement === el && inp !== el) open(el, !el.value.trim()); };   // 목록을 늦게 불러왔을 때
-  window.HFIND = { has, rank, pick, use, refresh };
+  // ---------- ㄱㄴㄷ 단추 ---------- 이름의 첫소리로 나눔. (주)·(예시) 같은 앞말은 빼고, 쌍자음은 홑자음으로, 한글이 아니면 '영문·숫자'
+  const KEYS = [...'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ'], ETC = '영문·숫자', SOFT = { ㄲ: 'ㄱ', ㄸ: 'ㄷ', ㅃ: 'ㅂ', ㅆ: 'ㅅ', ㅉ: 'ㅈ' };
+  const head = name => { const c = first((bare(name) || flat(name))[0] || ''), k = SOFT[c] || c; return KEYS.includes(k) ? k : ETC; };
+  const bar = (names, now) => { const n = {}; names.forEach(x => { const k = head(x); n[k] = (n[k] || 0) + 1; });
+    return `<button type="button" class="w${now ? '' : ' on'}" data-cho="" aria-pressed="${!now}">전체</button>` + [...KEYS, ETC].map(k => `<button type="button" class="${k === ETC ? 'w' : ''}${now === k ? ' on' : ''}" data-cho="${k}" aria-pressed="${now === k}" aria-label="${k} ${n[k] || 0}곳"${n[k] || now === k ? '' : ' disabled'}>${k}</button>`).join(''); };
+  window.HFIND = { head, bar, has, rank, pick, use, refresh };
 })();
