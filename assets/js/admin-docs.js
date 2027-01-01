@@ -162,7 +162,16 @@
     $('dcTotal').textContent = comma(total(doc)) + '원';
     touch();
   });
+  // 시간: 0830 · 830 · 8시 30분 · 오후 2시 → 08:30 · 14:00. 알아볼 수 없는 글(예: 미정)은 적은 그대로 둠
+  function tidyTime(v) {
+    const m = /^(오전|오후)?\s*(\d{1,2})\s*(?:[:.]\s*(\d{2})|시\s*(?:(\d{1,2})\s*분?|(반))?)$/.exec(v.trim()) || /^(오전|오후)?\s*(\d{1,2})(\d{2})$/.exec(v.trim());
+    if (!m) return v;
+    let h = +m[2]; const mm = m[5] ? 30 : +(m[3] || m[4] || 0);
+    if (m[1] === '오후' && h < 12) h += 12; if (m[1] === '오전' && h === 12) h = 0;
+    return h > 23 || mm > 59 ? v : `${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  }
   $('dcItems').addEventListener('change', e => {
+    if (e.target.dataset.f === 't') { const v = tidyTime(e.target.value); if (v !== e.target.value) { e.target.value = v; e.target.dispatchEvent(new Event('input', { bubbles: true })); } return; }
     if (e.target.dataset.f === 'price') e.target.value = num(e.target.value) ? comma(num(e.target.value)) : '';
   });
   $('dcItems').addEventListener('click', e => {

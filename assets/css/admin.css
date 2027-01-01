@@ -885,7 +885,7 @@ a.a-btn { display: inline-flex; align-items: center; }
 .dc-next[hidden] { display: none; }
 .dc-next p { flex: 1 1 100%; margin: 0; font-size: 16px; line-height: 1.6; color: var(--text); word-break: keep-all; }
 .dc-next p b { display: block; font-size: 16.5px; color: var(--ink); }
-.q-next-t p b.q-to { display: inline; margin: 0; font-size: inherit; overflow-wrap: anywhere; }
+.q-next-t p b { display: inline; margin: 0; font-size: inherit; overflow-wrap: anywhere; }
 body:has(.q-follow:not([hidden])) .toast { bottom: 96px; }
 .dc-next:not([hidden]) ~ #dcMail { display: none; }
 .dp-del { width: min(480px, calc(100vw - 32px)); padding: 26px; border: 0; border-radius: 18px; color: var(--text); box-shadow: 0 24px 70px rgba(7, 15, 34, .35); }
