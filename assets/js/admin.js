@@ -74,10 +74,11 @@
     writeMail: (to, subject = '') => `https://mail.google.com/mail/?authuser=hongiktour%40gmail.com&view=cm&fs=1&tf=cm&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}` };
 
   // ---------- 로그인 ----------
+  const shownId = mail => String(mail || '').replace(/@hongikttour\.com$/, ''); // 화면에는 실제로 치는 아이디만
   async function boot() {
     if (DEMO) { $('userEmail').textContent = '미리보기'; showApp(); return; }
     const { data: { session } } = await sb.auth.getSession();
-    if (session) { $('userEmail').textContent = session.user.email; showApp(); }
+    if (session) { $('userEmail').textContent = shownId(session.user.email); showApp(); }
     else $('loginView').hidden = false;
   }
   $('loginForm').addEventListener('submit', async e => {
@@ -88,7 +89,7 @@
     const email = id.includes('@') ? id : `${id}@hongikttour.com`;
     const { data, error } = await sb.auth.signInWithPassword({ email, password: $('loginPw').value });
     if (error) { $('loginError').textContent = '아이디 또는 비밀번호를 확인해 주세요.'; $('loginError').hidden = false; return; }
-    $('userEmail').textContent = data.user.email;
+    $('userEmail').textContent = shownId(data.user.email);
     $('loginView').hidden = true;
     showApp();
   });

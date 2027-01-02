@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>관리자 | 홍익관광복지재단</title>
   <link rel="stylesheet" href="../assets/css/site.css?v=133" />
-  <link rel="stylesheet" href="../assets/css/admin.css?v=154" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=155" />
 </head>
 <body class="admin">
 
@@ -36,6 +36,7 @@
         <a href="../index.html" class="a-home">🏠 홈페이지 보기</a>
         <a href="../hanagae/admin/" target="_blank" rel="noopener">하나개 관리자 ↗</a>
         <span class="a-user" id="userEmail"></span>
+        <button class="a-logout" id="pwBtn" type="button">🔑 비밀번호 바꾸기</button>
         <button class="a-logout" id="logoutBtn">로그아웃</button>
       </div>
     </header>
@@ -624,6 +625,14 @@
           <li><b>🔄 다시 영업</b>: 작년 이맘때 운행했는데 올해(최근 10개월) 문의·운행이 없는 업체입니다. 학교 소풍·기관 워크숍처럼 해마다 같은 철에 쓰는 곳을 먼저 챙기세요. 연락하고 상담 기록을 남기면 목록에서 빠집니다.</li>
         </ul>
 
+        <h3>🔑 비밀번호 바꾸기</h3>
+        <ul>
+          <li>맨 위 오른쪽 <b>🔑 비밀번호 바꾸기</b>를 누르고 지금 비밀번호 한 번, 새 비밀번호 두 번을 적은 뒤 아래 <b>비밀번호 바꾸기</b>를 누릅니다.</li>
+          <li>새 비밀번호는 <b>10글자 이상, 영문과 숫자</b>를 섞습니다. 잘 보이지 않으면 <b>적은 글자 보기</b>를 누르세요.</li>
+          <li>아이디는 그대로입니다. <b>하나개 관리자</b>도 함께 바뀌고, 다른 컴퓨터와 휴대폰은 한 시간 안에 로그아웃되니 새 비밀번호로 다시 로그인하세요.</li>
+          <li>직원이 그만두거나 비밀번호가 알려졌을 것 같으면 바로 바꾸세요.</li>
+        </ul>
+
         <h3>1. 견적 문의 확인하기</h3>
         <ul>
           <li>홈페이지 <b>견적 문의</b>로 들어온 요청이 <b>견적 문의</b> 탭에 최신순으로 쌓입니다.</li>
@@ -920,6 +929,36 @@
     </form>
   </aside>
 
+  <!-- 비밀번호 바꾸기 -->
+  <aside class="drawer editor pw-editor" id="pwEditor" hidden aria-label="비밀번호 바꾸기">
+    <div class="drawer-bg" data-pwclose></div>
+    <form class="drawer-panel" id="pwForm" role="dialog" aria-modal="true" aria-labelledby="pwTitle" novalidate>
+      <header><div><small>관리자 로그인</small><h2 id="pwTitle">비밀번호 바꾸기</h2></div><button type="button" class="d-close" data-pwclose aria-label="닫기">✕</button></header>
+      <div class="d-body">
+        <div id="pwBody" class="pw-body">
+          <input type="text" autocomplete="username" value="hongik" hidden />
+          <label>지금 비밀번호<input type="password" id="pwNow" autocomplete="current-password" /></label>
+          <label>새 비밀번호<input type="password" id="pwNew" autocomplete="new-password" /></label>
+          <label>새 비밀번호 한 번 더<input type="password" id="pwNew2" autocomplete="new-password" /></label>
+          <label class="a-check pw-show"><input type="checkbox" id="pwShow" /> 적은 글자 보기</label>
+          <p class="a-msg err" id="pwMsg" role="alert" hidden></p>
+          <ul class="pw-rules">
+            <li data-rule="len"><span>⬜</span> 10글자 이상</li>
+            <li data-rule="mix"><span>⬜</span> 영문과 숫자를 섞어서</li>
+            <li data-rule="same"><span>⬜</span> 두 번 적은 것이 똑같음</li>
+          </ul>
+          <p class="pw-note">하나개 관리자도 같은 비밀번호라 <b>함께 바뀝니다</b>. 같이 쓰는 직원에게 새 비밀번호를 알려 주세요.</p>
+        </div>
+        <div id="pwDone" class="pw-done" role="status" hidden>
+          <strong>✅ 비밀번호를 바꿨습니다</strong>
+          <p>다음부터 새 비밀번호로 로그인하세요. 하나개 관리자도 같습니다.</p>
+          <p id="pwOthers"></p>
+        </div>
+      </div>
+      <footer class="e-foot"><button type="button" class="a-btn dp-big" data-pwclose>닫기</button><button type="submit" class="btn btn-primary dp-save" id="pwSave">비밀번호 바꾸기</button></footer>
+    </form>
+  </aside>
+
   <!-- 차량·기사 편집 창 -->
   <aside class="drawer editor dp-editor" id="gaEditor" hidden aria-label="차량·기사 편집">
     <div class="drawer-bg" data-gaclose></div>
@@ -1070,7 +1109,8 @@
   <script src="../assets/js/receipt.js?v=130"></script>
   <script src="../assets/js/to-top.js?v=1"></script>
   <script src="../assets/js/admin-find.js?v=154"></script>
-  <script src="../assets/js/admin.js?v=153"></script>
+  <script src="../assets/js/admin.js?v=155"></script>
+  <script src="../assets/js/admin-account.js?v=155"></script>
   <script src="../assets/js/admin-genre.js?v=64"></script>
   <script src="../assets/js/admin-costs.js?v=69"></script>
   <script src="../assets/js/admin-cards.js?v=69"></script>

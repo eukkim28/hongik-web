@@ -1547,3 +1547,15 @@ button.bz-r:not(:disabled):not(.zero) > b:first-child:not(.warn, .rk) { color: v
 .d-steps button:not(.active) { background: var(--tap); color: var(--tap-ink); box-shadow: inset 0 0 0 1px var(--tap-line); } .d-steps button:not(.active):hover { background: var(--tap-on); } .q-page .d-steps button:not(.active) small { color: #3D57A6; }
 .gp-drivers .cp-mail, a.cp-mail { color: var(--tap-ink); text-decoration: underline; text-underline-offset: 3px; }
 button.td-row .td-r { color: var(--tap-ink); font-weight: 700; } .c-btn:not(:first-child) { box-shadow: inset 0 0 0 1px var(--tap-line); }
+
+/* 비밀번호 바꾸기 */
+.pw-editor .drawer-panel { width: min(520px, 100%); }
+.pw-body { display: grid; gap: 16px; } .pw-body label:not(.a-check) { display: grid; gap: 7px; font-weight: 700; font-size: 17px; color: var(--ink); }
+.pw-body input[type=password], .pw-body label:not(.a-check) input { height: 54px; padding: 0 16px; border: 1.5px solid var(--line); border-radius: 10px; font: inherit; font-weight: 500; font-size: 18px; width: 100%; box-sizing: border-box; }
+.pw-body input:focus { outline: 0; border-color: var(--blue); box-shadow: 0 0 0 4px rgba(31, 71, 200, .12); }
+.pw-show { display: inline-flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; cursor: pointer; justify-self: start; } .pw-show input { width: 22px; height: 22px; }
+.pw-rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 16.5px; color: var(--muted); } .pw-rules .ok { color: #147A4B; font-weight: 700; }
+.pw-note { margin: 0; font-size: 16px; line-height: 1.6; color: var(--ink); } .pw-done strong { font-size: 21px; color: #147A4B; } .pw-done p { font-size: 17px; line-height: 1.65; margin: 12px 0 0; }
+@media (max-width: 900px) { .a-right { flex-wrap: wrap; gap: 8px; margin-left: 0; } }
+@media (max-width: 1100px) { .a-header { gap: 12px; } .a-right { gap: 8px; } }
+@media (min-width: 901px) and (max-width: 1000px) { .a-header { flex-wrap: wrap; height: auto; padding-top: 10px; padding-bottom: 10px; } }
